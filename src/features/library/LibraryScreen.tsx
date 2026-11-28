@@ -3,7 +3,7 @@ import { useLocation } from 'wouter';
 import { useI18n } from '@/app/i18n';
 import { DomainError, appErrorMessage } from '@/domain/errors';
 import { safeFileNameComponent } from '@/domain/fileName';
-import { downloadBlob } from '@/lib/download';
+import { saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
 import type { ProjectSummary } from '@/services/storage';
 import { Button, Card, ConfirmDialog, Dialog, EmptyState, Screen, TextField, useToast } from '@/ui';
@@ -62,7 +62,7 @@ export function LibraryScreen() {
       void run(async () => {
         const blob = await storage().backup.exportProject(project.id);
         const base = safeFileNameComponent(project.name === '' ? untitledName : project.name);
-        downloadBlob(blob, `${base}.tibaeati.zip`);
+        await saveFile(blob, `${base}.tibaeati.zip`);
         return t('library.exported');
       }),
     remove: setDeleting,

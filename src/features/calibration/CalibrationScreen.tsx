@@ -26,7 +26,7 @@ import {
   scaleFromMeasured,
   validateCalibration,
 } from './readings';
-import { openBlob, saveOrOpenBlob } from './saveBlob';
+import { printPdf, saveFile } from '@/services/print';
 import { useSavedPrinter } from './useSavedPrinter';
 
 const scaleText = (value: number): string => value.toFixed(4);
@@ -179,7 +179,7 @@ function CalibrationForm({
         translate: (key) => t(key as MessageKey),
       });
       setSheet(blob);
-      saveOrOpenBlob(
+      await saveFile(
         blob,
         `tibaeati-calibration-${safeFileNameComponent(modelName, 'Printer')}.pdf`,
       );
@@ -278,7 +278,7 @@ function CalibrationForm({
             <Button
               variant="secondary"
               onClick={() => {
-                openBlob(sheet);
+                void printPdf(sheet, 'tibaeati-calibration.pdf');
               }}
             >
               {t('calibration.sheet.open')}

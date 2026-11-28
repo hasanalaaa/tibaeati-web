@@ -1,0 +1,67 @@
+import { expect, openApp, readDownloadedPdf, shot, test } from './fixtures';
+
+interface PrinterStateLike {
+  savedPrinters: { id: string; calibration?: { xMM: number } }[];
+  activePrinterId?: string;
+}
+
+async function printerState(page: import('@playwright/test').Page): Promise<PrinterStateLike> {
+  return page.evaluate(() =>
+    (
+      window as unknown as {
+        __tibaeatiTest: {
+          storage: () => { printers: { current: () => Promise<PrinterStateLike> } };
+        };
+      }
+    ).__tibaeatiTest
+      .storage()
+      .printers.current(),
+  );
+}
+
+test.describe('@s5 printers and calibration', () => {
+  test('add two printers, activate the second, calibrate it, persist, clear', async ({
+    page,
+  }, info) => {
+    await openApp(page, '/printers');
+    for (const nickname of ['المكتب', 'البيت']) {
+      await page.getByRole('button', { name: 'إضافة طابعة' }).first().click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('radio').first().check();
+      await dialog.getByLabel('اسم طابعتك (اختياري)').fill(nickname);
+      await dialog.getByRole('button', { name: 'إضافة', exact: true }).click();
+      await expect(dialog).toBeHidden();
+    }
+    expect((await printerState(page)).savedPrinters).toHaveLength(2);
+    await shot(page, 's5', 'printers');
+
+    const second = (await printerState(page)).savedPrinters[1];
+    if (!second) throw new Error('second printer missing');
+    await openApp(page, `/printers/${second.id}/calibration`);
+    await expect(page.getByRole('heading', { name: 'معايرة الدوبلكس', level: 1 })).toBeVisible();
+
+    if (info.project.name === 'chromium') {
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'إنشاء وطباعة ورقة الاختبار' }).click();
+      expect(await readDownloadedPdf(await download)).toHaveLength(2);
+    }
+
+    await page.getByLabel(/^أفقي \(/).fill('0.5');
+    await page.getByRole('button', { name: 'تطبيق المعايرة' }).click();
+    await expect
+      .poll(async () => (await printerState(page)).savedPrinters[1]?.calibration?.xMM)
+      .not.toBeUndefined();
+    await shot(page, 's5', 'calibration');
+
+    await page.reload();
+    await page.waitForFunction(() => '__tibaeatiTest' in window);
+    expect((await printerState(page)).savedPrinters[1]?.calibration).toBeDefined();
+
+    await page.getByRole('button', { name: 'مسح المعايرة المحفوظة' }).click();
+    const confirm = page.getByRole('dialog');
+    if (await confirm.isVisible()) await confirm.getByRole('button').last().click();
+    await expect
+      .poll(async () => (await printerState(page)).savedPrinters[1]?.calibration)
+      .toBeUndefined();
+  });
+});

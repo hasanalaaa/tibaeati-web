@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useI18n } from '@/app/i18n';
 import { DomainError, appErrorMessage } from '@/domain/errors';
-import { downloadBlob } from '@/lib/download';
+import { saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
 import { Button, ConfirmDialog, useToast } from '@/ui';
 import { Section } from './Section';
@@ -34,7 +34,7 @@ export function BackupSection() {
     guarded(async () => {
       const blob = await storage().backup.exportAll();
       const date = new Date().toISOString().slice(0, 10);
-      downloadBlob(blob, `tibaeati-backup-${date}.zip`);
+      await saveFile(blob, `tibaeati-backup-${date}.zip`);
       return t('settings.backup.exported');
     });
 
