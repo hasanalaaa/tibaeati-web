@@ -34,14 +34,19 @@ describe('parseDecimal', () => {
 
 describe('applyReading (DuplexCalibrationView.apply sign convention)', () => {
   it('right/down: X subtracts, Y adds', () => {
-    expect(applyReading({ x: 0.15, y: -0.45 }, reading({ horizontalMM: 0.5, verticalMM: 0.25 }))).toEqual({
+    expect(
+      applyReading({ x: 0.15, y: -0.45 }, reading({ horizontalMM: 0.5, verticalMM: 0.25 })),
+    ).toEqual({
       x: -0.35,
       y: -0.2,
     });
   });
   it('left/up flips both axes', () => {
     expect(
-      applyReading({ x: 0, y: 0 }, reading({ horizontalMM: 1, verticalMM: 2, isRight: false, isDown: false })),
+      applyReading(
+        { x: 0, y: 0 },
+        reading({ horizontalMM: 1, verticalMM: 2, isRight: false, isDown: false }),
+      ),
     ).toEqual({ x: 1, y: -2 });
   });
   it('reverse inverts both again', () => {

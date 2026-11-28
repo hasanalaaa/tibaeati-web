@@ -20,6 +20,12 @@ if (!container) throw new Error('Missing #root element');
 
 registerServiceWorker();
 
+if (import.meta.env.MODE === 'test-e2e') {
+  void import('./testHook').then((m) => {
+    m.installTestHook();
+  });
+}
+
 createRoot(container).render(
   <StrictMode>
     <I18nProvider>

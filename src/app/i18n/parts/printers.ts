@@ -21,8 +21,7 @@ const ar = {
   'printers.add.nicknamePlaceholder': 'مثال: طابعة المكتب',
   'printers.add.noResults': 'لا توجد نتائج مطابقة.',
   'printers.add.confirm': 'إضافة',
-  'printers.add.disclaimer':
-    'ليست تعريفات رسمية للطابعات، لكنها إعدادات محسنة داخل التطبيق.',
+  'printers.add.disclaimer': 'ليست تعريفات رسمية للطابعات، لكنها إعدادات محسنة داخل التطبيق.',
   'printers.setActive': 'اعتماد كنشطة',
   'printers.rename': 'إعادة تسمية',
   'printers.rename.title': 'اسم الطابعة',
@@ -69,7 +68,8 @@ const ar = {
   'calibration.sheet.create': 'إنشاء وطباعة ورقة الاختبار',
   'calibration.sheet.working': 'جارٍ إنشاء الورقة…',
   'calibration.sheet.open': 'فتح الورقة',
-  'calibration.sheet.done': 'تم تجهيز ورقة الاختبار (صفحتان A4). اطبعها على الوجهين بحجم فعلي 100%.',
+  'calibration.sheet.done':
+    'تم تجهيز ورقة الاختبار (صفحتان A4). اطبعها على الوجهين بحجم فعلي 100%.',
   'calibration.sheet.error': 'تعذّر إنشاء ورقة الاختبار.',
   'calibration.reading.heading': 'القراءة',
   'calibration.reading.help':
@@ -125,12 +125,14 @@ const en: Record<keyof typeof ar, string> = {
   'settings.printers.open': 'Manage printers',
 
   'printers.title': 'Printers',
-  'printers.intro': 'Save your printers and choose the active one. Each keeps its own duplex calibration.',
+  'printers.intro':
+    'Save your printers and choose the active one. Each keeps its own duplex calibration.',
   'printers.active.heading': 'Active printer',
   'printers.active.badge': 'Active now',
   'printers.others.heading': 'Other saved printers',
   'printers.empty.title': 'No saved printers',
-  'printers.empty.body': 'Add your printer so its settings and calibration are used for every print.',
+  'printers.empty.body':
+    'Add your printer so its settings and calibration are used for every print.',
   'printers.add': 'Add printer',
   'printers.add.title': 'Add a printer',
   'printers.add.search': 'Search printers or brands',
@@ -138,15 +140,15 @@ const en: Record<keyof typeof ar, string> = {
   'printers.add.nicknamePlaceholder': 'Example: Office printer',
   'printers.add.noResults': 'No matching printers.',
   'printers.add.confirm': 'Add',
-  'printers.add.disclaimer':
-    'These are optimized in-app presets, not official vendor drivers.',
+  'printers.add.disclaimer': 'These are optimized in-app presets, not official vendor drivers.',
   'printers.setActive': 'Set as active',
   'printers.rename': 'Rename',
   'printers.rename.title': 'Printer name',
   'printers.rename.field': 'Printer name',
   'printers.delete': 'Delete',
   'printers.delete.title': 'Delete this printer?',
-  'printers.delete.body': '"{name}" and its saved calibration will be removed from this device. This cannot be undone.',
+  'printers.delete.body':
+    '"{name}" and its saved calibration will be removed from this device. This cannot be undone.',
   'printers.delete.confirm': 'Delete',
   'printers.calibrate': 'Calibrate duplex alignment',
   'printers.calibrate.hint': 'Print a test sheet and dial in the back offset for your printer.',
@@ -231,7 +233,8 @@ const en: Record<keyof typeof ar, string> = {
   'calibrationSheet.frontTitle': 'FRONT · الوجه',
   'calibrationSheet.backTitle': 'BACK · الظهر',
   'calibrationSheet.printActualSize': 'Print at Actual Size / 100%, not Fit to Page',
-  'calibrationSheet.measureFrame': 'After printing, measure the frame: it must be exactly 100 × 150 mm',
+  'calibrationSheet.measureFrame':
+    'After printing, measure the frame: it must be exactly 100 × 150 mm',
   'calibrationSheet.backInstruction':
     'Hold the sheet to the light: centre first, then measure the edges of the 100 × 150 mm frame',
 };

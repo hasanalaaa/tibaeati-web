@@ -141,7 +141,10 @@ await build({
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const server = createServer((req, res) => {
-  const path = join(outDir, decodeURIComponent((req.url ?? '/').split('?')[0]).replace(/\/$/, '/index.html'));
+  const path = join(
+    outDir,
+    decodeURIComponent((req.url ?? '/').split('?')[0]).replace(/\/$/, '/index.html'),
+  );
   if (!path.startsWith(outDir) || !existsSync(path)) {
     res.writeHead(404).end();
     return;

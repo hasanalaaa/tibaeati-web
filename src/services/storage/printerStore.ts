@@ -41,7 +41,8 @@ export function createPrinterStore(
       return id;
     },
     activate: (id: string) => doc.update((s) => activateSavedPrinter(s, id)),
-    rename: (id: string, nickname: string) => doc.update((s) => renameSavedPrinter(s, id, nickname)),
+    rename: (id: string, nickname: string) =>
+      doc.update((s) => renameSavedPrinter(s, id, nickname)),
     remove: (id: string) => doc.update((s) => deleteSavedPrinter(s, id)),
     setCalibration: (id: string, calibration: CalibrationOverride | undefined) =>
       doc.update((s) => setPrinterCalibration(s, id, calibration)),

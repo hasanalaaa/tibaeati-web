@@ -21,7 +21,9 @@ export function parseDecimal(raw: string): number | undefined {
     .trim()
     .replace(/[٠-٩۰-۹]/g, (d) => {
       const code = d.charCodeAt(0);
-      return String(code >= EXTENDED_INDIC_ZERO ? code - EXTENDED_INDIC_ZERO : code - ARABIC_INDIC_ZERO);
+      return String(
+        code >= EXTENDED_INDIC_ZERO ? code - EXTENDED_INDIC_ZERO : code - ARABIC_INDIC_ZERO,
+      );
     })
     .replace(/[,٫]/g, '.');
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(normalized)) return undefined;
@@ -30,7 +32,8 @@ export function parseDecimal(raw: string): number | undefined {
 }
 
 /** DuplexCalibrationView.precisionField: scale is always limited to 0.97...1.03. */
-export const clampScale = (value: number): number => Math.min(Math.max(value, SCALE_MIN), SCALE_MAX);
+export const clampScale = (value: number): number =>
+  Math.min(Math.max(value, SCALE_MIN), SCALE_MAX);
 
 const round4 = (value: number): number => Math.round(value * 10_000) / 10_000;
 

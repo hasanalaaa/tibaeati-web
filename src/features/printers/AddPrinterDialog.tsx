@@ -1,7 +1,11 @@
 import { useId, useState } from 'react';
 import { useI18n } from '@/app/i18n';
 import type { PrinterProfileId } from '@/domain/printers/profiles';
-import { printerBrandTitleKey, printerSubtitleKey, printerTitleKey } from '@/domain/printers/profiles';
+import {
+  printerBrandTitleKey,
+  printerSubtitleKey,
+  printerTitleKey,
+} from '@/domain/printers/profiles';
 import { Button, Dialog, TextField } from '@/ui';
 import { brandGroups } from './brandGroups';
 
@@ -78,7 +82,9 @@ export function AddPrinterDialog({ onAdd, onCancel }: AddPrinterDialogProps) {
           {groups.map((group) => (
             <fieldset key={group.brand} className="m-0 min-w-0 border-0 p-0">
               <legend className="mb-1 p-0">
-                <span className="block font-bold text-fg">{t(printerBrandTitleKey(group.brand))}</span>
+                <span className="block font-bold text-fg">
+                  {t(printerBrandTitleKey(group.brand))}
+                </span>
                 <span className="block text-sm text-fg-subtle">
                   {t(`printerNote.${group.brand}`)}
                 </span>
@@ -101,7 +107,9 @@ export function AddPrinterDialog({ onAdd, onCancel }: AddPrinterDialogProps) {
                     />
                     <span className="min-w-0">
                       <span className="block font-semibold text-fg">{t(printerTitleKey(id))}</span>
-                      <span className="block text-sm text-fg-muted">{t(printerSubtitleKey(id))}</span>
+                      <span className="block text-sm text-fg-muted">
+                        {t(printerSubtitleKey(id))}
+                      </span>
                     </span>
                   </label>
                 ))}

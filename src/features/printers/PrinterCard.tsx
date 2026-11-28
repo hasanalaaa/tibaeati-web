@@ -43,11 +43,7 @@ export function PrinterCard({ printer, active, onActivate, onRename, onDelete }:
   const measured = printer.calibration;
 
   return (
-    <Card
-      className={active ? 'ring-2 ring-accent' : ''}
-      aria-label={heading}
-      role="group"
-    >
+    <Card className={active ? 'ring-2 ring-accent' : ''} aria-label={heading} role="group">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="text-lg font-bold break-words">{heading}</h3>
@@ -106,7 +102,10 @@ export function PrinterCard({ printer, active, onActivate, onRename, onDelete }:
 
       <div className="mt-4 flex flex-wrap gap-2">
         {profileId ? (
-          <Link href={`/printers/${encodeURIComponent(printer.id)}/calibration`} className={LINK_CLASS}>
+          <Link
+            href={`/printers/${encodeURIComponent(printer.id)}/calibration`}
+            className={LINK_CLASS}
+          >
             {t('printers.calibrate')}
           </Link>
         ) : null}

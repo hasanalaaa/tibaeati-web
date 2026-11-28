@@ -21,7 +21,9 @@ afterEach(() => {
 
 describe('saveFile', () => {
   it('downloads through an anchor on desktop', async () => {
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
     expect(await saveFile(blob, 'a.pdf', nav({}))).toBe('downloaded');
     expect(click).toHaveBeenCalledOnce();
   });
@@ -67,7 +69,9 @@ describe('saveFile', () => {
 
 describe('saveFiles', () => {
   it('zips several pages for a desktop download', async () => {
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
     const png = new Blob([new Uint8Array([9])], { type: 'image/png' });
     const outcome = await saveFiles(
       [

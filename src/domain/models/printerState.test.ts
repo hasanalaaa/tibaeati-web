@@ -23,7 +23,12 @@ function twoPrinters(): PrinterState {
     nickname: ' Office ',
     createdAt: at,
   });
-  s = addSavedPrinter(s, { id: 'b', profileId: 'canonPixmaG3411', nickname: 'Home', createdAt: at });
+  s = addSavedPrinter(s, {
+    id: 'b',
+    profileId: 'canonPixmaG3411',
+    nickname: 'Home',
+    createdAt: at,
+  });
   return s;
 }
 
@@ -46,7 +51,12 @@ describe('saved printers', () => {
     expect(s.calibrationOverrides).toEqual({});
     expect(activePrinterSelection(s).measured).toBeUndefined();
     s = activateSavedPrinter(s, 'a');
-    expect(activePrinterSelection(s).measured).toEqual({ x: 0.4, y: -0.2, scaleX: 1.002, scaleY: 0.998 });
+    expect(activePrinterSelection(s).measured).toEqual({
+      x: 0.4,
+      y: -0.2,
+      scaleX: 1.002,
+      scaleY: 0.998,
+    });
   });
 
   it('two printers of one profile keep separate calibrations', () => {
@@ -67,7 +77,12 @@ describe('saved printers', () => {
       ...defaultPrinterState(),
       calibrationOverrides: { hpLaserJet: cal },
     };
-    const s = addSavedPrinter(base, { id: 'x', profileId: 'hpLaserJet', nickname: '', createdAt: at });
+    const s = addSavedPrinter(base, {
+      id: 'x',
+      profileId: 'hpLaserJet',
+      nickname: '',
+      createdAt: at,
+    });
     expect(activePrinter(s)?.calibration).toEqual(cal);
     expect(s.calibrationOverrides.hpLaserJet).toEqual(cal);
   });

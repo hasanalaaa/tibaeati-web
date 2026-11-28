@@ -34,12 +34,7 @@ export function clampPan(offset: Point, fitted: Size, scale: number, container: 
 }
 
 /** Zoom so that the content point under `anchor` (container centre = origin) stays put. */
-export function zoomAbout(
-  offset: Point,
-  scale: number,
-  nextScale: number,
-  anchor: Point,
-): Point {
+export function zoomAbout(offset: Point, scale: number, nextScale: number, anchor: Point): Point {
   const k = nextScale / scale;
   return { x: anchor.x - (anchor.x - offset.x) * k, y: anchor.y - (anchor.y - offset.y) * k };
 }

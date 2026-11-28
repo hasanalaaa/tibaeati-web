@@ -129,7 +129,8 @@ const en: Record<keyof typeof ar, string> = {
   'export.progress': 'Exporting: {done} of {total}',
   'export.done.downloaded': 'The file was saved.',
   'export.done.shared': 'Shared.',
-  'export.done.opened': 'The file was opened. Print or save it from the system viewer or share menu.',
+  'export.done.opened':
+    'The file was opened. Print or save it from the system viewer or share menu.',
   'export.done.printDialog': 'The print dialog was opened.',
   'export.needsTap': 'The file is ready. Tap Share to save or print it.',
   'export.cancelled': 'Export cancelled.',
@@ -138,9 +139,9 @@ const en: Record<keyof typeof ar, string> = {
     'PNG resolution was lowered from {requested} to {used} DPI for memory safety; PDF export is unaffected.',
   'export.shareUnsupported': 'Sharing is not available in this browser. Use Save instead.',
   'export.hint.title': 'Before you print',
-  'export.hint.body':
-    'Print at Actual Size / 100%. Turn off Fit to page and Borderless printing.',
-  'export.hint.duplex': 'For two-sided printing choose binding on the {edge} in the printer dialog.',
+  'export.hint.body': 'Print at Actual Size / 100%. Turn off Fit to page and Borderless printing.',
+  'export.hint.duplex':
+    'For two-sided printing choose binding on the {edge} in the printer dialog.',
   'inspector.close': 'Close',
   'inspector.zoomIn': 'Zoom in',
   'inspector.zoomOut': 'Zoom out',

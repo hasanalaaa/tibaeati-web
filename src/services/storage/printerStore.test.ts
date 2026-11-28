@@ -43,9 +43,7 @@ describe('printer store (saved printers)', () => {
     expect((await s.printers.current()).savedPrinters).toHaveLength(2);
     await s.printers.remove((await s.printers.current()).activePrinterId ?? a);
     expect((await s.printers.current()).savedPrinters).toHaveLength(1);
-    await s.printers.remove(
-      (await s.printers.current()).savedPrinters[0]?.id ?? b,
-    );
+    await s.printers.remove((await s.printers.current()).savedPrinters[0]?.id ?? b);
     expect(await s.printers.activeSelection()).toEqual({ profileId: 'brotherDCPT720DW' });
   });
 

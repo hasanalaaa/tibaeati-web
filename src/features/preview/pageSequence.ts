@@ -32,7 +32,10 @@ export function buildPageSequence(layout: GeneratedLayout): PreviewPageInfo[] {
 }
 
 /** 1-based number of the sheet among sheets of the same kind (Swift `sheetNumberWithinKind`). */
-export function sheetNumberWithinKind(pages: readonly PreviewPageInfo[], sheetIndex: number): number {
+export function sheetNumberWithinKind(
+  pages: readonly PreviewPageInfo[],
+  sheetIndex: number,
+): number {
   const kind = pages.find((p) => p.sheetIndex === sheetIndex)?.kind;
   return pages.filter((p) => p.side === 'front' && p.sheetIndex <= sheetIndex && p.kind === kind)
     .length;

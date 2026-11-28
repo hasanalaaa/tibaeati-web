@@ -18,7 +18,10 @@ export interface RenderPageOptions {
   readonly signal?: AbortSignal;
 }
 
-export type RenderPage = (page: PreviewPageInfo, options: RenderPageOptions) => Promise<ImageBitmap>;
+export type RenderPage = (
+  page: PreviewPageInfo,
+  options: RenderPageOptions,
+) => Promise<ImageBitmap>;
 
 /**
  * Rasterises one page from the same DrawOp list the exporters use. `renderRaster` queues jobs, so

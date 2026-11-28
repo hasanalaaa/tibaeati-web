@@ -176,7 +176,9 @@ export function PrintersScreen() {
           onCancel={() => {
             setDialog(null);
           }}
-          onAdd={(profileId, nickname) => void run(() => store.add(profileId, nickname), 'printers.toast.added')}
+          onAdd={(profileId, nickname) =>
+            void run(() => store.add(profileId, nickname), 'printers.toast.added')
+          }
         />
       ) : null}
       {dialog?.kind === 'rename' ? (

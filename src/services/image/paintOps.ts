@@ -40,7 +40,8 @@ export interface CompositeOptions {
   readonly edge: DuplexBindingEdge;
 }
 
-const clamp01 = (value: number): number => (Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0);
+const clamp01 = (value: number): number =>
+  Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0;
 
 /** Draw order for the duplex inspector, in canvas pixels of a `size` canvas. */
 export function compositeSteps(options: CompositeOptions, size: Size): CompositeStep[] {
