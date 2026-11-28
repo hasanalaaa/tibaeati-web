@@ -6,3 +6,5 @@ dist-e2e
 test-results
 playwright-report
 e2e/__screens__
+
+.wrangler

@@ -1,18 +1,13 @@
-name: CI and deploy
+name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
 
+# Hosting is Cloudflare Pages (`npm run deploy`, run after every pushed change).
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   build:
@@ -40,18 +35,3 @@ jobs:
         with:
           name: playwright-report
           path: test-results
-      - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        with:
-          path: dist
-
-  deploy:
-    needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

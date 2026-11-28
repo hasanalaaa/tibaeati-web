@@ -9,7 +9,8 @@ import type { Plugin } from 'vite';
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string;
 };
-const BASE = '/tibaeati-web/';
+// Served from the root of the Cloudflare site.
+const BASE = '/';
 const BRAND = '#1c898f';
 
 // style-src has no 'unsafe-inline': Tailwind emits a CSS file and React sets styles through the
@@ -48,6 +49,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       manifest: {
         name: 'طباعتي',
         short_name: 'طباعتي',
@@ -69,11 +73,9 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
+      injectManifest: {
         globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest,woff2}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        navigateFallback: `${BASE}index.html`,
-        cleanupOutdatedCaches: true,
       },
     }),
   ],

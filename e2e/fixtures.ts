@@ -41,6 +41,10 @@ export async function openApp(
 ): Promise<void> {
   await page.goto(`./#${hash}`);
   await page.waitForFunction(() => '__tibaeatiTest' in window);
+  // The first visit shows the offline install screen until the service worker has precached.
+  await page.waitForFunction(() => document.querySelector('[data-installing]') === null, null, {
+    timeout: 20_000,
+  });
   if (!onboarded) return;
   await page.evaluate(() =>
     (

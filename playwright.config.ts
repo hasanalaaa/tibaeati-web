@@ -9,7 +9,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
-    baseURL: `http://localhost:${PORT}/tibaeati-web/`,
+    baseURL: `http://localhost:${PORT}/`,
     locale: 'ar',
     serviceWorkers: 'allow',
     trace: 'retain-on-failure',
@@ -20,7 +20,7 @@ export default defineConfig({
   ],
   webServer: {
     command: `npx vite preview --outDir dist-e2e --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}/tibaeati-web/`,
+    url: `http://localhost:${PORT}/`,
     reuseExistingServer: !process.env.CI,
   },
 });

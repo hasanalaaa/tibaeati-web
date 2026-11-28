@@ -11,13 +11,30 @@ test.describe('@r1 shell', () => {
     }
   });
 
-  test('works offline after the first load', async ({ page, context }) => {
+  test('the first visit installs the whole app, then everything works offline', async ({
+    page,
+    context,
+  }) => {
     await openApp(page, '/');
-    await page.waitForFunction(async () => (await navigator.serviceWorker.ready).active !== null);
-    await page.reload();
+    // The first install takes over this page (no reload) with every file precached.
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    const cached = await page.evaluate(async () => {
+      let count = 0;
+      for (const name of await caches.keys())
+        count += (await (await caches.open(name)).keys()).length;
+      return count;
+    });
+    const urls = new Set((await readFile('dist-e2e/sw.js', 'utf8')).match(/"url":"[^"]+"/g) ?? []);
+    expect(urls.size).toBeGreaterThan(10);
+    expect(cached).toBeGreaterThanOrEqual(urls.size);
     await context.setOffline(true);
+    for (const hash of ['/', '/settings', '/mode/unifiedOnly']) {
+      await page.goto(`./#${hash}`);
+      await expect(page.locator('main, [role="main"]').first()).toBeVisible();
+    }
     await page.reload();
     await expect(page.getByRole('link').first()).toBeVisible();
+    await expect(page.locator('[data-installing]')).toHaveCount(0);
     await context.setOffline(false);
   });
 

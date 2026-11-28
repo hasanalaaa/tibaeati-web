@@ -2,6 +2,10 @@
 const ar = {
   'home.dashboard.subtitle':
     'بطاقات وصور شخصية وجوازات ومستندات بقياساتها الفعلية. مشاريعك تُحفظ تلقائياً لتكملها بأي وقت.',
+  'install.title': 'جارٍ تثبيت طباعتي على جهازك…',
+  'install.body': 'يُحفظ التطبيق كاملاً على جهازك ليعمل بعدها دون إنترنت.',
+  'install.ready': 'تم التثبيت',
+  'install.readyBody': 'طباعتي يعمل الآن بالكامل دون إنترنت، وكل شيء يبقى على جهازك.',
   'home.printerStatus': 'حالة الطابعة',
   'home.printer.none': 'لم تُضف طابعة بعد',
   'home.cal.none': 'لم تُسجَّل معايرة مقيسة بعد',
@@ -57,6 +61,10 @@ const ar = {
 const en: Record<keyof typeof ar, string> = {
   'home.dashboard.subtitle':
     'Cards, portraits, passports and documents at their actual print size. Projects save automatically so you can continue anytime.',
+  'install.title': 'Installing Tibaeati on your device…',
+  'install.body': 'The whole app is saved on your device so it works without internet afterwards.',
+  'install.ready': 'Installed',
+  'install.readyBody': 'Tibaeati now works fully offline, and everything stays on your device.',
   'home.printerStatus': 'Printer status',
   'home.printer.none': 'No printer added yet',
   'home.cal.none': 'No measured calibration yet',

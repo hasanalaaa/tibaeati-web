@@ -5,6 +5,7 @@ import { App } from './App';
 import { AppearanceProvider } from './appearance';
 import { ErrorBoundary } from './ErrorBoundary';
 import { I18nProvider } from './i18n';
+import { InstallScreen } from './InstallScreen';
 import { registerServiceWorker } from './pwa';
 import { ToastProvider } from '@/ui';
 import { useT } from './i18n';
@@ -33,6 +34,7 @@ createRoot(container).render(
         <ErrorBoundary>
           <Toasts>
             <App />
+            <InstallScreen />
           </Toasts>
         </ErrorBoundary>
       </AppearanceProvider>

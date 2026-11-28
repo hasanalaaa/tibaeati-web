@@ -1,0 +1,12 @@
+# Cloudflare Pages: the app is precached by the service worker, so the host is hit only for
+# the first install and update checks. Hashed assets never change; sw.js must always revalidate.
+/sw.js
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(), microphone=(), payment=()
