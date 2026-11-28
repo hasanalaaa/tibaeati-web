@@ -60,7 +60,7 @@ export async function shot(page: Page, slice: string, name: string): Promise<voi
   const project = test.info().project.name;
   await page.screenshot({
     path: `e2e/__screens__/${slice}/${name}-${project}.png`,
-    });
+  });
 }
 
 /** A synthetic image file for `setInputFiles`, drawn in the page (no binary fixtures in git). */
