@@ -117,7 +117,7 @@ Acceptance: `npm run check` green; tree clean; tests ≥ 244. Planner merges + p
 
 ### R1 — Foundations (sonnet, main tree, branch `slice/r1`)
 Owns: `package.json`, `src/app/**`, `src/ui/**`, `src/services/image/{importImage,lumaGrid,perspective}*`, `e2e/**`, `playwright.config.ts`, `.github/workflows/deploy.yml`, `eslint.config.js`, `.prettierignore`, `ARCHITECTURE.md`, `DESIGN.md`.
-1. Deps per D7, scripts: `format:check`, `e2e` (builds with `--mode test-e2e`, serves, runs Playwright), `e2e:install`. CI: add `format:check`, e2e on Chromium + WebKit, cache Playwright browsers.
+1. Add `PLAN.md` and `docs/**` to `.prettierignore` (hand-formatted tables). Deps per D7, scripts: `format:check`, `e2e` (builds with `--mode test-e2e`, serves, runs Playwright), `e2e:install`. CI: add `format:check`, e2e on Chromium + WebKit, cache Playwright browsers.
 2. Routes + placeholder screens for every route in §4; project router `/project/:id` reading the mode from storage.
 3. All i18n part files (empty `{ ar:{}, en:{} }` where unused) wired once into `ar.ts`/`en.ts`; i18n tests cover parts.
 4. Shared UI kit per §4 with smoke tests; ZoomPanStage moved from preview with its tests.
