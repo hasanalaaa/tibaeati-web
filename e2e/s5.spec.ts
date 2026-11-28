@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, openApp, readDownloadedPdf, shot, test } from './fixtures';
 
 interface PrinterStateLike {
@@ -5,7 +6,7 @@ interface PrinterStateLike {
   activePrinterId?: string;
 }
 
-async function printerState(page: import('@playwright/test').Page): Promise<PrinterStateLike> {
+async function printerState(page: Page): Promise<PrinterStateLike> {
   return page.evaluate(() =>
     (
       window as unknown as {
