@@ -4,6 +4,7 @@ import { CalibrationScreen } from '@/features/calibration';
 import { HomeScreen } from '@/features/home';
 import { EditorScreen, isEditorMode } from '@/features/editor';
 import { LibraryScreen } from '@/features/library';
+import { PreviewScreen } from '@/features/preview';
 import { ModeScreen, NotFoundScreen } from '@/features/mode';
 import { PrintersScreen } from '@/features/printers';
 import { SettingsScreen } from '@/features/settings';
@@ -41,6 +42,9 @@ export function App() {
             }
           </Route>
           <Route path="/library" component={LibraryScreen} />
+          <Route path="/project/:id/preview">
+            {(params) => <PreviewScreen projectId={params.id} />}
+          </Route>
           <Route path="/project/:id">
             {(params) => (
               <EditorScreen key={params.id} source={{ kind: 'project', id: params.id }} />
