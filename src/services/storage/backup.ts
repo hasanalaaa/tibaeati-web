@@ -232,6 +232,26 @@ async function parseArchive(file: Blob): Promise<ParsedArchive> {
   return { scope: manifest.data.scope, projects, kv: kv.data, blobs };
 }
 
+/**
+ * The app lock belongs to the device: a WebAuthn credential only works where it was made, so a
+ * backup never carries it and a restore keeps this device's own lock (or none).
+ */
+const LOCK_KEYS = ['privacyLockEnabled', 'lockCredentialId', 'lockPinHash', 'lockPinSalt'];
+
+function withLockFrom(value: unknown, device: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  const next: Record<string, unknown> = Object.fromEntries(
+    Object.entries(value).filter(([key]) => !LOCK_KEYS.includes(key)),
+  );
+  const local = (typeof device === 'object' && device !== null ? device : {}) as Record<
+    string,
+    unknown
+  >;
+  for (const key of LOCK_KEYS) if (local[key] !== undefined) next[key] = local[key];
+  next.privacyLockEnabled = local.privacyLockEnabled === true;
+  return next;
+}
+
 export function createBackup(deps: BackupDeps) {
   const { db, blobs } = deps;
   const newId = deps.newId ?? randomId;
@@ -243,7 +263,11 @@ export function createBackup(deps: BackupDeps) {
   return {
     /** Everything: readable projects, printers/settings/journal and every stored file. */
     async exportAll(): Promise<Blob> {
-      const kv = (await db.kv.toArray()).filter((row) => row.key in KV_SCHEMAS);
+      const kv = (await db.kv.toArray())
+        .filter((row) => row.key in KV_SCHEMAS)
+        .map((row) =>
+          row.key === 'settings' ? { ...row, value: withLockFrom(row.value, undefined) } : row,
+        );
       return buildArchive(deps, 'all', await readableRows(db), kv, undefined);
     },
 
@@ -258,6 +282,7 @@ export function createBackup(deps: BackupDeps) {
       // Size and type limits are enforced per file inside the transaction: one failure rolls back.
       let imported = 0;
       await db.transaction('rw', db.projects, db.projectVersions, db.blobs, db.kv, async () => {
+        const deviceSettings = (await db.kv.get('settings'))?.value;
         if (options.mode === 'replace') {
           await Promise.all([
             db.projects.clear(),
@@ -280,7 +305,11 @@ export function createBackup(deps: BackupDeps) {
         }
         for (const entry of archive.kv) {
           if (options.mode === 'merge' && (await db.kv.get(entry.key))) continue;
-          await db.kv.put({ key: entry.key, value: entry.value });
+          await db.kv.put({
+            key: entry.key,
+            value:
+              entry.key === 'settings' ? withLockFrom(entry.value, deviceSettings) : entry.value,
+          });
         }
       });
       return { projects: imported, blobs: archive.blobs.size };

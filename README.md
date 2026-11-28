@@ -1,54 +1,52 @@
-# طباعتي (Tibaeati Web)
+# طباعتي (Tibaeati)
+
+**الرابط:** https://tibaeati.steam-game-vault.workers.dev
 
 ## بالعربية
 
-تطبيق ويب تقدّمي (PWA) لطباعة البطاقات والمستمسكات العراقية بقياساتها الحقيقية، يعمل بدون إنترنت بعد أول فتح،
-ويعمل على آيفون وآيباد وماك من نفس الكود. هذه نسخة الويب من تطبيق iOS «طباعتي».
+تطبيق ويب تقدّمي (PWA) لطباعة البطاقات والصور الشخصية والجوازات والمستندات بقياساتها الحقيقية، مع وجه وظهر متطابقين.
+يعمل على آيفون وآيباد وماك وويندوز من نفس الكود، وهو نسخة الويب من تطبيق iOS «طباعتي».
 
-**الخصوصية:** جميع بياناتك تبقى على جهازك. لا يوجد خادم ولا حسابات ولا تحليلات ولا خطوط أو سكربتات من الإنترنت.
+**يعمل بالكامل على جهازك:** عند أول فتح تظهر شاشة تثبيت بشريط تقدّم، يُحفظ خلالها التطبيق كاملاً على الجهاز.
+بعدها يعمل كل شيء دون إنترنت: المحرر، المعاينة، تصدير PDF وPNG، الطباعة، الدفعات، المعايرة، والنسخ الاحتياطي.
+لا يوجد خادم ولا حسابات ولا تحليلات، والصور والمشاريع لا تغادر جهازك. الاستضافة تقدّم الملفات الثابتة فقط عند
+التثبيت الأول وعند وجود تحديث.
 
 ### التثبيت
 
-- **آيفون وآيباد (Safari):** افتح الرابط، اضغط زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية».
-- **ماك (Safari 17 أو أحدث):** من قائمة ملف اختر «إضافة إلى Dock».
-- **ماك وويندوز (Chrome / Edge):** اضغط أيقونة التثبيت في شريط العنوان.
+- **آيفون وآيباد (Safari):** افتح الرابط وانتظر شاشة التثبيت، ثم زر المشاركة ← «إضافة إلى الشاشة الرئيسية».
+- **ماك (Safari 17 أو أحدث):** ملف ← «إضافة إلى Dock».
+- **ماك وويندوز (Chrome / Edge):** أيقونة التثبيت في شريط العنوان.
 
-### أوامر التطوير
+التحديثات تُعرض في الإعدادات ← «تحديث»، ولا تُفرض أثناء العمل.
 
-```
-npm ci            # تثبيت الحزم
-npm run dev       # تشغيل محلي
-npm run check     # lint + typecheck + test + build
-npm run preview   # معاينة نسخة الإنتاج
-```
+### الميزات
 
-الحالة: الهيكل الأول (S0) جاهز: الصفحة الرئيسية، الإعدادات، العمل بدون إنترنت. الميزات قادمة حسب `SPEC.md`.
+- بطاقة موحدة، بطاقة سكن، مختلط، صور شخصية، جوازات ومستندات (صور وPDF).
+- محرر بسحب وتكبير وتراجع، تحسين الصور مع درجة جودة، تنبيهات ما قبل الطباعة.
+- معاينة دقيقة، تراكب الوجه والظهر، تصدير PDF/PNG، طباعة بنسبة 100%.
+- دفعات CSV مع نص متغير ورمز QR.
+- طابعات محفوظة، معايرة يدوية، معايرة آلية من صورة الورقة، تحقق من المطابقة بالمسح.
+- قفل التطبيق (بصمة/Face ID أو رمز من 6 أرقام) وإخفاء المحتوى عند المغادرة.
+- نسخ احتياطي واستعادة بملف واحد.
 
 ## English
 
-Tibaeati Web is an offline-first Progressive Web App for printing Iraqi ID cards and documents at exact
-physical sizes. It runs on iPhone, iPad and Mac from one codebase, and is the web re-creation of the
-iOS app "Tibaeati".
+Offline-first PWA for printing cards, portraits, passports and documents at exact physical size with
+front/back registration. The first visit shows an install screen with real progress while the whole app is
+saved on the device; afterwards everything works without internet. No server, account or analytics; data
+never leaves the device.
 
-**Privacy:** all data stays on your device. There is no server, no account, no analytics, and no remote
-fonts or scripts.
-
-### Install
-
-- **iPhone / iPad (Safari):** open the site, tap Share, then "Add to Home Screen".
-- **Mac (Safari 17+):** File menu, "Add to Dock".
-- **Mac / Windows (Chrome, Edge):** click the install icon in the address bar.
-
-### Development
+## Development
 
 ```
-npm ci            # install dependencies
-npm run dev       # local dev server
-npm run check     # lint + typecheck + test + build
-npm run preview   # serve the production build
+npm ci              # install
+npm run dev         # local dev server
+npm run check       # format + lint + typecheck + unit tests + build
+npm run e2e         # Playwright, Chromium + WebKit (iPhone)
+npm run deploy      # build and upload dist/ to Cloudflare (wrangler.jsonc)
 ```
 
-Other scripts: `npm test`, `npm run lint`, `npm run typecheck`, `npm run format`.
-
-Status: slice S0 (walking skeleton): home with six modes, settings, offline shell. Features follow
-`SPEC.md`; structure and import rules are in `ARCHITECTURE.md`; the visual system is in `DESIGN.md`.
+Docs: `SPEC.md` (product), `ARCHITECTURE.md` (layers and import rules), `DESIGN.md` (visual system),
+`PLAN.md` (decisions D1–D20 and slices), `docs/parity/` (behaviour specs per feature),
+`docs/contracts.md` (persisted formats), `CHANGELOG.md`.

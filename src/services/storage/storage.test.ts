@@ -228,6 +228,41 @@ describe('backup', () => {
     expect((await s.printers.current()).nickname).toBe('Office');
   });
 
+  it('never carries the app lock in a backup, and a restore keeps the device lock', async () => {
+    const { s } = await seeded();
+    await s.settings.update((x) => ({
+      ...x,
+      privacyLockEnabled: true,
+      lockCredentialId: 'device-A',
+      pageMarginTop: 12,
+    }));
+    const zip = await backupOf(s).exportAll();
+    // Restore on a "device" without a lock: the margins come back, the lock does not.
+    await s.settings.update(({ lockCredentialId: _id, ...x }) => ({
+      ...x,
+      privacyLockEnabled: false,
+      pageMarginTop: 8,
+    }));
+    await backupOf(s).importAll(zip, { mode: 'replace' });
+    const restored = await s.settings.current();
+    expect(restored.pageMarginTop).toBe(12);
+    expect(restored.privacyLockEnabled).toBe(false);
+    expect(restored.lockCredentialId).toBeUndefined();
+    // Restore on a device with its own PIN lock keeps that lock.
+    await s.settings.update((x) => ({
+      ...x,
+      privacyLockEnabled: true,
+      lockPinHash: 'h',
+      lockPinSalt: 's',
+    }));
+    await backupOf(s).importAll(zip, { mode: 'replace' });
+    expect(await s.settings.current()).toMatchObject({
+      privacyLockEnabled: true,
+      lockPinHash: 'h',
+      lockPinSalt: 's',
+    });
+  });
+
   it('merge keeps newer local data and adds missing projects', async () => {
     const { s, id } = await seeded();
     const zip = await backupOf(s).exportAll();
