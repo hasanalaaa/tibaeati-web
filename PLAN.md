@@ -57,6 +57,8 @@ the Swift app so nobody reads Swift again), `docs/adr/0001-stack.md` (stack).
 
 ## 3. Working method (token economy)
 
+> **Owner override (2026-11-28):** no builder agents. The main thread implements every slice itself, committing straight to `main` after each green step; Haiku agents only for heavy reading/mapping. With one writer, D1/D3 relax: a shared component, route or i18n part is added in the first slice that needs it. The rest of §3 describes the superseded agent workflow.
+
 **Roles.** Planner (main thread) briefs, verifies, merges, pushes, talks to the owner. Builder agents implement one slice each. No other agents except: `mapper` (Haiku) after R1 and S11 to build/refresh `.claude/codemap.md`; one `builder-kit:ui-reviewer` and one `ecc:security-reviewer` in S11.
 
 **Model per slice.** Sonnet `builder` by default. `opus` for R0 (diagnosis), S9 (image algorithms), and S11 review fixes.
