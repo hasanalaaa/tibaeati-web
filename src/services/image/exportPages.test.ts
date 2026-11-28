@@ -9,7 +9,13 @@ const jobs = vi.hoisted(() => [] as RasterJob[]);
 vi.mock('./render', () => ({
   renderRaster: (job: RasterJob) => {
     jobs.push(job);
-    return Promise.resolve({ blob: new Blob(['png']), pixelWidth: 1, pixelHeight: 1, dpi: job.dpi, reduced: false });
+    return Promise.resolve({
+      blob: new Blob(['png']),
+      pixelWidth: 1,
+      pixelHeight: 1,
+      dpi: job.dpi,
+      reduced: false,
+    });
   },
 }));
 
@@ -36,7 +42,8 @@ describe('exportPagesPng (canvas mocked: the drawing itself is browser-only)', (
     const layout = buildLayout(project);
     const result = await exportPagesPng(project, layout, deps, 600);
     expect(result.dpi).toBeLessThan(600);
-    const px = ((layout.pageSize.width * result.dpi) / 72) * ((layout.pageSize.height * result.dpi) / 72);
+    const px =
+      ((layout.pageSize.width * result.dpi) / 72) * ((layout.pageSize.height * result.dpi) / 72);
     expect(px).toBeLessThanOrEqual(CANVAS_PIXEL_BUDGET);
     expect(result.warning?.key).toBe('export.dpiReduced');
     expect(result.warning?.params.requested).toBe(600);

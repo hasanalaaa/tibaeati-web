@@ -13,7 +13,11 @@ const card = { width: mmToPoints(85.6), height: mmToPoints(53.98) };
 
 describe('card image placement (PDFExportService.draw)', () => {
   it('aspect-fills the card and centres it by default', () => {
-    const r = cardImageDrawRect({ width: 1000, height: 1000 }, card, { scale: 1, offsetX: 0, offsetY: 0 });
+    const r = cardImageDrawRect({ width: 1000, height: 1000 }, card, {
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0,
+    });
     expect(r.width).toBeCloseTo(card.width, 12);
     expect(r.height).toBeCloseTo(card.width, 12);
     expect(r.x).toBeCloseTo(0, 12);
@@ -35,10 +39,18 @@ describe('card image placement (PDFExportService.draw)', () => {
 
   it('expresses every fit relative to the slot centre', () => {
     const image = { width: 600, height: 800 };
-    const c = contentPlacement({ kind: 'card', placement: { scale: 1, offsetX: 0, offsetY: 0 } }, image, card);
+    const c = contentPlacement(
+      { kind: 'card', placement: { scale: 1, offsetX: 0, offsetY: 0 } },
+      image,
+      card,
+    );
     expect(c.quarterTurns).toBe(0);
     expect(c.drawRect.x + c.drawRect.width / 2).toBeCloseTo(0, 12);
-    const p = contentPlacement({ kind: 'photo', placement: { scale: 1.3, offsetX: 0.1, offsetY: 0 } }, image, PERSONAL_PHOTO_RECT);
+    const p = contentPlacement(
+      { kind: 'photo', placement: { scale: 1.3, offsetX: 0.1, offsetY: 0 } },
+      image,
+      PERSONAL_PHOTO_RECT,
+    );
     const swift = photoImageRect(image, { scale: 1.3, offsetX: 0.1, offsetY: 0 });
     expect(p.drawRect.x).toBeCloseTo(swift.x - PERSONAL_PHOTO_RECT.width / 2, 12);
     expect(p.drawRect.y).toBeCloseTo(swift.y - PERSONAL_PHOTO_RECT.height / 2, 12);
@@ -48,7 +60,12 @@ describe('card image placement (PDFExportService.draw)', () => {
     const slot = { width: mmToPoints(125), height: mmToPoints(88) };
     const image = { width: 1000, height: 2000 };
     const fit = contentPlacement(
-      { kind: 'document', fillFrame: false, placement: { scale: 3, offsetX: 1, offsetY: 1 }, quarterTurns: 1 },
+      {
+        kind: 'document',
+        fillFrame: false,
+        placement: { scale: 3, offsetX: 1, offsetY: 1 },
+        quarterTurns: 1,
+      },
       image,
       slot,
     );
@@ -57,7 +74,12 @@ describe('card image placement (PDFExportService.draw)', () => {
     expect(fit.drawRect.height).toBeCloseTo(slot.width, 9);
     expect(fit.drawRect.x).toBeCloseTo(-fit.drawRect.width / 2, 9);
     const fill = contentPlacement(
-      { kind: 'document', fillFrame: true, placement: { scale: 1, offsetX: 0.25, offsetY: 0 }, quarterTurns: -3 },
+      {
+        kind: 'document',
+        fillFrame: true,
+        placement: { scale: 1, offsetX: 0.25, offsetY: 0 },
+        quarterTurns: -3,
+      },
       image,
       slot,
     );
@@ -84,7 +106,10 @@ describe('pixel budget', () => {
     expect(effectiveExportDPI(a4, 600)).toBe(600);
     expect(effectiveExportDPI(a4, 10)).toBe(72);
     const a3 = { width: a4.height, height: a4.width * 2 };
-    expect(effectiveExportDPI(a3, 600)).toBeCloseTo(Math.sqrt(48_000_000 / (a3.width * a3.height)) * 72, 9);
+    expect(effectiveExportDPI(a3, 600)).toBeCloseTo(
+      Math.sqrt(48_000_000 / (a3.width * a3.height)) * 72,
+      9,
+    );
     const dpi = recommendedPreviewDPI(a4, 3, 600, 200);
     expect(a4.width * a4.height * (dpi / 72) ** 2 * 200).toBeLessThanOrEqual(24_000_001);
   });

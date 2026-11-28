@@ -36,7 +36,10 @@ export function solidPng(
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8;
   ihdr[9] = 2;
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => [...rgb]).flat())]);
+  const row = Buffer.concat([
+    Buffer.from([0]),
+    Buffer.from(Array.from({ length: width }, () => [...rgb]).flat()),
+  ]);
   const raw = Buffer.concat(Array.from({ length: height }, () => row));
   return new Uint8Array(
     Buffer.concat([
@@ -67,7 +70,8 @@ export interface InspectedPage {
 }
 
 export function streamText(stream: PDFStream): string {
-  const bytes = stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream.getContents();
+  const bytes =
+    stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream.getContents();
   return Buffer.from(bytes).toString('latin1');
 }
 
@@ -125,7 +129,9 @@ export function parseDraws(content: string): { name: string; matrix: Matrix }[] 
   return draws;
 }
 
-export async function inspectPdf(blob: Blob): Promise<{ doc: PDFDocument; pages: InspectedPage[] }> {
+export async function inspectPdf(
+  blob: Blob,
+): Promise<{ doc: PDFDocument; pages: InspectedPage[] }> {
   const doc = await PDFDocument.load(new Uint8Array(await blob.arrayBuffer()), {
     updateMetadata: false,
   });
@@ -135,13 +141,21 @@ export async function inspectPdf(blob: Blob): Promise<{ doc: PDFDocument; pages:
     const draws = parseDraws(content).map(({ name, matrix }) => {
       const stream = xobjects?.lookup(PDFName.of(name), PDFStream);
       if (!(stream instanceof PDFRawStream)) throw new Error(`missing XObject ${name}`);
-      const subtype: Draw['subtype'] = stream.dict.get(PDFName.of('Subtype'))?.toString() === '/Image' ? 'Image' : 'Form';
+      const subtype: Draw['subtype'] =
+        stream.dict.get(PDFName.of('Subtype'))?.toString() === '/Image' ? 'Image' : 'Form';
       let rgb: Draw['rgb'];
       if (subtype === 'Image') {
         const px = decodePDFRawStream(stream).decode();
         rgb = [px[0] ?? 0, px[1] ?? 0, px[2] ?? 0];
       }
-      const draw: Draw = { name, subtype, matrix, bounds: unitBounds(matrix), stream, ...(rgb ? { rgb } : {}) };
+      const draw: Draw = {
+        name,
+        subtype,
+        matrix,
+        bounds: unitBounds(matrix),
+        stream,
+        ...(rgb ? { rgb } : {}),
+      };
       return draw;
     });
     const box = page.getMediaBox();

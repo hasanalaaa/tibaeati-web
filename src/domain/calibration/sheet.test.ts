@@ -74,7 +74,9 @@ describe('calibration sheet', () => {
   it('labels: Latin numerals literal, Arabic copy as i18n keys, binding edge, sanitised name', () => {
     const sheet = calibrationSheet(defaultProjectSettings(), '  HP: Office/Jet  ');
     const front = texts(sheet.pages[0]);
-    expect(front.map((t) => (t.content.kind === 'literal' ? t.content.text : t.content.key))).toEqual([
+    expect(
+      front.map((t) => (t.content.kind === 'literal' ? t.content.text : t.content.key)),
+    ).toEqual([
       '100 mm',
       '150 mm',
       CALIBRATION_SHEET_KEYS.frontTitle,

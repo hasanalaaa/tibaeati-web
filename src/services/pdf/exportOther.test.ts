@@ -2,7 +2,11 @@
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
 import { CALIBRATION_SHEET_KEYS } from '@/domain/calibration/sheet';
 import { DocumentLayoutError } from '@/domain/documents/layout';
-import { createDocumentJob, type DocumentJob, type DocumentPage } from '@/domain/models/documentJob';
+import {
+  createDocumentJob,
+  type DocumentJob,
+  type DocumentPage,
+} from '@/domain/models/documentJob';
 import { defaultProjectSettings } from '@/domain/models/projectSettings';
 import { PERSONAL_PHOTO_BORDER_WIDTH, PERSONAL_PHOTO_RECTS } from '@/domain/photos/layout';
 import { a4PageSizePoints, mmToPoints } from '@/domain/units';
@@ -23,7 +27,13 @@ vi.mock('../image/render', () => ({
   }) => {
     mocks.calls.push({ sizePt: request.sizePt, dpi: request.dpi, fit: request.fit });
     const rgb = (await request.source.text()).split(',').map(Number) as [number, number, number];
-    return { blob: new Blob([solidPng(rgb)]), pixelWidth: 4, pixelHeight: 4, dpi: request.dpi, reduced: false };
+    return {
+      blob: new Blob([solidPng(rgb)]),
+      pixelWidth: 4,
+      pixelHeight: 4,
+      dpi: request.dpi,
+      reduced: false,
+    };
   },
   textToPng: (text: string, style: { size: number }) =>
     Promise.resolve({
@@ -80,7 +90,10 @@ describe('PersonalPhotoTests (PDF part)', () => {
     expect(frames).toHaveLength(10);
     frames.forEach((m, index) => {
       expect(Number(m[1])).toBeCloseTo(PERSONAL_PHOTO_BORDER_WIDTH, 9);
-      const outer = toPdfRect(PERSONAL_PHOTO_RECTS[index] ?? { x: 0, y: 0, width: 0, height: 0 }, a4.height);
+      const outer = toPdfRect(
+        PERSONAL_PHOTO_RECTS[index] ?? { x: 0, y: 0, width: 0, height: 0 },
+        a4.height,
+      );
       expect(Number(m[2]) - PERSONAL_PHOTO_BORDER_WIDTH / 2).toBeCloseTo(outer.x, 9);
       expect(Number(m[4]) + PERSONAL_PHOTO_BORDER_WIDTH).toBeCloseTo(outer.width, 9);
     });
@@ -168,19 +181,29 @@ describe('DocumentStudioTests (PDF part)', () => {
       ...createDocumentJob('passportData'),
       pages: [pdfPage('doc.pdf', 1), pdfPage('doc.pdf', 2)],
     };
-    const { pages } = await inspectPdf(await exportDocumentPdf(job, 'a4', 'Vector roundtrip', deps));
+    const { pages } = await inspectPdf(
+      await exportDocumentPdf(job, 'a4', 'Vector roundtrip', deps),
+    );
     const forms = pages.flatMap((p) => p.draws.filter((d) => d.subtype === 'Form'));
     expect(forms).toHaveLength(2);
     const text = forms.map((f) => streamText(f.stream)).join('\n');
     expect(text).toContain('Tj');
     // Helvetica text is hex-encoded by pdf-lib; check the glyph codes of both labels.
     for (const label of ['VECTOR-KEEP-1', 'VECTOR-KEEP-2']) {
-      expect(text.toUpperCase()).toContain(Buffer.from(label, 'latin1').toString('hex').toUpperCase());
+      expect(text.toUpperCase()).toContain(
+        Buffer.from(label, 'latin1').toString('hex').toUpperCase(),
+      );
     }
   });
 
   it('keeps original sizes with mixed page sizes, copies and user rotation', async () => {
-    files.set('orig.pdf', await sourcePdf([{ size: [300, 500], text: 'PAGE ONE' }, { size: [600, 400], text: 'TWO' }]));
+    files.set(
+      'orig.pdf',
+      await sourcePdf([
+        { size: [300, 500], text: 'PAGE ONE' },
+        { size: [600, 400], text: 'TWO' },
+      ]),
+    );
     const job: DocumentJob = {
       ...createDocumentJob('a4'),
       originalPDFPages: true,
@@ -203,7 +226,11 @@ describe('DocumentStudioTests (PDF part)', () => {
 
   it('honours the source /Rotate when sizing original pages', async () => {
     files.set('rot.pdf', await sourcePdf([{ size: [600, 400], rotate: 90 }, { size: [100, 100] }]));
-    const job: DocumentJob = { ...createDocumentJob('a4'), originalPDFPages: true, pages: [pdfPage('rot.pdf', 1), pdfPage('rot.pdf', 2)] };
+    const job: DocumentJob = {
+      ...createDocumentJob('a4'),
+      originalPDFPages: true,
+      pages: [pdfPage('rot.pdf', 1), pdfPage('rot.pdf', 2)],
+    };
     const { pages } = await inspectPdf(await exportDocumentPdf(job, 'a4', 'Rotated', deps));
     expect([pages[0]?.mediaBox.width, pages[0]?.mediaBox.height]).toEqual([400, 600]);
     // A blank source page (no content stream) exports as a blank page of its size.
@@ -236,7 +263,12 @@ describe('DocumentStudioTests (PDF part)', () => {
     // 125 x 88 mm passport data page, first slot top-right (right-to-left grid), never scaled.
     expect(Math.abs((image?.bounds.width ?? 0) - mmToPoints(125))).toBeLessThan(TOLERANCE_PT);
     expect(Math.abs((image?.bounds.height ?? 0) - mmToPoints(88))).toBeLessThan(TOLERANCE_PT);
-    expect(contains(image?.bounds ?? { x: 0, y: 0, width: 0, height: 0 }, mmToPdfPoint(150, 50, page.mediaBox.height))).toBe(true);
+    expect(
+      contains(
+        image?.bounds ?? { x: 0, y: 0, width: 0, height: 0 },
+        mmToPdfPoint(150, 50, page.mediaBox.height),
+      ),
+    ).toBe(true);
     expect(form).toBeDefined();
     expect(mocks.calls[0]?.fit).toEqual({
       kind: 'document',
@@ -263,7 +295,9 @@ describe('DocumentStudioTests (PDF part)', () => {
         },
       ],
     };
-    await expect(exportDocumentPdf(imageJob, 'a4', 'x', deps)).rejects.toBeInstanceOf(DocumentLayoutError);
+    await expect(exportDocumentPdf(imageJob, 'a4', 'x', deps)).rejects.toBeInstanceOf(
+      DocumentLayoutError,
+    );
     const badJob: DocumentJob = { ...createDocumentJob('a4'), pages: [pdfPage('bad.pdf', 1)] };
     await expect(exportDocumentPdf(badJob, 'a4', 'x', deps)).rejects.toMatchObject({
       error: { code: 'readFailed', fileName: 'bad.pdf' },

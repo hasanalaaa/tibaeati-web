@@ -54,11 +54,19 @@ describe('PersonalPhotoLayout', () => {
     const placement = suggestedPhotoPlacement(face, size);
     const draw = photoImageRect(size, placement);
     expectNear(draw.x + midX(face) * draw.width, midX(PERSONAL_PHOTO_RECT), 0.000_001);
-    expectNear(draw.y + (face.y + face.height / 2) * draw.height, PERSONAL_PHOTO_RECT.height * 0.42, 0.000_001);
+    expectNear(
+      draw.y + (face.y + face.height / 2) * draw.height,
+      PERSONAL_PHOTO_RECT.height * 0.42,
+      0.000_001,
+    );
   });
 
   it('reports effective dpi and draws image then inner frame per photo', () => {
-    expectNear(photoEffectiveDPI({ width: 709, height: 945 }, { scale: 1, offsetX: 0, offsetY: 0 }), 600, 1);
+    expectNear(
+      photoEffectiveDPI({ width: 709, height: 945 }, { scale: 1, offsetX: 0, offsetY: 0 }),
+      600,
+      1,
+    );
     const ops = personalPhotoSheetOps('p.jpg', { scale: 1, offsetX: 0, offsetY: 0 });
     expect(ops.map((o) => o.kind)).toEqual([
       'fillRect',
@@ -69,6 +77,10 @@ describe('PersonalPhotoLayout', () => {
       mmToPoints(30) - PERSONAL_PHOTO_BORDER_WIDTH,
       12,
     );
-    expect(personalPhotoSheetOps(undefined, { scale: 1, offsetX: 0, offsetY: 0 }).some((o) => o.kind === 'image')).toBe(false);
+    expect(
+      personalPhotoSheetOps(undefined, { scale: 1, offsetX: 0, offsetY: 0 }).some(
+        (o) => o.kind === 'image',
+      ),
+    ).toBe(false);
   });
 });

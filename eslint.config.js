@@ -27,6 +27,13 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+      // Labels wrap their input with the text two spans deep (title + subtitle).
+      'jsx-a11y/label-has-associated-control': ['error', { depth: 3 }],
+      // Dropping keys by destructuring (`const { a: _a, ...rest } = x`) is the intended idiom.
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { ignoreRestSiblings: true, varsIgnorePattern: '^_', argsIgnorePattern: '^_' },
+      ],
     },
   },
   {

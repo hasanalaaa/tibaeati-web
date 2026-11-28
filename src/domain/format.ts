@@ -31,3 +31,8 @@ export function prefixGraphemes(value: string, count: number): string {
 export function graphemeCount(value: string): number {
   return [...segmenter.segment(value)].length;
 }
+
+/** `formatFixed` without trailing zeros: 0.40 -> "0.4", 1.00 -> "1", -0.00 -> "0" (Swift `trim` helpers). */
+export function formatTrimmed(value: number, digits: number): string {
+  return String(Number(formatFixed(value, digits)));
+}

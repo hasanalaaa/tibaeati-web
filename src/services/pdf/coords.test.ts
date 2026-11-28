@@ -17,8 +17,10 @@ describe('top-left to PDF bottom-left conversion', () => {
   it('maps the image unit square onto the rect, mirrored about its centre on request', () => {
     const rect = { x: 30, y: 40, width: 200, height: 100 };
     const pdf = toPdfRect(rect, H);
-    const corners = (m: ReturnType<typeof imageMatrix>) =>
-      [applyMatrix(m, { x: 0, y: 0 }), applyMatrix(m, { x: 1, y: 1 })];
+    const corners = (m: ReturnType<typeof imageMatrix>) => [
+      applyMatrix(m, { x: 0, y: 0 }),
+      applyMatrix(m, { x: 1, y: 1 }),
+    ];
     expect(corners(imageMatrix(rect, H))).toEqual([
       { x: pdf.x, y: pdf.y },
       { x: pdf.x + 200, y: pdf.y + 100 },

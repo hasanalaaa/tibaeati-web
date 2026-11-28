@@ -7,18 +7,68 @@ function jpeg(width: number, height: number, orientation?: number): Uint8Array {
   const app1: number[] = [];
   if (orientation !== undefined) {
     // "Exif\0\0" + little-endian TIFF + IFD0 with one Orientation entry.
-    const tiff = [0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0, ...le16(1), ...le16(0x0112), ...le16(3), 1, 0, 0, 0, ...le16(orientation), 0, 0, 0, 0, 0, 0];
+    const tiff = [
+      0x49,
+      0x49,
+      0x2a,
+      0x00,
+      8,
+      0,
+      0,
+      0,
+      ...le16(1),
+      ...le16(0x0112),
+      ...le16(3),
+      1,
+      0,
+      0,
+      0,
+      ...le16(orientation),
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ];
     const body = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
     app1.push(0xff, 0xe1, ...be16(body.length + 2), ...body);
   }
-  const sof = [0xff, 0xc0, ...be16(17), 8, ...be16(height), ...be16(width), 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+  const sof = [
+    0xff,
+    0xc0,
+    ...be16(17),
+    8,
+    ...be16(height),
+    ...be16(width),
+    3,
+    1,
+    0x22,
+    0,
+    2,
+    0x11,
+    1,
+    3,
+    0x11,
+    1,
+  ];
   return new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...be16(4), 0, 0, ...app1, ...sof, 0xff, 0xda]);
 }
 
 describe('probeImageBytes', () => {
   it('reads JPEG size and swaps it for EXIF orientations 5-8', () => {
-    expect(probeImageBytes(jpeg(4032, 3024))).toEqual({ format: 'jpeg', width: 4032, height: 3024, orientation: 1 });
-    expect(probeImageBytes(jpeg(4032, 3024, 6))).toEqual({ format: 'jpeg', width: 3024, height: 4032, orientation: 6 });
+    expect(probeImageBytes(jpeg(4032, 3024))).toEqual({
+      format: 'jpeg',
+      width: 4032,
+      height: 3024,
+      orientation: 1,
+    });
+    expect(probeImageBytes(jpeg(4032, 3024, 6))).toEqual({
+      format: 'jpeg',
+      width: 3024,
+      height: 4032,
+      orientation: 6,
+    });
     expect(probeImageBytes(jpeg(4032, 3024, 3))?.width).toBe(4032);
   });
 

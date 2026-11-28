@@ -4,7 +4,12 @@ import { isLayoutEmpty, type GeneratedLayout } from '@/domain/layout/types';
 import type { PrintProject } from '@/domain/models/printProject';
 import { cardPageOps } from '../pdf/pagePlan';
 import type { ExportDeps } from '../pdf/writer';
-import { CANVAS_PIXEL_BUDGET, EXPORT_JPEG_QUALITY, canvasGeometry, effectiveExportDPI } from './placement';
+import {
+  CANVAS_PIXEL_BUDGET,
+  EXPORT_JPEG_QUALITY,
+  canvasGeometry,
+  effectiveExportDPI,
+} from './placement';
 import { renderRaster, type RasterFormat } from './render';
 
 export interface PageImagesResult {
@@ -33,7 +38,9 @@ export async function exportPagesPng(
   const swiftDpi = effectiveExportDPI(layout.pageSize, dpi);
   const geometry = canvasGeometry(layout.pageSize, swiftDpi, CANVAS_PIXEL_BUDGET);
   const pages: Blob[] = [];
-  const sheets = layout.frontPages.map((front, index) => [front, layout.backPages[index] ?? []] as const);
+  const sheets = layout.frontPages.map(
+    (front, index) => [front, layout.backPages[index] ?? []] as const,
+  );
   const total = sheets.length * 2;
   for (const sheet of sheets) {
     for (const slots of sheet) {
@@ -61,6 +68,10 @@ export async function exportPagesPng(
   }
   const used = Math.round(geometry.dpi * 100) / 100;
   return geometry.dpi < dpi - 1e-9
-    ? { pages, dpi: geometry.dpi, warning: { key: 'export.dpiReduced', params: { requested: dpi, used } } }
+    ? {
+        pages,
+        dpi: geometry.dpi,
+        warning: { key: 'export.dpiReduced', params: { requested: dpi, used } },
+      }
     : { pages, dpi: geometry.dpi };
 }

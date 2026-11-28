@@ -15,7 +15,7 @@ export function createStorage(
   const blobs = createBlobStore(db, deps);
   const journal = createJournalStore(db, deps.now);
   const projects = createProjectRepo(db, { ...deps, journal });
-  const printers = createPrinterStore(db);
+  const printers = createPrinterStore(db, deps);
   const settings = createSettingsStore(db);
   const backup = createBackup({ db, blobs, ...deps });
   return { db, blobs, journal, projects, printers, settings, backup };

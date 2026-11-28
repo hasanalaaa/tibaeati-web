@@ -33,7 +33,13 @@ import {
   type PDFPage,
   type PDFRef,
 } from 'pdf-lib';
-import type { Color, DrawOp, StrokeStyle, TextContent, TextWeight } from '@/domain/calibration/sheetPrimitives';
+import type {
+  Color,
+  DrawOp,
+  StrokeStyle,
+  TextContent,
+  TextWeight,
+} from '@/domain/calibration/sheetPrimitives';
 import { DomainError } from '@/domain/errors';
 import type { Rect, Size } from '@/domain/geometry';
 import { renderImageContent, textToPng } from '../image/render';
@@ -64,7 +70,8 @@ const KAPPA = 0.552_284_749_830_793_6;
 /** Dpi for rasterised (non-Latin) text inside PDFs. */
 const TEXT_DPI = 600;
 
-const isPng = (b: Uint8Array): boolean => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+const isPng = (b: Uint8Array): boolean =>
+  b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
 const bytesOf = async (blob: Blob): Promise<Uint8Array> => new Uint8Array(await blob.arrayBuffer());
 
 /** Creates the document with the producer metadata every export carries; never adds links. */
@@ -124,7 +131,10 @@ export class PdfWriter {
           out.fillRect(op.rect, op.color);
           break;
         case 'path':
-          out.strokePath(op.segments.map(([a, b]) => [out.point(a), out.point(b)] as const), op.stroke);
+          out.strokePath(
+            op.segments.map(([a, b]) => [out.point(a), out.point(b)] as const),
+            op.stroke,
+          );
           break;
         case 'strokeRect':
           out.strokeRect(op.rect, op.stroke);
@@ -166,7 +176,11 @@ export class PdfWriter {
     }
   }
 
-  private async image(source: string, rect: Rect, fit: Extract<DrawOp, { kind: 'image' }>['fit']): Promise<PDFRef> {
+  private async image(
+    source: string,
+    rect: Rect,
+    fit: Extract<DrawOp, { kind: 'image' }>['fit'],
+  ): Promise<PDFRef> {
     const key = JSON.stringify([source, rect.width, rect.height, fit]);
     const cached = this.images.get(key);
     if (cached) return cached;
@@ -244,7 +258,14 @@ export class PdfWriter {
         beginText(),
         setFillingRgbColor(...op.color),
         setFontAndSize(name, op.size),
-        setTextMatrix(cos, sin, -sin, cos, center.x + local.x * cos - local.y * sin, center.y + local.x * sin + local.y * cos),
+        setTextMatrix(
+          cos,
+          sin,
+          -sin,
+          cos,
+          center.x + local.x * cos - local.y * sin,
+          center.y + local.x * sin + local.y * cos,
+        ),
         showText(encoded),
         endText(),
         popGraphicsState(),
@@ -270,7 +291,12 @@ export class PdfWriter {
     const key = JSON.stringify([text, op.size, op.weight, op.color]);
     const cached = this.texts.get(key);
     if (cached) return cached;
-    const png = await textToPng(text, { size: op.size, weight: op.weight, color: op.color, dpi: TEXT_DPI });
+    const png = await textToPng(text, {
+      size: op.size,
+      weight: op.weight,
+      color: op.color,
+      dpi: TEXT_DPI,
+    });
     const embedded = await this.doc.embedPng(await bytesOf(png.blob));
     const value = { ref: embedded.ref, width: png.widthPt, height: png.heightPt };
     this.texts.set(key, value);
@@ -315,7 +341,10 @@ class PageOps {
     if (value >= 1) return [];
     let name = this.states.get(value);
     if (!name) {
-      name = this.page.node.newExtGState('GS', this.doc.context.obj({ Type: 'ExtGState', CA: value, ca: value }));
+      name = this.page.node.newExtGState(
+        'GS',
+        this.doc.context.obj({ Type: 'ExtGState', CA: value, ca: value }),
+      );
       this.states.set(value, name);
     }
     return [setGraphicsState(name)];
@@ -343,7 +372,10 @@ class PageOps {
     this.push(stroke(), popGraphicsState());
   }
 
-  strokePath(segments: readonly (readonly [{ x: number; y: number }, { x: number; y: number }])[], s: StrokeStyle): void {
+  strokePath(
+    segments: readonly (readonly [{ x: number; y: number }, { x: number; y: number }])[],
+    s: StrokeStyle,
+  ): void {
     this.push(pushGraphicsState(), ...this.strokeState(s));
     for (const [a, b] of segments) this.push(moveTo(a.x, a.y), lineTo(b.x, b.y));
     this.push(stroke(), popGraphicsState());
@@ -378,7 +410,12 @@ class PageOps {
       name = this.page.node.newXObject('X', ref);
       this.xobjects.set(ref, name);
     }
-    this.push(pushGraphicsState(), concatTransformationMatrix(...m), drawObject(name), popGraphicsState());
+    this.push(
+      pushGraphicsState(),
+      concatTransformationMatrix(...m),
+      drawObject(name),
+      popGraphicsState(),
+    );
   }
 
   font(font: PDFFont): PDFName {

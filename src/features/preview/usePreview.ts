@@ -1,0 +1,284 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useT } from '@/app/i18n';
+import { appErrorMessage, DomainError } from '@/domain/errors';
+import type { GeneratedLayout } from '@/domain/layout/types';
+import { buildLayout } from '@/domain/layout/engine';
+import type { Message } from '@/domain/messages';
+import type { PrintProject } from '@/domain/models/printProject';
+import { clampedExportDPI } from '@/domain/models/projectSettings';
+import { normalizeProject } from '@/domain/validation/normalize';
+import { inspectPreflight } from '@/domain/preflight/preflight';
+import { canExport, type PreflightReport } from '@/domain/preflight/types';
+import { decodeImage, exportPagesPng, probeImage } from '@/services/image';
+import { exportProjectPdf } from '@/services/pdf';
+import {
+  pageImageFileName,
+  pdfFileName,
+  printPdf,
+  saveFile,
+  saveFiles,
+  shareExportFiles,
+  type ExportFile,
+  type PrintOutcome,
+  type SaveOutcome,
+} from '@/services/print';
+import { storage } from '@/services/storage';
+import { buildImageFacts } from './imageFacts';
+import { buildPageSequence, type PreviewPageInfo } from './pageSequence';
+import { createPageRenderer, type RenderPage } from './renderPage';
+
+export interface PreviewData {
+  readonly project: PrintProject;
+  readonly layout: GeneratedLayout;
+  readonly pages: readonly PreviewPageInfo[];
+  readonly report: PreflightReport;
+  readonly render: RenderPage;
+}
+
+export type PreviewLoadState =
+  | { readonly status: 'loading' }
+  | { readonly status: 'notFound' }
+  | { readonly status: 'error'; readonly message: Message | undefined }
+  | { readonly status: 'ready'; readonly data: PreviewData };
+
+export type ExportKind = 'pdf' | 'png' | 'print' | 'share';
+
+export type ExportStatus =
+  | { readonly phase: 'idle' }
+  | {
+      readonly phase: 'running';
+      readonly kind: ExportKind;
+      readonly done: number;
+      readonly total: number;
+    }
+  | {
+      readonly phase: 'done';
+      readonly kind: ExportKind;
+      readonly outcome: SaveOutcome | PrintOutcome | 'unsupported';
+      readonly warning?: { readonly requested: number; readonly used: number };
+    }
+  | { readonly phase: 'cancelled' }
+  | { readonly phase: 'error'; readonly message: Message | undefined; readonly detail: string };
+
+export interface PreviewApi {
+  readonly state: PreviewLoadState;
+  readonly status: ExportStatus;
+  /** True once an export exists that Share can hand to the share sheet. */
+  readonly canShare: boolean;
+  readonly exportPdf: () => Promise<void>;
+  readonly exportPng: () => Promise<void>;
+  readonly print: () => Promise<void>;
+  readonly share: () => Promise<void>;
+  readonly cancel: () => void;
+}
+
+/** Image size for preflight: header probe first, a real decode for formats the probe skips. */
+async function measureImage(blob: Blob): Promise<{ width: number; height: number } | undefined> {
+  const probed = await probeImage(blob).catch(() => undefined);
+  if (probed) return probed;
+  const bitmap = await decodeImage(blob);
+  const size = { width: bitmap.width, height: bitmap.height };
+  bitmap.close();
+  return size;
+}
+
+const loadBlob = (fileName: string): Promise<Blob | undefined> => storage().blobs.get(fileName);
+
+const isAbort = (error: unknown): boolean =>
+  error instanceof DOMException && error.name === 'AbortError';
+
+/**
+ * Everything the Preview screen needs: the project laid out exactly as the exporters will lay it
+ * out, the preflight report, a page renderer, and export actions with progress and cancel.
+ */
+export function usePreview(projectId: string): PreviewApi {
+  const t = useT();
+  const untitled = useRef(t('project.untitled'));
+  const [state, setState] = useState<PreviewLoadState>({ status: 'loading' });
+  const [status, setStatus] = useState<ExportStatus>({ phase: 'idle' });
+  const [lastExport, setLastExport] = useState<readonly ExportFile[]>([]);
+  const lastPdf = useRef<Blob | undefined>(undefined);
+  const controller = useRef<AbortController | undefined>(undefined);
+
+  useEffect(() => {
+    const run = new AbortController();
+    // A function, so the check is re-evaluated after each await (narrowing would freeze it).
+    const stale = () => run.signal.aborted;
+    void (async () => {
+      try {
+        const stored = await storage().projects.get(projectId);
+        if (stale()) return;
+        if (!stored) {
+          setState({ status: 'notFound' });
+          return;
+        }
+        const project = normalizeProject(stored, { untitledName: untitled.current });
+        const layout = buildLayout(project);
+        const images = await buildImageFacts(project, loadBlob, measureImage);
+        if (stale()) return;
+        const report = inspectPreflight(project, { images, now: new Date() });
+        setState({
+          status: 'ready',
+          data: {
+            project,
+            layout,
+            pages: buildPageSequence(layout),
+            report,
+            render: createPageRenderer(project, layout, loadBlob),
+          },
+        });
+      } catch (error) {
+        if (!stale()) {
+          setState({
+            status: 'error',
+            message: error instanceof DomainError ? appErrorMessage(error.error) : undefined,
+          });
+        }
+      }
+    })();
+    return () => {
+      run.abort();
+      controller.current?.abort();
+    };
+  }, [projectId]);
+
+  const data = state.status === 'ready' ? state.data : undefined;
+
+  const fail = useCallback((error: unknown): void => {
+    if (isAbort(error)) {
+      setStatus({ phase: 'cancelled' });
+      return;
+    }
+    setStatus({
+      phase: 'error',
+      message: error instanceof DomainError ? appErrorMessage(error.error) : undefined,
+      detail: error instanceof Error ? error.message : String(error),
+    });
+  }, []);
+
+  /** Swift `JournalStore.recordLastProject`: advisory, so a failed write never fails an export. */
+  const journal = useCallback(async (project: PrintProject): Promise<void> => {
+    try {
+      await storage().journal.recordLastProject({
+        id: project.id,
+        name: project.name,
+        updatedAt: project.updatedAt,
+      });
+    } catch (error) {
+      console.warn('journal write failed', error);
+    }
+  }, []);
+
+  const begin = useCallback((kind: ExportKind, total: number): AbortSignal => {
+    controller.current?.abort();
+    const next = new AbortController();
+    controller.current = next;
+    setStatus({ phase: 'running', kind, done: 0, total });
+    return next.signal;
+  }, []);
+
+  const makePdf = useCallback(
+    async (kind: ExportKind, current: PreviewData): Promise<Blob> => {
+      const signal = begin(kind, current.pages.length);
+      const blob = await exportProjectPdf(current.project, current.layout, {
+        loadBlob,
+        signal,
+        onProgress: (done, total) => {
+          setStatus({ phase: 'running', kind, done, total });
+        },
+      });
+      lastPdf.current = blob;
+      setLastExport([{ blob, fileName: pdfFileName(current.project.name) }]);
+      return blob;
+    },
+    [begin],
+  );
+
+  const exportPdf = useCallback(async () => {
+    if (!data || !canExport(data.report)) return;
+    try {
+      const blob = await makePdf('pdf', data);
+      const outcome = await saveFile(blob, pdfFileName(data.project.name));
+      await journal(data.project);
+      setStatus({ phase: 'done', kind: 'pdf', outcome });
+    } catch (error) {
+      fail(error);
+    }
+  }, [data, fail, journal, makePdf]);
+
+  const exportPng = useCallback(async () => {
+    if (!data || !canExport(data.report)) return;
+    const { project, layout } = data;
+    try {
+      const signal = begin('png', data.pages.length);
+      const result = await exportPagesPng(
+        project,
+        layout,
+        {
+          loadBlob,
+          signal,
+          onProgress: (done, total) => {
+            setStatus({ phase: 'running', kind: 'png', done, total });
+          },
+        },
+        clampedExportDPI(project.settings),
+      );
+      const files = result.pages.map((blob, index) => ({
+        blob,
+        fileName: pageImageFileName(project.name, index),
+      }));
+      setLastExport(files);
+      const outcome = await saveFiles(files, project.name);
+      await journal(project);
+      setStatus({
+        phase: 'done',
+        kind: 'png',
+        outcome,
+        ...(result.warning ? { warning: result.warning.params } : {}),
+      });
+    } catch (error) {
+      fail(error);
+    }
+  }, [begin, data, fail, journal]);
+
+  const print = useCallback(async () => {
+    if (!data || !canExport(data.report)) return;
+    try {
+      // A cached PDF keeps the share sheet / pop-up inside the tap that asked for it.
+      const blob = lastPdf.current ?? (await makePdf('print', data));
+      const outcome = await printPdf(blob, pdfFileName(data.project.name));
+      await journal(data.project);
+      setStatus({ phase: 'done', kind: 'print', outcome });
+    } catch (error) {
+      fail(error);
+    }
+  }, [data, fail, journal, makePdf]);
+
+  const share = useCallback(async () => {
+    if (!data || lastExport.length === 0) return;
+    try {
+      const outcome = await shareExportFiles(lastExport, data.project.name);
+      setStatus({ phase: 'done', kind: 'share', outcome });
+    } catch (error) {
+      fail(error);
+    }
+  }, [data, fail, lastExport]);
+
+  const cancel = useCallback(() => {
+    controller.current?.abort();
+  }, []);
+
+  return useMemo(
+    () => ({
+      state,
+      status,
+      canShare: lastExport.length > 0,
+      exportPdf,
+      exportPng,
+      print,
+      share,
+      cancel,
+    }),
+    [state, status, lastExport.length, exportPdf, exportPng, print, share, cancel],
+  );
+}

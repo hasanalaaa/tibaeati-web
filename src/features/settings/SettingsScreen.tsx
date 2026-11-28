@@ -1,4 +1,4 @@
-import { useLocation } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { useI18n } from '@/app/i18n';
 import type { Language } from '@/app/i18n';
 import { Button, Screen } from '@/ui';
@@ -58,6 +58,15 @@ export function SettingsScreen({
               </Button>
             ))}
           </div>
+        </Section>
+        <Section title={t('settings.printers')}>
+          <p className="mb-3 text-fg-muted">{t('settings.printers.body')}</p>
+          <Link
+            href="/printers"
+            className="focus-ring inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-surface-strong px-4 font-semibold text-fg"
+          >
+            {t('settings.printers.open')}
+          </Link>
         </Section>
         <StorageSection />
         <BackupSection />

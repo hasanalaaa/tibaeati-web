@@ -1,0 +1,144 @@
+import { applyPrinterProfile } from '../printers/profiles';
+import { defaultProjectSettings } from './projectSettings';
+import {
+  activateSavedPrinter,
+  activePrinter,
+  activePrinterSelection,
+  addSavedPrinter,
+  defaultPrinterState,
+  deleteSavedPrinter,
+  PrinterStateSchema,
+  renameSavedPrinter,
+  setPrinterCalibration,
+  type PrinterState,
+} from './printerState';
+
+const at = '2026-01-01T00:00:00.000Z';
+const cal = { xMM: 0.4, yMM: -0.2, scaleX: 1.002, scaleY: 0.998 };
+
+function twoPrinters(): PrinterState {
+  let s = addSavedPrinter(defaultPrinterState(), {
+    id: 'a',
+    profileId: 'brotherDCPT720DW',
+    nickname: ' Office ',
+    createdAt: at,
+  });
+  s = addSavedPrinter(s, { id: 'b', profileId: 'canonPixmaG3411', nickname: 'Home', createdAt: at });
+  return s;
+}
+
+describe('saved printers', () => {
+  it('first printer becomes active and mirrors the Swift fields; nickname is trimmed', () => {
+    const s = twoPrinters();
+    expect(s.activePrinterId).toBe('a');
+    expect(s.selectedProfileId).toBe('brotherDCPT720DW');
+    expect(s.nickname).toBe('Office');
+    expect(s.savedPrinters.map((p) => p.id)).toEqual(['a', 'b']);
+    expect(PrinterStateSchema.parse(s)).toEqual(s);
+  });
+
+  it('activate switches the mirror and moves the calibration override with the printer', () => {
+    let s = setPrinterCalibration(twoPrinters(), 'a', cal);
+    expect(s.calibrationOverrides.brotherDCPT720DW).toEqual(cal);
+    s = activateSavedPrinter(s, 'b');
+    expect(s.selectedProfileId).toBe('canonPixmaG3411');
+    expect(s.nickname).toBe('Home');
+    expect(s.calibrationOverrides).toEqual({});
+    expect(activePrinterSelection(s).measured).toBeUndefined();
+    s = activateSavedPrinter(s, 'a');
+    expect(activePrinterSelection(s).measured).toEqual({ x: 0.4, y: -0.2, scaleX: 1.002, scaleY: 0.998 });
+  });
+
+  it('two printers of one profile keep separate calibrations', () => {
+    let s = addSavedPrinter(twoPrinters(), {
+      id: 'c',
+      profileId: 'brotherDCPT720DW',
+      nickname: 'Second',
+      createdAt: at,
+    });
+    s = setPrinterCalibration(s, 'a', cal);
+    s = activateSavedPrinter(s, 'c');
+    expect(s.calibrationOverrides).toEqual({});
+    expect(s.savedPrinters.find((p) => p.id === 'a')?.calibration).toEqual(cal);
+  });
+
+  it('adding a printer adopts an orphan Swift-era override instead of losing it', () => {
+    const base: PrinterState = {
+      ...defaultPrinterState(),
+      calibrationOverrides: { hpLaserJet: cal },
+    };
+    const s = addSavedPrinter(base, { id: 'x', profileId: 'hpLaserJet', nickname: '', createdAt: at });
+    expect(activePrinter(s)?.calibration).toEqual(cal);
+    expect(s.calibrationOverrides.hpLaserJet).toEqual(cal);
+  });
+
+  it('rename updates the mirror only for the active printer', () => {
+    let s = renameSavedPrinter(twoPrinters(), 'b', ' Den ');
+    expect(s.nickname).toBe('Office');
+    expect(s.savedPrinters[1]?.nickname).toBe('Den');
+    s = renameSavedPrinter(s, 'a', 'Shop');
+    expect(s.nickname).toBe('Shop');
+  });
+
+  it('deleting the active printer activates the next, then falls back to the default profile', () => {
+    let s = setPrinterCalibration(twoPrinters(), 'a', cal);
+    s = deleteSavedPrinter(s, 'a');
+    expect(s.activePrinterId).toBe('b');
+    expect(s.selectedProfileId).toBe('canonPixmaG3411');
+    expect(s.calibrationOverrides).toEqual({});
+    s = deleteSavedPrinter(s, 'b');
+    expect(s.savedPrinters).toEqual([]);
+    expect(s.activePrinterId).toBeUndefined();
+    expect(s.selectedProfileId).toBeUndefined();
+    expect(activePrinterSelection(s)).toEqual({ profileId: 'brotherDCPT720DW' });
+  });
+
+  it('deleting an inactive printer leaves the active mirror alone', () => {
+    const s = deleteSavedPrinter(setPrinterCalibration(twoPrinters(), 'a', cal), 'b');
+    expect(s.activePrinterId).toBe('a');
+    expect(s.calibrationOverrides.brotherDCPT720DW).toEqual(cal);
+  });
+
+  it('calibration set/clear round-trips and rejects values outside the protected window', () => {
+    let s = setPrinterCalibration(twoPrinters(), 'a', cal);
+    s = setPrinterCalibration(s, 'a', undefined);
+    expect(activePrinter(s)?.calibration).toBeUndefined();
+    expect(s.calibrationOverrides).toEqual({});
+    expect(() => setPrinterCalibration(s, 'a', { ...cal, xMM: 15.5 })).toThrow();
+    expect(() => setPrinterCalibration(s, 'a', { ...cal, scaleX: 1.04 })).toThrow();
+    expect(() => setPrinterCalibration(s, 'a', { ...cal, yMM: Number.NaN })).toThrow();
+  });
+
+  it('unknown ids and duplicate ids fail loudly', () => {
+    const s = twoPrinters();
+    expect(() => activateSavedPrinter(s, 'nope')).toThrow();
+    expect(() => deleteSavedPrinter(s, 'nope')).toThrow();
+    expect(() =>
+      addSavedPrinter(s, { id: 'a', profileId: 'hpLaserJet', nickname: '', createdAt: at }),
+    ).toThrow();
+  });
+
+  it('activePrinterSelection feeds applyPrinterProfile (editor contract)', () => {
+    const s = setPrinterCalibration(twoPrinters(), 'a', cal);
+    const sel = activePrinterSelection(s);
+    const out = applyPrinterProfile(defaultProjectSettings(), sel.profileId, {
+      ...(sel.nickname ? { nickname: sel.nickname } : {}),
+      ...(sel.measured ? { measured: sel.measured } : {}),
+    });
+    expect(out.backOffsetXMM).toBe(0.4);
+    expect(out.backOffsetYMM).toBe(-0.2);
+    expect(out.printerNickname).toBe('Office');
+    expect(out.appliedPrinterProfileID).toBe('brotherDCPT720DW');
+  });
+
+  it('keeps reading a state written before saved printers existed', () => {
+    const old = PrinterStateSchema.parse({
+      schemaVersion: 1,
+      selectedProfileId: 'hpLaserJet',
+      calibrationOverrides: {},
+      savedPrinters: [],
+    });
+    expect(old.activePrinterId).toBeUndefined();
+    expect(activePrinterSelection(old).profileId).toBe('hpLaserJet');
+  });
+});

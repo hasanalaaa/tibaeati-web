@@ -1,4 +1,7 @@
 import type { ar } from './ar';
+import { en as printersEn } from './parts/printers';
+import { en as previewEn } from './parts/preview';
+import { en as editorEn } from './parts/editor';
 
 export const en: Record<keyof typeof ar, string> = {
   'app.name': 'Tibaeati',
@@ -250,4 +253,7 @@ export const en: Record<keyof typeof ar, string> = {
     'Your current projects and images on this device will be deleted and replaced by the file contents. This cannot be undone.',
   'settings.backup.replace.confirm': 'Replace',
   'settings.backup.imported': 'Restored {projects} projects and {blobs} files.',
+  ...printersEn,
+  ...previewEn,
+  ...editorEn,
 };

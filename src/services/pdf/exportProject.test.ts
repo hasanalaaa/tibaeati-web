@@ -37,7 +37,13 @@ vi.mock('../image/render', () => ({
   }) => {
     mocks.calls.push({ sizePt: request.sizePt, dpi: request.dpi });
     const rgb = (await request.source.text()).split(',').map(Number) as [number, number, number];
-    return { blob: new Blob([solidPng(rgb)]), pixelWidth: 4, pixelHeight: 4, dpi: request.dpi, reduced: false };
+    return {
+      blob: new Blob([solidPng(rgb)]),
+      pixelWidth: 4,
+      pixelHeight: 4,
+      dpi: request.dpi,
+      reduced: false,
+    };
   },
   textToPng: () => Promise.reject(new Error('not used')),
 }));
@@ -102,7 +108,10 @@ describe('PDFRegistrationTests', () => {
   it('pairs identity and positions for both edges and partial sheets', async () => {
     const { cards, settings } = fixture();
     for (const edge of DUPLEX_BINDING_EDGES) {
-      const { pdf } = await exported('unifiedOnly', cards, { ...settings, duplexBindingEdge: edge });
+      const { pdf } = await exported('unifiedOnly', cards, {
+        ...settings,
+        duplexBindingEdge: edge,
+      });
       expect(pdf.pages).toHaveLength(4);
       for (const sheet of [0, 1]) {
         const front = pdf.pages[sheet * 2];
@@ -209,7 +218,10 @@ describe('PDFRegistrationTests', () => {
 
   it('has no automatic guides in a normal preview and clean defaults', () => {
     const { cards, settings } = fixture();
-    const project = makeProject('unifiedOnly', cards, { ...settings, showSafeAreaInPreview: false });
+    const project = makeProject('unifiedOnly', cards, {
+      ...settings,
+      showSafeAreaInPreview: false,
+    });
     const layout = buildLayout(project);
     const slots = layout.frontPages[0] ?? [];
     expect(cardPageOps(slots, project, layout.pageSize, true)).toEqual(
@@ -225,9 +237,9 @@ describe('PDFRegistrationTests', () => {
     const withGuides = cardPageOps(slots, guided, layout.pageSize, true);
     const guide = withGuides.find((op) => op.kind === 'strokeRect');
     expect(guide?.kind === 'strokeRect' && guide.stroke.dash).toEqual([4, 3]);
-    expect(cardPageOps(slots, guided, layout.pageSize, false).some((op) => op.kind === 'strokeRect')).toBe(
-      false,
-    );
+    expect(
+      cardPageOps(slots, guided, layout.pageSize, false).some((op) => op.kind === 'strokeRect'),
+    ).toBe(false);
   });
 
   it('continues housing cards on the left after three unified cards, for both edges', async () => {
@@ -279,7 +291,12 @@ describe('PDFRegistrationTests', () => {
     const { cards, settings } = fixture();
     const { pdf } = await exported('unifiedOnly', cards, settings);
     for (const page of pdf.pages) {
-      expect(page.mediaBox).toEqual({ x: 0, y: 0, width: page.mediaBox.width, height: page.mediaBox.height });
+      expect(page.mediaBox).toEqual({
+        x: 0,
+        y: 0,
+        width: page.mediaBox.width,
+        height: page.mediaBox.height,
+      });
       expect(Math.abs(page.mediaBox.width - 595.275_59)).toBeLessThan(0.001);
       expect(Math.abs(page.mediaBox.height - 841.889_76)).toBeLessThan(0.001);
       expect(page.page.getRotation().angle).toBe(0);
@@ -331,7 +348,9 @@ describe('exportProjectPdf contract', () => {
       new DomainError({ code: 'missingImage', fileName: 'absent.jpg' }),
     );
     const empty = makeProject('unifiedOnly', [], settings);
-    await expect(exportProjectPdf(empty, buildLayout(empty), deps)).rejects.toBeInstanceOf(DomainError);
+    await expect(exportProjectPdf(empty, buildLayout(empty), deps)).rejects.toBeInstanceOf(
+      DomainError,
+    );
     const { cards } = fixture();
     const project = makeProject('unifiedOnly', cards, settings);
     const controller = new AbortController();

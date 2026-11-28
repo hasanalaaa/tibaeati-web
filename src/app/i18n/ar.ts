@@ -1,3 +1,7 @@
+import { ar as printersAr } from './parts/printers';
+import { ar as previewAr } from './parts/preview';
+import { ar as editorAr } from './parts/editor';
+
 export const ar = {
   'app.name': 'طباعتي',
   'nav.back': 'رجوع',
@@ -240,4 +244,7 @@ export const ar = {
     'ستُحذف مشاريعك وصورك الحالية على هذا الجهاز وتُستبدل بمحتوى الملف. لا يمكن التراجع.',
   'settings.backup.replace.confirm': 'استبدال',
   'settings.backup.imported': 'تمت الاستعادة: {projects} مشروع و{blobs} ملف.',
+  ...printersAr,
+  ...previewAr,
+  ...editorAr,
 } as const;

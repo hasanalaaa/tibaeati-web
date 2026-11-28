@@ -48,7 +48,8 @@ describe('DocumentPrintLayout', () => {
           expectNear(pointsToMM(slot.rect.width), width, 0.000_001);
           expectNear(pointsToMM(slot.rect.height), height, 0.000_001);
           expect(containsRect(page, slot.rect)).toBe(true);
-          for (const other of slots.slice(index + 1)) expect(intersects(slot.rect, other.rect)).toBe(false);
+          for (const other of slots.slice(index + 1))
+            expect(intersects(slot.rect, other.rect)).toBe(false);
         });
       }
     }
@@ -73,11 +74,16 @@ describe('DocumentPrintLayout', () => {
     expect(() => documentPrintLayout(job('custom', { customWidthMM: Number.NaN }), 'a4')).toThrow(
       DocumentLayoutError,
     );
-    expect(() => documentPrintLayout(job('custom', { copies: 201 }), 'a4')).toThrow(DocumentLayoutError);
+    expect(() => documentPrintLayout(job('custom', { copies: 201 }), 'a4')).toThrow(
+      DocumentLayoutError,
+    );
   });
 
   it('uses landscape paper when asked', () => {
-    const layout = documentPrintLayout(job('passportOpenLandscape', { landscapePaper: true }), 'a4');
+    const layout = documentPrintLayout(
+      job('passportOpenLandscape', { landscapePaper: true }),
+      'a4',
+    );
     expectNear(pointsToMM(layout.pageSize.width), 297, 1e-9);
   });
 });
@@ -98,19 +104,29 @@ describe('original PDF page sizes', () => {
       quarterTurns,
     });
     const source = (_: string, page: number) =>
-      page === 1 ? { cropBox: { width: 300, height: 500 }, rotation: 0 } : { cropBox: { width: 600, height: 400 }, rotation: 0 };
-    const plan = documentPlan(job('a4', { originalPDFPages: true, copies: 2, pages: [pdf(1), pdf(2, 1)] }), 'a4', source);
+      page === 1
+        ? { cropBox: { width: 300, height: 500 }, rotation: 0 }
+        : { cropBox: { width: 600, height: 400 }, rotation: 0 };
+    const plan = documentPlan(
+      job('a4', { originalPDFPages: true, copies: 2, pages: [pdf(1), pdf(2, 1)] }),
+      'a4',
+      source,
+    );
     expect(plan.sizes).toEqual([
       { width: 300, height: 500 },
       { width: 400, height: 600 },
       { width: 300, height: 500 },
       { width: 400, height: 600 },
     ]);
-    expect(plan.pages[1]).toEqual([{ pageIndex: 1, rect: { x: 0, y: 0, width: 400, height: 600 } }]);
-    expect(() => documentPlan(job('a4', { originalPDFPages: true }), 'a4', source)).toThrow(DocumentLayoutError);
-    expect(() => documentPlan(job('a4', { originalPDFPages: true, pages: [pdf(9)] }), 'a4', () => undefined)).toThrow(
+    expect(plan.pages[1]).toEqual([
+      { pageIndex: 1, rect: { x: 0, y: 0, width: 400, height: 600 } },
+    ]);
+    expect(() => documentPlan(job('a4', { originalPDFPages: true }), 'a4', source)).toThrow(
       DocumentLayoutError,
     );
+    expect(() =>
+      documentPlan(job('a4', { originalPDFPages: true, pages: [pdf(9)] }), 'a4', () => undefined),
+    ).toThrow(DocumentLayoutError);
   });
 
   it('draws images, PDF pages and the optional 0.15 mm border inside the slot', () => {

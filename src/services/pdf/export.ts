@@ -67,7 +67,10 @@ export async function exportCalibrationSheetPdf(
     loadBlob: () => Promise.resolve(undefined),
     ...(deps.signal ? { signal: deps.signal } : {}),
   };
-  const writer = new PdfWriter(doc, writerDeps, { dpi: MAXIMUM_EXPORTED_IMAGE_DPI, translate: (key) => deps.translate(key) });
+  const writer = new PdfWriter(doc, writerDeps, {
+    dpi: MAXIMUM_EXPORTED_IMAGE_DPI,
+    translate: (key) => deps.translate(key),
+  });
   for (const ops of sheet.pages) await writer.addPage(sheet.pageSize, ops);
   return savePdf(doc);
 }
@@ -84,7 +87,10 @@ export async function exportPersonalPhotosPdf(
     subject: '10 personal photos, 30 x 40 mm, A4, print at 100%',
   });
   const writer = new PdfWriter(doc, deps, { dpi: MAXIMUM_EXPORTED_IMAGE_DPI });
-  await writer.addPage(a4PageSizePoints(), personalPhotoSheetOps(photo.imageFileName, photo.placement));
+  await writer.addPage(
+    a4PageSizePoints(),
+    personalPhotoSheetOps(photo.imageFileName, photo.placement),
+  );
   deps.onProgress?.(1, 1);
   return savePdf(doc);
 }
@@ -109,7 +115,10 @@ export async function exportDocumentPdf(
     const page = sources.get(fileName)?.getPages()[pageNumber - 1];
     if (!page) return undefined;
     const crop = page.getCropBox();
-    return { cropBox: { width: crop.width, height: crop.height }, rotation: page.getRotation().angle };
+    return {
+      cropBox: { width: crop.width, height: crop.height },
+      rotation: page.getRotation().angle,
+    };
   };
   const plan = documentPlan(job, paper, sourcePage);
   if (plan.pages.length === 0) throw new DomainError({ code: 'noPrintableCards' });
