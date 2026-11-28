@@ -42,7 +42,7 @@ import type {
 } from '@/domain/calibration/sheetPrimitives';
 import { DomainError } from '@/domain/errors';
 import type { Rect, Size } from '@/domain/geometry';
-import { renderImageContent, textToPng } from '../image/render';
+import { renderImageContent, renderRaster, textToPng } from '../image/render';
 import { imageMatrix, pdfPageMatrix, toPdfPoint, toPdfRect, type Matrix } from './coords';
 
 export interface ExportDeps {
@@ -146,6 +146,24 @@ export class PdfWriter {
         case 'text':
           await this.text(out, op.content, op);
           break;
+        case 'textBlock': {
+          // pdf-lib cannot shape Arabic: the wrapped block is rasterised at print resolution.
+          const local = {
+            ...op,
+            rect: { x: 0, y: 0, width: op.rect.width, height: op.rect.height },
+          };
+          const raster = await renderRaster({
+            widthPt: op.rect.width,
+            heightPt: op.rect.height,
+            dpi: TEXT_DPI,
+            ops: [local],
+            sources: {},
+            format: 'image/png',
+          });
+          const embedded = await this.doc.embedPng(await bytesOf(raster.blob));
+          out.drawXObject(embedded.ref, imageMatrix(op.rect, out.pageHeight, false, false));
+          break;
+        }
         case 'clip':
           out.push(pushGraphicsState());
           for (const r of op.rects) out.rect(r);

@@ -1,4 +1,5 @@
 import type { Color, DrawOp, StrokeStyle, TextWeight } from '@/domain/calibration/sheetPrimitives';
+import { fitText } from '@/domain/batch/overlayPlan';
 import { DomainError } from '@/domain/errors';
 import type { Size } from '@/domain/geometry';
 import { decodeImage } from './decode';
@@ -163,6 +164,40 @@ async function drawOps(
           applyStroke(ctx, op.stroke);
           ctx.stroke();
         }
+        break;
+      }
+      case 'textBlock': {
+        const measure = (line: string, size: number) => {
+          ctx.font = fontFor(size, op.weight);
+          return ctx.measureText(line).width;
+        };
+        // UIKit draws inside the rect inset 1 pt horizontally, top-aligned.
+        const fit = fitText(
+          op.text,
+          op.rect.width - 2,
+          op.rect.height,
+          op.size,
+          measure,
+          TEXT_LINE_HEIGHT,
+        );
+        if (!fit) break;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(op.rect.x, op.rect.y, op.rect.width, op.rect.height);
+        ctx.clip();
+        ctx.font = fontFor(fit.size, op.weight);
+        ctx.fillStyle = css(op.color);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.direction = 'rtl';
+        fit.lines.forEach((line, i) => {
+          ctx.fillText(
+            line,
+            op.rect.x + op.rect.width / 2,
+            op.rect.y + i * fit.size * TEXT_LINE_HEIGHT,
+          );
+        });
+        ctx.restore();
         break;
       }
       case 'text': {

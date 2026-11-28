@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { parse } from '@/domain/batch/csvParser';
+import { makeBatchProject } from '@/domain/batch/makeProject';
 import { DomainError } from '@/domain/errors';
 import { maxX, maxY, midY, type Point, type Rect } from '@/domain/geometry';
 import { buildLayout } from '@/domain/layout/engine';
@@ -358,5 +360,36 @@ describe('exportProjectPdf contract', () => {
     await expect(
       exportProjectPdf(project, buildLayout(project), { ...deps, signal: controller.signal }),
     ).rejects.toThrow();
+  });
+});
+
+describe('batch overlays (S8, PLAN D8)', () => {
+  it('draws text and QR on top of the artwork, outside the back-face mirror', () => {
+    const project = makeBatchProject({
+      name: 'b',
+      kind: 'unified',
+      frontArt: 'f.jpg',
+      table: parse('name,id\nعلي,7\n'),
+      templates: { front: '{name}', back: 'سجل {id}', qr: '{qr:{id}}' },
+      now: new Date(0),
+      newId: () => crypto.randomUUID(),
+    });
+    const flipped = { ...project, settings: { ...project.settings, flipBackHorizontally: true } };
+    const layout = buildLayout(flipped);
+    const back = cardPageOps(layout.backPages[0] ?? [], flipped, layout.pageSize);
+    const imageIndex = back.findIndex((op) => op.kind === 'image');
+    const textIndex = back.findIndex((op) => op.kind === 'textBlock');
+    expect(imageIndex).toBeGreaterThanOrEqual(0);
+    expect(textIndex).toBeGreaterThan(imageIndex);
+    const image = back[imageIndex];
+    expect(image?.kind === 'image' && image.mirrorX).toBe(true);
+    const text = back[textIndex];
+    expect(text?.kind === 'textBlock' && text.text).toBe('سجل 7');
+    // QR modules: black runs after the artwork.
+    expect(back.slice(imageIndex).filter((op) => op.kind === 'fillRect').length).toBeGreaterThan(
+      20,
+    );
+    const front = cardPageOps(layout.frontPages[0] ?? [], flipped, layout.pageSize);
+    expect(front.some((op) => op.kind === 'textBlock' && op.text === 'علي')).toBe(true);
   });
 });

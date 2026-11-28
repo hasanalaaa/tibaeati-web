@@ -10,6 +10,7 @@ import type { CardKind } from '@/domain/templates';
 import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
 import { Button, IconButton, Popover, Screen, useToast } from '@/ui';
 import { AdjustSheet } from './AdjustSheet';
+import { BatchSheet } from './BatchSheet';
 import { DuplexCard, FileButton, imageFiles } from './CardViews';
 import {
   CalibrationPanel,
@@ -37,6 +38,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
   const { editor: state, dispatch, importFiles, dims, preflight } = editor;
   const [adjusting, setAdjusting] = useState<{ cardId: string; side: Side } | undefined>();
   const [dropping, setDropping] = useState(false);
+  const [batchKind, setBatchKind] = useState<CardKind | undefined>(undefined);
 
   const report = useCallback(
     (result: ImportResult) => {
@@ -273,7 +275,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
                       </span>
                     </div>
                   ) : null}
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     <FileButton
                       label={t('editor.bulk.importFronts')}
                       accept="image/*"
@@ -311,6 +313,14 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
                       }}
                     >
                       {t('editor.bulk.addCard')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setBatchKind(kind);
+                      }}
+                    >
+                      {t('editor.bulk.csv')}
                     </Button>
                   </div>
                   <div className="grid gap-4 md:grid-cols-2">
@@ -386,6 +396,16 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
         </button>
       </div>
 
+      {batchKind ? (
+        <BatchSheet
+          open
+          kind={batchKind}
+          editor={editor}
+          onClose={() => {
+            setBatchKind(undefined);
+          }}
+        />
+      ) : null}
       <AdjustSheet
         key={adjusting ? `${adjusting.cardId}:${adjusting.side}` : 'closed'}
         open={adjustFile !== undefined}

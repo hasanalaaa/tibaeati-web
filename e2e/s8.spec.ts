@@ -1,0 +1,30 @@
+import { expect, imageFile, openApp, projectCount, shot, test } from './fixtures';
+
+test.describe('@s8 CSV batch', () => {
+  test('a 3-row CSV becomes 3 cards with text and QR overlays', async ({ page }) => {
+    await openApp(page, '/mode/unifiedOnly');
+    await page.getByRole('button', { name: 'استيراد من CSV' }).first().click();
+    const sheet = page.getByRole('dialog');
+    await sheet.locator('input[type=file][accept*="csv"]').setInputFiles({
+      name: 'staff.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('name,id\nأحمد,ID-1\nزينب,ID-2\nعلي,ID-3\n', 'utf8'),
+    });
+    await expect(sheet.getByText('تم قراءة 3 صفوف × 2 أعمدة بنجاح.')).toBeVisible();
+    await sheet.getByLabel('نص الوجه المتغير (اختياري)').fill('{name} · {seq:0004}');
+    await sheet.getByLabel('رمز QR (اختياري)').fill('{qr:{name}|{id}}');
+    await sheet
+      .locator('input[type=file][accept="image/*"]')
+      .first()
+      .setInputFiles(await imageFile(page, '#0f766e'));
+    await sheet.getByRole('button', { name: /توليد مشروع الدفعة/ }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.locator('article')).toHaveCount(3);
+    await expect.poll(() => projectCount(page)).toBe(1);
+    await page.getByRole('button', { name: /توليد/ }).last().click();
+    await expect(page.getByRole('heading', { name: 'المعاينة النهائية', level: 1 })).toBeVisible();
+    await expect(page.locator('section[aria-labelledby="pages-title"] li')).toHaveCount(2);
+    await page.waitForTimeout(1500);
+    await shot(page, 's8', 'batch-preview');
+  });
+});

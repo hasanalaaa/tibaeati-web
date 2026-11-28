@@ -73,6 +73,15 @@ export type DrawOp =
       /** Quarter turn counter-clockwise about `center` (Swift `rotate(by: -.pi / 2)`). */
       readonly rotatedCCW?: boolean;
     }
+  /** Batch overlay text: wrapped, right-to-left, shrunk to fit; nothing is drawn if 5 pt does not fit. */
+  | {
+      readonly kind: 'textBlock';
+      readonly rect: Rect;
+      readonly text: string;
+      readonly size: number;
+      readonly weight: TextWeight;
+      readonly color: Color;
+    }
   | {
       readonly kind: 'clip';
       readonly rects: readonly Rect[];

@@ -9,6 +9,15 @@ import { insetBy, maxX, maxY, type Point, type Rect, type Size } from '@/domain/
 import type { LayoutSlot } from '@/domain/layout/types';
 import type { PrintProject } from '@/domain/models/printProject';
 import { normalizeSettings } from '@/domain/models/projectSettings';
+import {
+  QR_QUIET_ZONE_MODULES,
+  TEXT_BAR_SIZE,
+  decodePlan,
+  overlaySafeRect,
+  qrPlacement,
+  textBarRect,
+} from '@/domain/batch/overlayPlan';
+import { qrMatrix } from '@/lib/qr';
 import { mmToPoints } from '@/domain/units';
 
 /** PDFExportService.swift:10-13. */
@@ -67,7 +76,8 @@ export function registrationMarkSegments(page: Size): Segment[] {
 /**
  * PDFExportService.drawPage as primitives, shared by PDF and PNG export. Back slots arrive with
  * their duplex rectangles from the layout engine and are never recomputed here.
- * Batch overlays (`batch*PlanKey`) are not drawn yet: the batch renderer is slice S8.
+ * Batch overlays (text + QR) come after the artwork and outside its back-flip, so they always read
+ * the right way round (PLAN D8).
  */
 export function cardPageOps(
   slots: readonly LayoutSlot[],
@@ -93,6 +103,52 @@ export function cardPageOps(
       mirrorX: !slot.isFront && settings.flipBackHorizontally,
       mirrorY: !slot.isFront && settings.flipBackVertically,
     });
+  }
+
+  for (const slot of slots) {
+    const card = cards.get(slot.cardID);
+    const plan = decodePlan(slot.isFront ? card?.batchFrontPlanKey : card?.batchBackPlanKey);
+    if (!plan) continue;
+    const safe = overlaySafeRect(slot.rect, settings.safeAreaMM);
+    const matrix = plan.qrPayload === null ? undefined : qrMatrix(plan.qrPayload);
+    const qr = matrix && qrPlacement(safe, matrix.length);
+    if (matrix && qr) {
+      ops.push({ kind: 'fillRect', rect: qr.rect, color: WHITE });
+      // Horizontal runs of dark modules: fewer, seamless rectangles.
+      matrix.forEach((row, r) => {
+        let c = 0;
+        while (c < row.length) {
+          if (!row[c]) {
+            c += 1;
+            continue;
+          }
+          const start = c;
+          while (c < row.length && row[c]) c += 1;
+          ops.push({
+            kind: 'fillRect',
+            rect: {
+              x: qr.rect.x + (QR_QUIET_ZONE_MODULES + start) * qr.unit,
+              y: qr.rect.y + (QR_QUIET_ZONE_MODULES + r) * qr.unit,
+              width: (c - start) * qr.unit,
+              height: qr.unit,
+            },
+            color: BLACK,
+          });
+        }
+      });
+    }
+    if (plan.text !== null && plan.text !== '') {
+      const bar = textBarRect(safe);
+      ops.push({ kind: 'fillRect', rect: bar, color: WHITE });
+      ops.push({
+        kind: 'textBlock',
+        rect: bar,
+        text: plan.text,
+        size: TEXT_BAR_SIZE,
+        weight: 'semibold',
+        color: BLACK,
+      });
+    }
   }
 
   if (includePreviewOverlays && settings.showSafeAreaInPreview) {

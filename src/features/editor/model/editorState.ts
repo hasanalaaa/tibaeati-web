@@ -67,6 +67,8 @@ export type EditorAction =
       readonly newIds: readonly string[];
     }
   | { readonly type: 'sameBack'; readonly kind: CardKind; readonly image: ImportedImage }
+  /** A generated CSV batch replaces this project's cards and mode; the id and settings stay. */
+  | { readonly type: 'adoptBatch'; readonly project: PrintProject }
   | { readonly type: 'setPersonalPhoto'; readonly photo: PersonalPhoto; readonly coalesce?: string }
   | { readonly type: 'setDocumentJob'; readonly job: DocumentJob; readonly coalesce?: string }
   | {
@@ -243,6 +245,13 @@ function reduceProject(project: PrintProject, action: EditorAction): PrintProjec
     }
     case 'sameBack':
       return { ...project, cards: withSameBack(project.cards, action.kind, action.image) };
+    case 'adoptBatch':
+      return {
+        ...project,
+        mode: action.project.mode,
+        cards: action.project.cards,
+        name: project.name === '' ? action.project.name : project.name,
+      };
     case 'setPersonalPhoto':
       return { ...project, personalPhoto: action.photo };
     case 'setDocumentJob':
