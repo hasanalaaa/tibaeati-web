@@ -2,6 +2,7 @@ import type { ar } from './ar';
 import { en as printersEn } from './parts/printers';
 import { en as previewEn } from './parts/preview';
 import { en as editorEn } from './parts/editor';
+import { en as photosEn } from './parts/photos';
 
 export const en: Record<keyof typeof ar, string> = {
   'app.name': 'Tibaeati',
@@ -256,4 +257,5 @@ export const en: Record<keyof typeof ar, string> = {
   ...printersEn,
   ...previewEn,
   ...editorEn,
+  ...photosEn,
 };

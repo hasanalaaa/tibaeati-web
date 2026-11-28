@@ -1,5 +1,7 @@
 import { createCardEntry } from '@/domain/models/cardEntry';
 import type { CardEntry } from '@/domain/models/cardEntry';
+import { createDocumentJob } from '@/domain/models/documentJob';
+import { DEFAULT_PLACEMENT } from '@/domain/models/cardImagePlacement';
 import { createPrintProject } from '@/domain/models/printProject';
 import type { PrintProject } from '@/domain/models/printProject';
 import type { PrinterState } from '@/domain/models/printerState';
@@ -86,6 +88,18 @@ export function createDraft(
   now: Date,
   newId: NewId,
 ): PrintProject {
-  const base = createPrintProject({ name: '', mode, cards: defaultCards(mode, newId) }, now, newId);
+  // ProjectEditorViewModel.init(mode): each mode starts with its own empty content.
+  const base = createPrintProject(
+    {
+      name: '',
+      mode,
+      cards: defaultCards(mode, newId),
+      ...(mode === 'personalPhotos' ? { personalPhoto: { placement: DEFAULT_PLACEMENT } } : {}),
+      ...(mode === 'passport' ? { documentJob: createDocumentJob('passportOpenPortrait') } : {}),
+      ...(mode === 'documents' ? { documentJob: createDocumentJob('a4') } : {}),
+    },
+    now,
+    newId,
+  );
   return applyStoredPrinter(base, printers);
 }

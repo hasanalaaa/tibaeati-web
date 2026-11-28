@@ -4,6 +4,8 @@ import type { CardEntry } from '@/domain/models/cardEntry';
 import { DEFAULT_PLACEMENT, normalizePlacement } from '@/domain/models/cardImagePlacement';
 import type { CardImagePlacement } from '@/domain/models/cardImagePlacement';
 import type { PrintProject } from '@/domain/models/printProject';
+import type { PersonalPhoto } from '@/domain/models/personalPhoto';
+import type { DocumentJob } from '@/domain/models/documentJob';
 import { applyMarginPreset } from '@/domain/models/projectSettings';
 import type {
   MarginPreset,
@@ -65,6 +67,8 @@ export type EditorAction =
       readonly newIds: readonly string[];
     }
   | { readonly type: 'sameBack'; readonly kind: CardKind; readonly image: ImportedImage }
+  | { readonly type: 'setPersonalPhoto'; readonly photo: PersonalPhoto; readonly coalesce?: string }
+  | { readonly type: 'setDocumentJob'; readonly job: DocumentJob; readonly coalesce?: string }
   | {
       readonly type: 'updateSettings';
       readonly patch: Partial<ProjectSettings>;
@@ -239,6 +243,10 @@ function reduceProject(project: PrintProject, action: EditorAction): PrintProjec
     }
     case 'sameBack':
       return { ...project, cards: withSameBack(project.cards, action.kind, action.image) };
+    case 'setPersonalPhoto':
+      return { ...project, personalPhoto: action.photo };
+    case 'setDocumentJob':
+      return { ...project, documentJob: action.job };
     default:
       return project;
   }
@@ -341,6 +349,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'optimize':
     case 'applyPrinter':
       return commit(state, reduceSettings(state.project, action));
+    case 'setPersonalPhoto':
+    case 'setDocumentJob':
+      return commit(state, reduceProject(state.project, action), action.coalesce);
     case 'setPlacement':
       // One project-level undo step per adjust session; the adjust screen keeps its own history.
       return commit(

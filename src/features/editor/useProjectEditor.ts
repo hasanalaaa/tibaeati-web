@@ -21,8 +21,8 @@ import { decodeImage, probeImage } from '@/services/image';
 import { AUTOSAVE_DELAY_MS, createAutosaver, flushOnPageHide, storage } from '@/services/storage';
 import { visibleCards } from './model/bulk';
 import type { ImportedImage } from './model/bulk';
-import { applyStoredPrinter, createDraft, isEditorMode, selectedProfileId } from './model/draft';
-import type { EditorMode } from './model/draft';
+import { applyStoredPrinter, createDraft, selectedProfileId } from './model/draft';
+import type { ProjectMode } from '@/domain/modes';
 import { editorReducer, initialEditorState } from './model/editorState';
 import type { EditorAction, EditorState } from './model/editorState';
 import type { ImageDims } from './model/placementMath';
@@ -31,7 +31,7 @@ import type { PrinterProfileId } from '@/domain/printers/profiles';
 
 export type EditorSource =
   | { readonly kind: 'project'; readonly id: string }
-  | { readonly kind: 'draft'; readonly mode: EditorMode };
+  | { readonly kind: 'draft'; readonly mode: ProjectMode };
 
 export type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
 
@@ -48,6 +48,15 @@ const reduce = (state: EditorState | undefined, action: EditorAction): EditorSta
   action.type === 'load'
     ? initialEditorState(action.project)
     : state && editorReducer(state, action);
+
+/** ProjectEditorViewModel.hasAnySelectedImage, for every mode. */
+export function projectHasContent(project: PrintProject): boolean {
+  return (
+    visibleCards(project).some(cardHasAnyImage) ||
+    project.personalPhoto?.imageFileName !== undefined ||
+    (project.documentJob?.pages.length ?? 0) > 0
+  );
+}
 
 export function errorText(t: Translate, error: unknown): string {
   return error instanceof DomainError ? t(appErrorMessage(error.error)) : t('appError.writeFailed');
@@ -81,7 +90,7 @@ const mimeOf = (file: File): string => {
 export function useProjectEditor(source: EditorSource) {
   const t = useT();
   const [editor, dispatch] = useReducer(reduce, undefined);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'notFound' | 'otherMode'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'notFound'>('loading');
   const [profileId, setProfileId] = useState<PrinterProfileId>(DEFAULT_PRINTER_PROFILE_ID);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [lastSavedAt, setLastSavedAt] = useState<Date | undefined>(undefined);
@@ -114,10 +123,6 @@ export function useProjectEditor(source: EditorSource) {
         if (stale()) return;
         if (!stored) {
           setStatus('notFound');
-          return;
-        }
-        if (!isEditorMode(stored.mode)) {
-          setStatus('otherMode');
           return;
         }
         everSaved.current = true;
@@ -197,7 +202,7 @@ export function useProjectEditor(source: EditorSource) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one saver per source
   }, [sourceKey]);
 
-  const hasAnyImage = editor ? visibleCards(editor.project).some(cardHasAnyImage) : false;
+  const hasAnyImage = editor ? projectHasContent(editor.project) : false;
 
   // ProjectEditorViewModel.scheduleAutosave: an untouched draft never reaches the library.
   useEffect(() => {
@@ -273,6 +278,9 @@ export function useProjectEditor(source: EditorSource) {
     preflight,
     importFiles,
     saveNow,
+    rememberDims: (fileName: string, size: ImageDims) => {
+      setDims((prev) => new Map(prev).set(fileName, size));
+    },
   };
 }
 

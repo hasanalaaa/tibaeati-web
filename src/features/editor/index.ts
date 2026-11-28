@@ -1,2 +1,1 @@
-export { EditorScreen } from './EditorScreen';
-export { isEditorMode } from './model/draft';
+export { ProjectScreen } from './ProjectScreen';

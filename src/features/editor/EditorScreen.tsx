@@ -8,7 +8,7 @@ import { canExport, blockingIssues } from '@/domain/preflight/types';
 import { cardKindTitleKey } from '@/domain/templates';
 import type { CardKind } from '@/domain/templates';
 import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
-import { Button, Card, IconButton, Popover, Screen, useToast } from '@/ui';
+import { Button, IconButton, Popover, Screen, useToast } from '@/ui';
 import { AdjustSheet } from './AdjustSheet';
 import { DuplexCard, FileButton, imageFiles } from './CardViews';
 import {
@@ -25,16 +25,15 @@ import type { BulkTarget, Side } from './model/bulk';
 import { canRedo, canUndo } from './model/editorState';
 import { cardAspect } from './model/placementMath';
 import { editorWarnings } from './model/warnings';
-import { useProjectEditor } from './useProjectEditor';
-import type { EditorSource, ImportResult } from './useProjectEditor';
+import type { ImportResult, ProjectEditor } from './useProjectEditor';
 
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 
-export function EditorScreen({ source }: { readonly source: EditorSource }) {
+/** The card editor (unified, housing, mixed). The project session comes from ProjectScreen. */
+export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor }) {
   const t = useT();
   const toast = useToast();
   const [, navigate] = useLocation();
-  const editor = useProjectEditor(source);
   const { editor: state, dispatch, importFiles, dims, preflight } = editor;
   const [adjusting, setAdjusting] = useState<{ cardId: string; side: Side } | undefined>();
   const [dropping, setDropping] = useState(false);
@@ -132,28 +131,7 @@ export function EditorScreen({ source }: { readonly source: EditorSource }) {
 
   const warnings = useMemo(() => (state ? editorWarnings(state.project) : []), [state]);
 
-  if (editor.status === 'notFound' || editor.status === 'otherMode') {
-    return (
-      <Screen
-        title={t('editor.notFound')}
-        backLabel={t('nav.back')}
-        onBack={() => navigate('/library')}
-      >
-        <Card className="text-center">
-          {editor.status === 'otherMode' ? t('mode.soon.body') : t('editor.notFound')}
-        </Card>
-      </Screen>
-    );
-  }
-  if (!state || !preflight) {
-    return (
-      <Screen title={t('editor.loading')}>
-        <p role="status" className="text-center text-fg-muted">
-          {t('editor.loading')}
-        </p>
-      </Screen>
-    );
-  }
+  if (!state || !preflight) return null;
 
   const { project } = state;
   const cards = visibleCards(project);

@@ -1,6 +1,7 @@
 import { ar as printersAr } from './parts/printers';
 import { ar as previewAr } from './parts/preview';
 import { ar as editorAr } from './parts/editor';
+import { ar as photosAr } from './parts/photos';
 
 export const ar = {
   'app.name': 'طباعتي',
@@ -247,4 +248,5 @@ export const ar = {
   ...printersAr,
   ...previewAr,
   ...editorAr,
+  ...photosAr,
 } as const;
