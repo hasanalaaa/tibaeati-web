@@ -113,7 +113,7 @@ async function buildArchive(
     // Images and PDFs are already compressed: level 0 stores them without wasting CPU.
     const file = new ZipDeflate(`blobs/${name}`, { level: 0 });
     zip.add(file);
-    await pushBlob(file, row.blob);
+    await pushBlob(file, new Blob([row.bytes], { type: row.mimeType }));
   }
   zip.end();
   if (failure) throw failure;

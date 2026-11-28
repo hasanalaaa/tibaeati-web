@@ -163,7 +163,11 @@ describe('blobStore', () => {
     expect(await codeOf(s.blobs.put(big, { mimeType: 'image/png' }))).toBe('fileTooLarge');
     const bigPdf = { size: MAX_PDF_BYTES + 1 } as Blob;
     expect(await codeOf(s.blobs.put(bigPdf, { mimeType: 'application/pdf' }))).toBe('fileTooLarge');
-    const okPdf = { size: MAX_PDF_BYTES } as Blob;
+    // Only the size matters to the limit check; the bytes are read when the row is written.
+    const okPdf = {
+      size: MAX_PDF_BYTES,
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)),
+    } as unknown as Blob;
     expect(await codeOf(s.blobs.put(okPdf, { mimeType: 'image/png' }))).toBe(undefined);
   });
 });

@@ -42,7 +42,7 @@ export function createBlobStore(db: TibaeatiDb, deps: BlobStoreDeps = {}) {
   async function write(fileName: string, blob: Blob, extension: BlobExtension): Promise<void> {
     await db.blobs.put({
       fileName,
-      blob,
+      bytes: await blob.arrayBuffer(),
       mimeType: MIME_BY_EXTENSION[extension],
       byteLength: blob.size,
       createdAt: now().toISOString(),
@@ -66,7 +66,8 @@ export function createBlobStore(db: TibaeatiDb, deps: BlobStoreDeps = {}) {
 
     async get(fileName: string): Promise<Blob | undefined> {
       if (!isSafeBlobFileName(fileName)) return undefined;
-      return (await db.blobs.get(fileName))?.blob;
+      const row = await db.blobs.get(fileName);
+      return row && new Blob([row.bytes], { type: row.mimeType });
     },
 
     async has(fileName: string): Promise<boolean> {

@@ -1,0 +1,279 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
+import type { Autosaver } from '@/services/storage';
+import { useT } from '@/app/i18n';
+import type { Translate } from '@/app/i18n';
+import { DomainError, appErrorMessage } from '@/domain/errors';
+import { randomId } from '@/domain/ids';
+import { cardHasAnyImage } from '@/domain/models/cardEntry';
+import { projectImageFileNames } from '@/domain/models/printProject';
+import type { PrintProject } from '@/domain/models/printProject';
+import { inspectPreflight } from '@/domain/preflight/preflight';
+import type { ImageFacts } from '@/domain/preflight/preflight';
+import { decodeImage, probeImage } from '@/services/image';
+import { AUTOSAVE_DELAY_MS, createAutosaver, flushOnPageHide, storage } from '@/services/storage';
+import { visibleCards } from './model/bulk';
+import type { ImportedImage } from './model/bulk';
+import { applyStoredPrinter, createDraft, isEditorMode, selectedProfileId } from './model/draft';
+import type { EditorMode } from './model/draft';
+import { editorReducer, initialEditorState } from './model/editorState';
+import type { EditorAction, EditorState } from './model/editorState';
+import type { ImageDims } from './model/placementMath';
+import { DEFAULT_PRINTER_PROFILE_ID } from '@/domain/printers/profiles';
+import type { PrinterProfileId } from '@/domain/printers/profiles';
+
+export type EditorSource =
+  | { readonly kind: 'project'; readonly id: string }
+  | { readonly kind: 'draft'; readonly mode: EditorMode };
+
+export type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
+
+/** ProjectEditorViewModel bulk picker limit (PhotosPicker maxSelectionCount 60). */
+export const MAX_PICKED_IMAGES = 60;
+
+export interface ImportResult {
+  readonly images: readonly ImportedImage[];
+  readonly failed: number;
+  readonly duplicates: number;
+}
+
+const reduce = (state: EditorState | undefined, action: EditorAction): EditorState | undefined =>
+  action.type === 'load'
+    ? initialEditorState(action.project)
+    : state && editorReducer(state, action);
+
+export function errorText(t: Translate, error: unknown): string {
+  return error instanceof DomainError ? t(appErrorMessage(error.error)) : t('appError.writeFailed');
+}
+
+/** SHA-256 of the file bytes: the cheap form of Swift's pixel-hash dedupe (docs/parity/S3 §4.2). */
+async function fileHash(file: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Pixel size after EXIF orientation; HEIC and other formats fall back to a real decode. */
+async function measure(blob: Blob): Promise<ImageDims | undefined> {
+  const probed = await probeImage(blob).catch(() => undefined);
+  if (probed) return { width: probed.width, height: probed.height };
+  const bitmap = await decodeImage(blob).catch(() => undefined);
+  if (!bitmap) return undefined;
+  const dims = { width: bitmap.width, height: bitmap.height };
+  bitmap.close();
+  return dims;
+}
+
+const mimeOf = (file: File): string => {
+  if (file.type !== '') return file.type;
+  const ext = file.name.split('.').pop()?.toLowerCase();
+  return ext === 'heic' || ext === 'heif'
+    ? 'image/heic'
+    : `image/${ext === 'jpg' ? 'jpeg' : (ext ?? '')}`;
+};
+
+export function useProjectEditor(source: EditorSource) {
+  const t = useT();
+  const [editor, dispatch] = useReducer(reduce, undefined);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'notFound' | 'otherMode'>('loading');
+  const [profileId, setProfileId] = useState<PrinterProfileId>(DEFAULT_PRINTER_PROFILE_ID);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [lastSavedAt, setLastSavedAt] = useState<Date | undefined>(undefined);
+  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  const [dims, setDims] = useState<ReadonlyMap<string, ImageDims>>(new Map());
+  const everSaved = useRef(false);
+  const [everSavedState, setEverSavedState] = useState(false);
+  const savedRevision = useRef(0);
+  const editorRef = useRef(editor);
+  useLayoutEffect(() => {
+    editorRef.current = editor;
+  });
+  const saverRef = useRef<Autosaver<{ project: PrintProject; revision: number }> | undefined>(
+    undefined,
+  );
+
+  const sourceKey = source.kind === 'project' ? source.id : `draft:${source.mode}`;
+
+  // Load or create.
+  useEffect(() => {
+    const run = new AbortController();
+    const stale = () => run.signal.aborted;
+    void (async () => {
+      const store = storage();
+      const printers = await store.printers.current();
+      setProfileId(selectedProfileId(printers));
+      let project: PrintProject | undefined;
+      if (source.kind === 'project') {
+        const stored = await store.projects.get(source.id).catch(() => undefined);
+        if (stale()) return;
+        if (!stored) {
+          setStatus('notFound');
+          return;
+        }
+        if (!isEditorMode(stored.mode)) {
+          setStatus('otherMode');
+          return;
+        }
+        everSaved.current = true;
+        setEverSavedState(true);
+        setLastSavedAt(new Date(stored.updatedAt));
+        project = applyStoredPrinter(stored, printers);
+      } else {
+        everSaved.current = false;
+        project = createDraft(source.mode, printers, new Date(), randomId);
+      }
+      if (stale()) return;
+      savedRevision.current = 0;
+      dispatch({ type: 'load', project });
+      setStatus('ready');
+      const sizes = new Map<string, ImageDims>();
+      for (const fileName of new Set(projectImageFileNames(project))) {
+        const blob = await store.blobs.get(fileName).catch(() => undefined);
+        const size = blob && (await measure(blob));
+        if (size) sizes.set(fileName, size);
+      }
+      if (!stale()) setDims(sizes);
+    })();
+    return () => {
+      run.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the source changes
+  }, [sourceKey]);
+
+  const defaultName = useCallback(
+    (project: PrintProject) => {
+      const when = new Intl.DateTimeFormat(document.documentElement.lang || 'ar', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }).format(new Date(project.createdAt));
+      return t('editor.defaultName', { mode: t(`mode.${project.mode}.title`), dateTime: when });
+    },
+    [t],
+  );
+
+  // One saver for the editor's lifetime; writes are chained so an older save never wins.
+  useEffect(() => {
+    const saver = createAutosaver<{ project: PrintProject; revision: number }>(
+      async ({ project, revision }) => {
+        setSaveStatus('saving');
+        const named =
+          project.name.trim() === '' ? { ...project, name: defaultName(project) } : project;
+        try {
+          const saved = await storage().projects.save(named, {
+            untitledName: t('project.untitled'),
+            snapshot: false,
+          });
+          const firstSave = !everSaved.current;
+          everSaved.current = true;
+          setEverSavedState(true);
+          savedRevision.current = Math.max(savedRevision.current, revision);
+          setLastSavedAt(new Date(saved.updatedAt));
+          if (named !== project) dispatch({ type: 'rename', name: named.name, silent: true });
+          setSaveStatus(editorRef.current?.revision === revision ? 'saved' : 'pending');
+          // replaceState fires no hashchange, so the router does not remount the editor;
+          // a reload then opens the saved project instead of a fresh draft.
+          if (firstSave) window.history.replaceState(null, '', `#/project/${saved.id}`);
+        } catch (error) {
+          setSaveStatus('error');
+          setErrorMessage(errorText(t, error));
+          throw error;
+        }
+      },
+      AUTOSAVE_DELAY_MS,
+    );
+    saverRef.current = saver;
+    const detach = flushOnPageHide(saver);
+    return () => {
+      detach();
+      void saver.flush().catch(() => undefined);
+      if (saverRef.current === saver) saverRef.current = undefined;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one saver per source
+  }, [sourceKey]);
+
+  const hasAnyImage = editor ? visibleCards(editor.project).some(cardHasAnyImage) : false;
+
+  // ProjectEditorViewModel.scheduleAutosave: an untouched draft never reaches the library.
+  useEffect(() => {
+    if (!editor || editor.revision === savedRevision.current) return;
+    if (!hasAnyImage && !everSaved.current) return;
+    setSaveStatus('pending');
+    saverRef.current?.schedule({ project: editor.project, revision: editor.revision });
+  }, [editor, hasAnyImage]);
+
+  const saveNow = useCallback(async () => {
+    const current = editorRef.current;
+    if (!current) return;
+    const saver = saverRef.current;
+    if (!saver) return;
+    if (current.revision !== savedRevision.current || !everSaved.current) {
+      saver.schedule({ project: current.project, revision: current.revision });
+    }
+    await saver.flush().catch(() => undefined);
+  }, []);
+
+  const importFiles = useCallback(async (files: readonly File[]): Promise<ImportResult> => {
+    const store = storage();
+    const seen = new Set<string>();
+    const images: ImportedImage[] = [];
+    let failed = 0;
+    let duplicates = 0;
+    const added = new Map<string, ImageDims>();
+    for (const file of files.slice(0, MAX_PICKED_IMAGES)) {
+      try {
+        const hash = await fileHash(file);
+        if (seen.has(hash)) {
+          duplicates += 1;
+          continue;
+        }
+        seen.add(hash);
+        const size = await measure(file);
+        if (!size) {
+          failed += 1;
+          continue;
+        }
+        const fileName = await store.blobs.put(file, { mimeType: mimeOf(file) });
+        added.set(fileName, size);
+        images.push({ fileName, ...size });
+      } catch {
+        failed += 1;
+      }
+    }
+    if (added.size > 0) setDims((prev) => new Map([...prev, ...added]));
+    return { images, failed, duplicates };
+  }, []);
+
+  const preflight = useMemo(() => {
+    if (!editor) return undefined;
+    const images = new Map<string, ImageFacts>();
+    for (const [fileName, size] of dims) {
+      images.set(fileName, { pixelWidth: size.width, pixelHeight: size.height, lowGrade: false });
+    }
+    return inspectPreflight(editor.project, { images, now: new Date() });
+  }, [editor, dims]);
+
+  return {
+    status,
+    profileId,
+    editor,
+    dispatch,
+    saveStatus,
+    lastSavedAt,
+    hasAnyImage,
+    everSaved: everSavedState,
+    errorMessage,
+    setErrorMessage,
+    dims,
+    preflight,
+    importFiles,
+    saveNow,
+  };
+}
+
+export type ProjectEditor = ReturnType<typeof useProjectEditor>;

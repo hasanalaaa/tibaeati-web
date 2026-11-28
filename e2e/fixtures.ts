@@ -60,6 +60,49 @@ export async function shot(page: Page, slice: string, name: string): Promise<voi
   const project = test.info().project.name;
   await page.screenshot({
     path: `e2e/__screens__/${slice}/${name}-${project}.png`,
-    fullPage: true,
+    });
+}
+
+/** A synthetic image file for `setInputFiles`, drawn in the page (no binary fixtures in git). */
+export async function imageFile(
+  page: Page,
+  color: string,
+  width = 1200,
+  height = 760,
+): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
+  const base64 = await page.evaluate(
+    async ([c, w, h]) => {
+      const canvas = new OffscreenCanvas(w, h);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('2d context unavailable');
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(w * 0.1, h * 0.1, w * 0.2, h * 0.2);
+      const blob = await canvas.convertToBlob({ type: 'image/png' });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (const b of bytes) binary += String.fromCharCode(b);
+      return btoa(binary);
+    },
+    [color, width, height] as const,
+  );
+  return {
+    name: `${color.replace('#', '')}.png`,
+    mimeType: 'image/png',
+    buffer: Buffer.from(base64, 'base64'),
+  };
+}
+
+export async function projectCount(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    const hook = (
+      window as unknown as {
+        __tibaeatiTest: {
+          storage: () => { projects: { list: () => Promise<{ projects: unknown[] }> } };
+        };
+      }
+    ).__tibaeatiTest;
+    return (await hook.storage().projects.list()).projects.length;
   });
 }

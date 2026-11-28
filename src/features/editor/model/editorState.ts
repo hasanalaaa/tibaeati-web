@@ -341,6 +341,13 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'optimize':
     case 'applyPrinter':
       return commit(state, reduceSettings(state.project, action));
+    case 'setPlacement':
+      // One project-level undo step per adjust session; the adjust screen keeps its own history.
+      return commit(
+        state,
+        reduceProject(state.project, action),
+        `placement:${action.cardId}:${action.side}`,
+      );
     default:
       return commit(state, reduceProject(state.project, action));
   }

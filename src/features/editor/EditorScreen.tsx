@@ -1,0 +1,444 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'wouter';
+import { useT } from '@/app/i18n';
+import { randomId } from '@/domain/ids';
+import { cardBackTitle, cardFrontTitle, isCardComplete } from '@/domain/models/cardEntry';
+import { modeCardKinds } from '@/domain/modes';
+import { canExport, blockingIssues } from '@/domain/preflight/types';
+import { cardKindTitleKey } from '@/domain/templates';
+import type { CardKind } from '@/domain/templates';
+import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
+import { Button, Card, IconButton, Popover, Screen, useToast } from '@/ui';
+import { AdjustSheet } from './AdjustSheet';
+import { DuplexCard, FileButton, imageFiles } from './CardViews';
+import {
+  CalibrationPanel,
+  ExportPanel,
+  NamePanel,
+  PreflightPanel,
+  ProgressPanel,
+  SetupPanel,
+  TemplatePanel,
+} from './EditorPanels';
+import { imageOf, visibleCards } from './model/bulk';
+import type { BulkTarget, Side } from './model/bulk';
+import { canRedo, canUndo } from './model/editorState';
+import { cardAspect } from './model/placementMath';
+import { editorWarnings } from './model/warnings';
+import { useProjectEditor } from './useProjectEditor';
+import type { EditorSource, ImportResult } from './useProjectEditor';
+
+const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+
+export function EditorScreen({ source }: { readonly source: EditorSource }) {
+  const t = useT();
+  const toast = useToast();
+  const [, navigate] = useLocation();
+  const editor = useProjectEditor(source);
+  const { editor: state, dispatch, importFiles, dims, preflight } = editor;
+  const [adjusting, setAdjusting] = useState<{ cardId: string; side: Side } | undefined>();
+  const [dropping, setDropping] = useState(false);
+
+  const report = useCallback(
+    (result: ImportResult) => {
+      // Swift shows one alert: a duplicate message replaces the failure message.
+      if (result.duplicates > 0)
+        toast.show(t('editor.import.duplicates', { count: result.duplicates }));
+      else if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));
+    },
+    [t, toast],
+  );
+
+  const bulk = useCallback(
+    async (files: readonly File[], target: BulkTarget) => {
+      const result = await importFiles(files);
+      report(result);
+      if (result.images.length === 0) return;
+      const newIds = Array.from({ length: result.images.length }, () => randomId());
+      dispatch({ type: 'bulkImport', images: result.images, target, newIds });
+    },
+    [dispatch, importFiles, report],
+  );
+
+  const setSide = useCallback(
+    async (cardId: string, side: Side, files: readonly File[]) => {
+      const result = await importFiles(files.slice(0, 1));
+      report(result);
+      const image = result.images[0];
+      if (image) dispatch({ type: 'setImage', cardId, side, image });
+    },
+    [dispatch, importFiles, report],
+  );
+
+  const sameBack = useCallback(
+    async (kind: CardKind, files: readonly File[]) => {
+      const result = await importFiles(files.slice(0, 1));
+      report(result);
+      const image = result.images[0];
+      if (image) dispatch({ type: 'sameBack', kind, image });
+    },
+    [dispatch, importFiles, report],
+  );
+
+  const flushAndPreview = useCallback(async () => {
+    if (!state || !preflight) return;
+    if (!canExport(preflight)) {
+      const first = blockingIssues(preflight)[0];
+      toast.show(first ? t(first.detail) : t('editor.preview.failed'));
+      return;
+    }
+    await editor.saveNow();
+    navigate(`/project/${state.project.id}/preview`);
+  }, [editor, navigate, preflight, state, t, toast]);
+
+  // Desktop shortcuts: undo, redo, save now.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const mod = isMac() ? event.metaKey : event.ctrlKey;
+      if (!mod) return;
+      const target = event.target as HTMLElement | null;
+      const typing = target?.closest('input, textarea, [contenteditable="true"]');
+      const key = event.key.toLowerCase();
+      if (key === 's') {
+        event.preventDefault();
+        void editor.saveNow();
+      } else if (!typing && key === 'z') {
+        event.preventDefault();
+        dispatch({ type: event.shiftKey ? 'redo' : 'undo' });
+      } else if (!typing && key === 'y') {
+        event.preventDefault();
+        dispatch({ type: 'redo' });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [dispatch, editor]);
+
+  // Pasted images fill the empty sides like a page-level drop.
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const files = imageFiles(event.clipboardData?.files);
+      if (files.length === 0) return;
+      event.preventDefault();
+      void bulk(files, { order: 'sequential' });
+    };
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('paste', onPaste);
+    };
+  }, [bulk]);
+
+  const warnings = useMemo(() => (state ? editorWarnings(state.project) : []), [state]);
+
+  if (editor.status === 'notFound' || editor.status === 'otherMode') {
+    return (
+      <Screen
+        title={t('editor.notFound')}
+        backLabel={t('nav.back')}
+        onBack={() => navigate('/library')}
+      >
+        <Card className="text-center">
+          {editor.status === 'otherMode' ? t('mode.soon.body') : t('editor.notFound')}
+        </Card>
+      </Screen>
+    );
+  }
+  if (!state || !preflight) {
+    return (
+      <Screen title={t('editor.loading')}>
+        <p role="status" className="text-center text-fg-muted">
+          {t('editor.loading')}
+        </p>
+      </Screen>
+    );
+  }
+
+  const { project } = state;
+  const cards = visibleCards(project);
+  const completed = cards.filter(isCardComplete).length;
+  const kinds = modeCardKinds(project.mode);
+  const adjustCard = adjusting && project.cards.find((c) => c.id === adjusting.cardId);
+  const adjustFile = adjustCard ? imageOf(adjustCard, adjusting.side) : undefined;
+  const mod = isMac() ? '⌘' : 'Ctrl';
+
+  return (
+    // Page-level drop target; every action also has a button.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget === event.target) setDropping(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDropping(false);
+        const files = imageFiles(event.dataTransfer.files);
+        if (files.length > 0) void bulk(files, { order: 'sequential' });
+      }}
+    >
+      <Screen
+        title={t(`mode.${project.mode}.title`)}
+        backLabel={t('nav.back')}
+        onBack={() => {
+          void editor.saveNow().then(() => {
+            navigate('/');
+          });
+        }}
+        actions={
+          <>
+            <IconButton
+              label={t('editor.undo')}
+              disabled={!canUndo(state)}
+              onClick={() => {
+                dispatch({ type: 'undo' });
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="size-5 rtl:-scale-x-100"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />
+              </svg>
+            </IconButton>
+            <IconButton
+              label={t('editor.redo')}
+              disabled={!canRedo(state)}
+              onClick={() => {
+                dispatch({ type: 'redo' });
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="size-5 rtl:-scale-x-100"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path d="m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h3" />
+              </svg>
+            </IconButton>
+            <Popover
+              label={t('editor.shortcuts.title')}
+              icon={
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="6" width="20" height="12" rx="2" />
+                  <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
+                </svg>
+              }
+            >
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                <dt dir="ltr" className="font-mono">
+                  {mod}+Z
+                </dt>
+                <dd>{t('editor.shortcuts.undo')}</dd>
+                <dt dir="ltr" className="font-mono">
+                  {mod}+⇧+Z
+                </dt>
+                <dd>{t('editor.shortcuts.redo')}</dd>
+                <dt dir="ltr" className="font-mono">
+                  {mod}+S
+                </dt>
+                <dd>{t('editor.shortcuts.save')}</dd>
+                <dt dir="ltr" className="font-mono">
+                  ← ↑ → ↓
+                </dt>
+                <dd>{t('editor.shortcuts.nudge')}</dd>
+              </dl>
+            </Popover>
+          </>
+        }
+      >
+        <p className="-mt-2 mb-4 text-fg-muted">
+          {t(project.mode === 'mixed' ? 'editor.subtitle.mixed' : 'editor.subtitle.default')}
+        </p>
+
+        {dropping ? (
+          <div className="pointer-events-none fixed inset-3 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-accent bg-accent-soft/80 text-lg font-semibold text-accent">
+            {t('editor.dropHint')}
+          </div>
+        ) : null}
+
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+          <div className="space-y-4">
+            <ProgressPanel completed={completed} total={cards.length} ready={editor.hasAnyImage} />
+            <PreflightPanel report={preflight} warnings={warnings} />
+
+            <h2 className="pt-2 text-lg font-bold">{t('editor.cards.title')}</h2>
+            {kinds.map((kind) => {
+              const ofKind = cards.filter((c) => c.kind === kind);
+              const room = project.cards.length < MAXIMUM_CARDS_PER_PROJECT;
+              return (
+                <section key={kind} aria-label={t(cardKindTitleKey(kind))} className="space-y-3">
+                  {kinds.length > 1 ? (
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-semibold">{t(cardKindTitleKey(kind))}</h3>
+                      <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">
+                        {t('editor.kind.count')} {ofKind.length}
+                      </span>
+                    </div>
+                  ) : null}
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <FileButton
+                      label={t('editor.bulk.importFronts')}
+                      accept="image/*"
+                      multiple
+                      variant="secondary"
+                      onFiles={(files) => {
+                        void bulk(files, { order: 'side', kind, side: 'front' });
+                      }}
+                    />
+                    <FileButton
+                      label={t('editor.bulk.importBacks')}
+                      accept="image/*"
+                      multiple
+                      variant="secondary"
+                      onFiles={(files) => {
+                        void bulk(files, { order: 'side', kind, side: 'back' });
+                      }}
+                    />
+                    <FileButton
+                      label={t('editor.bulk.sameBack')}
+                      accept="image/*"
+                      variant="secondary"
+                      onFiles={(files) => {
+                        void sameBack(kind, files);
+                      }}
+                    />
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        if (!room) {
+                          toast.show(t('editor.cards.max'));
+                          return;
+                        }
+                        dispatch({ type: 'addCards', kind, ids: [randomId()] });
+                      }}
+                    >
+                      {t('editor.bulk.addCard')}
+                    </Button>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {ofKind.map((card) => (
+                      <DuplexCard
+                        key={card.id}
+                        card={card}
+                        dims={dims}
+                        canDelete={ofKind.length > 1}
+                        onDelete={() => {
+                          dispatch({ type: 'removeCard', cardId: card.id });
+                        }}
+                        onFiles={(side, files) => {
+                          void setSide(card.id, side, files);
+                        }}
+                        onRemove={(side) => {
+                          dispatch({ type: 'removeImage', cardId: card.id, side });
+                        }}
+                        onEdit={(side) => {
+                          setAdjusting({ cardId: card.id, side });
+                        }}
+                      />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+
+          <aside className="space-y-4 lg:sticky lg:top-4">
+            <NamePanel
+              name={project.name}
+              onRename={(name) => {
+                dispatch({ type: 'rename', name });
+              }}
+              onSaveNow={() => {
+                void editor.saveNow();
+              }}
+              saveStatus={editor.saveStatus}
+              canSave={editor.hasAnyImage || editor.everSaved}
+              everSaved={editor.everSaved}
+            />
+            <TemplatePanel project={project} />
+            <SetupPanel
+              settings={project.settings}
+              profileId={editor.profileId}
+              dispatch={dispatch}
+            />
+            <CalibrationPanel project={project} dispatch={dispatch} />
+            <ExportPanel
+              settings={project.settings}
+              profileId={editor.profileId}
+              dispatch={dispatch}
+            />
+          </aside>
+        </div>
+
+        {/* Keeps the floating button from covering the last card. */}
+        <div className="h-28" />
+      </Screen>
+
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4">
+        <button
+          type="button"
+          disabled={!editor.hasAnyImage}
+          onClick={() => {
+            void flushAndPreview();
+          }}
+          className="focus-ring pointer-events-auto flex min-h-14 w-full max-w-68 flex-col items-center justify-center rounded-full bg-accent px-6 py-2 text-on-accent shadow-lg transition active:scale-[0.988] disabled:opacity-55 motion-reduce:transition-none"
+        >
+          <span className="font-bold">{t('editor.generate')}</span>
+          <span className="text-xs opacity-90">{t('editor.generate.subtitle')}</span>
+        </button>
+      </div>
+
+      <AdjustSheet
+        key={adjusting ? `${adjusting.cardId}:${adjusting.side}` : 'closed'}
+        open={adjustFile !== undefined}
+        title={
+          adjustCard
+            ? t(adjusting.side === 'front' ? cardFrontTitle(adjustCard) : cardBackTitle(adjustCard))
+            : ''
+        }
+        fileName={adjustFile}
+        dims={adjustFile === undefined ? undefined : dims.get(adjustFile)}
+        aspect={adjustCard ? cardAspect(adjustCard.kind) : 1}
+        placement={
+          adjustCard
+            ? adjusting.side === 'front'
+              ? adjustCard.frontPlacement
+              : adjustCard.backPlacement
+            : { scale: 1, offsetX: 0, offsetY: 0 }
+        }
+        onChange={(placement) => {
+          if (adjusting)
+            dispatch({
+              type: 'setPlacement',
+              cardId: adjusting.cardId,
+              side: adjusting.side,
+              placement,
+            });
+        }}
+        onClose={() => {
+          setAdjusting(undefined);
+        }}
+      />
+    </div>
+  );
+}

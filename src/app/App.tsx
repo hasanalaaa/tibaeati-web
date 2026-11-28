@@ -2,7 +2,8 @@ import { Route, Router, Switch } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
 import { CalibrationScreen } from '@/features/calibration';
 import { HomeScreen } from '@/features/home';
-import { LibraryScreen, ProjectPlaceholderScreen } from '@/features/library';
+import { EditorScreen, isEditorMode } from '@/features/editor';
+import { LibraryScreen } from '@/features/library';
 import { ModeScreen, NotFoundScreen } from '@/features/mode';
 import { PrintersScreen } from '@/features/printers';
 import { SettingsScreen } from '@/features/settings';
@@ -30,10 +31,20 @@ export function App() {
       <div className="pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
         <Switch>
           <Route path="/" component={HomeScreen} />
-          <Route path="/mode/:id">{(params) => <ModeScreen id={params.id} />}</Route>
+          <Route path="/mode/:id">
+            {(params) =>
+              isEditorMode(params.id) ? (
+                <EditorScreen key={params.id} source={{ kind: 'draft', mode: params.id }} />
+              ) : (
+                <ModeScreen id={params.id} />
+              )
+            }
+          </Route>
           <Route path="/library" component={LibraryScreen} />
           <Route path="/project/:id">
-            {(params) => <ProjectPlaceholderScreen id={params.id} />}
+            {(params) => (
+              <EditorScreen key={params.id} source={{ kind: 'project', id: params.id }} />
+            )}
           </Route>
           <Route path="/printers" component={PrintersScreen} />
           <Route path="/printers/:printerId/calibration">

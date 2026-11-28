@@ -14,6 +14,10 @@
   --color-on-accent: var(--c-on-accent);
   --color-warning: var(--c-warning);
   --color-success: var(--c-success);
+  --color-danger: var(--c-danger);
+  --color-success-soft: color-mix(in srgb, var(--c-success) 14%, transparent);
+  --color-warning-soft: color-mix(in srgb, var(--c-warning) 14%, transparent);
+  --color-danger-soft: color-mix(in srgb, var(--c-danger) 12%, transparent);
   --color-input: var(--c-input);
   --color-chrome: var(--c-chrome);
   --radius-sm: var(--r-sm);

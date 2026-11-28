@@ -21,7 +21,8 @@ export interface ProjectVersionRow {
 
 export interface BlobRow {
   readonly fileName: string;
-  readonly blob: Blob;
+  /** Raw bytes, not a Blob: WebKit refuses Blobs in IndexedDB in private and ephemeral sessions. */
+  readonly bytes: ArrayBuffer;
   readonly mimeType: string;
   readonly byteLength: number;
   readonly createdAt: string;
