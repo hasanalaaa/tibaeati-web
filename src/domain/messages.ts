@@ -24,6 +24,7 @@ export type PreflightRuleKey =
  * must define each of these; placeholders are written `{name}` and filled from `params`.
  */
 export type MessageKey =
+  | 'docs.error.invalidPdf'
   | `cardKind.${CardKind}`
   | `card.title.${CardKind}`
   | 'card.side.front'

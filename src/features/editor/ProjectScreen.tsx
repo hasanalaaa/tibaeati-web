@@ -2,13 +2,14 @@ import { useLocation } from 'wouter';
 import { useT } from '@/app/i18n';
 import { Card, Screen } from '@/ui';
 import { CardEditorScreen } from './EditorScreen';
+import { DocumentsScreen } from './DocumentsScreen';
 import { PhotosScreen } from './PhotosScreen';
 import { useProjectEditor } from './useProjectEditor';
 import type { EditorSource } from './useProjectEditor';
 
 /**
  * ProjectWorkspaceView: one project session (load, autosave, history) and the screen for its
- * mode. Documents and passport get their studio in slice S7.
+ * mode.
  */
 export function ProjectScreen({ source }: { readonly source: EditorSource }) {
   const t = useT();
@@ -40,15 +41,7 @@ export function ProjectScreen({ source }: { readonly source: EditorSource }) {
       return <PhotosScreen editor={editor} />;
     case 'passport':
     case 'documents':
-      return (
-        <Screen
-          title={t(`mode.${editor.editor.project.mode}.title`)}
-          backLabel={t('nav.back')}
-          onBack={() => navigate('/')}
-        >
-          <Card className="text-center">{t('mode.soon.body')}</Card>
-        </Screen>
-      );
+      return <DocumentsScreen editor={editor} />;
     default:
       return <CardEditorScreen editor={editor} />;
   }
