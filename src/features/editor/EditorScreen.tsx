@@ -11,6 +11,7 @@ import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
 import { Button, IconButton, Popover, Screen, useToast } from '@/ui';
 import { AdjustSheet } from './AdjustSheet';
 import { BatchSheet } from './BatchSheet';
+import { EnhanceSheet } from './EnhanceSheet';
 import { DuplexCard, FileButton, imageFiles } from './CardViews';
 import {
   CalibrationPanel,
@@ -37,6 +38,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
   const [, navigate] = useLocation();
   const { editor: state, dispatch, importFiles, dims, preflight } = editor;
   const [adjusting, setAdjusting] = useState<{ cardId: string; side: Side } | undefined>();
+  const [enhancing, setEnhancing] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [batchKind, setBatchKind] = useState<CardKind | undefined>(undefined);
 
@@ -433,10 +435,39 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
               placement,
             });
         }}
+        onEnhance={() => {
+          setEnhancing(true);
+        }}
         onClose={() => {
           setAdjusting(undefined);
         }}
       />
+      {enhancing && adjusting && adjustFile !== undefined ? (
+        <EnhanceSheet
+          key={adjustFile}
+          fileName={adjustFile}
+          onClose={() => {
+            setEnhancing(false);
+          }}
+          onKeep={(blob) => {
+            const target = adjusting;
+            setEnhancing(false);
+            void importFiles([new File([blob], 'enhanced.jpg', { type: 'image/jpeg' })]).then(
+              ({ images }) => {
+                const image = images[0];
+                if (image) {
+                  dispatch({
+                    type: 'replaceImage',
+                    cardId: target.cardId,
+                    side: target.side,
+                    fileName: image.fileName,
+                  });
+                }
+              },
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 }

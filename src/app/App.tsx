@@ -8,6 +8,7 @@ import { PreviewScreen } from '@/features/preview';
 import { NotFoundScreen } from '@/features/mode';
 import { isModeId } from '@/domain/modes';
 import { PrintersScreen } from '@/features/printers';
+import { VerifyScreen, WizardScreen } from '@/features/scan';
 import { SettingsScreen } from '@/features/settings';
 import { AppNav } from './AppNav';
 import { useAppearance } from './appearance';
@@ -46,6 +47,9 @@ export function App() {
           <Route path="/project/:id/preview">
             {(params) => <PreviewScreen projectId={params.id} />}
           </Route>
+          <Route path="/project/:id/verify">
+            {(params) => <VerifyScreen projectId={params.id} />}
+          </Route>
           <Route path="/project/:id">
             {(params) => (
               <ProjectScreen key={params.id} source={{ kind: 'project', id: params.id }} />
@@ -54,6 +58,9 @@ export function App() {
           <Route path="/printers" component={PrintersScreen} />
           <Route path="/printers/:printerId/calibration">
             {(params) => <CalibrationScreen printerId={params.printerId} />}
+          </Route>
+          <Route path="/printers/:printerId/wizard">
+            {(params) => <WizardScreen printerId={params.printerId} />}
           </Route>
           <Route path="/settings" component={Settings} />
           <Route component={NotFoundScreen} />

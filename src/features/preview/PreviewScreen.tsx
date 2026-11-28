@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { useT } from '@/app/i18n';
 import { formatFixed } from '@/domain/format';
 import type { Point } from '@/domain/geometry';
@@ -468,6 +468,12 @@ function Ready({
             </Button>
           ))}
         </div>
+        <Link
+          href={`/project/${data.project.id}/verify`}
+          className="focus-ring mt-3 inline-flex min-h-11 items-center rounded-md border border-border px-4 font-semibold"
+        >
+          {t('verify.open')}
+        </Link>
       </Card>
 
       <div className="h-36" />

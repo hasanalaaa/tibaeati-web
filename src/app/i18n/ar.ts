@@ -4,6 +4,7 @@ import { ar as editorAr } from './parts/editor';
 import { ar as photosAr } from './parts/photos';
 import { ar as documentsAr } from './parts/documents';
 import { ar as batchAr } from './parts/batch';
+import { ar as scanAr } from './parts/scan';
 
 export const ar = {
   'app.name': 'طباعتي',
@@ -253,4 +254,5 @@ export const ar = {
   ...photosAr,
   ...documentsAr,
   ...batchAr,
+  ...scanAr,
 } as const;

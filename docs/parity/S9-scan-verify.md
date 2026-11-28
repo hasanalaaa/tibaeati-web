@@ -374,3 +374,17 @@ Synthetic fixtures to port first (canvas/ImageData helpers in tests):
 7. Neither the wizard nor verification records a journal calibration, so the dashboard "last calibrated" only reflects
    onboarding (S10). Record on every saved override?
 8. Swift runs verification synchronously on the UI thread; the web must use a worker — confirm progress UI (spinner only).
+
+## 8. Resolved in the web build
+1. Wizard entry: "Auto-calibrate from a sheet photo" on the calibration screen → `/printers/:id/wizard`. Verification:
+   "Verify match from a scan" on the Preview duplex card → `/project/:id/verify`.
+2. The wizard keeps the printer's current X/Y (stored override, else profile defaults) and replaces only the scales (D11).
+3. Verification uses the project's `duplexBindingEdge` (D16).
+4. Luma grids use our own area-average downscale (`src/domain/scan/luma.ts`, D10); the browser only pre-shrinks to ≥ 4× the
+   target so memory stays bounded.
+5. Sharpness stays plain luma variance (tests depend on it).
+6. The exposure tip fires for `exposureScore < 0.45` only (D16), not for every perfectly exposed image.
+7. Wizard and verification saves record `journal.recordCalibration` (D16).
+8. Detection and enhancement run in the render worker (`scanOps.ts`), main-thread fallback; UI shows the progress text.
+Also: enhancement is capped at 12 MP (memory); "Keep" swaps the side's file and keeps its placement (`replaceImage`).
+Measured precision: at the wizard's 640 px cap one grid pixel is ~0.5 % of the frame width (same as Swift).

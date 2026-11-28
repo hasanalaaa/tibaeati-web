@@ -59,7 +59,7 @@ export class CanvasUnavailableError extends Error {
   }
 }
 
-function createCanvas(width: number, height: number): AnyCanvas {
+export function createCanvas(width: number, height: number): AnyCanvas {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
   if (typeof document === 'undefined') throw new CanvasUnavailableError();
   const canvas = document.createElement('canvas');
@@ -68,7 +68,7 @@ function createCanvas(width: number, height: number): AnyCanvas {
   return canvas;
 }
 
-function context2d(canvas: AnyCanvas, alpha = false): Ctx2D {
+export function context2d(canvas: AnyCanvas, alpha = false): Ctx2D {
   // Narrowed per canvas type so each getContext overload resolves to its exact context type.
   const ctx: Ctx2D | null =
     'convertToBlob' in canvas
@@ -78,7 +78,11 @@ function context2d(canvas: AnyCanvas, alpha = false): Ctx2D {
   return ctx;
 }
 
-async function encode(canvas: AnyCanvas, type: RasterFormat, quality?: number): Promise<Blob> {
+export async function encode(
+  canvas: AnyCanvas,
+  type: RasterFormat,
+  quality?: number,
+): Promise<Blob> {
   if ('convertToBlob' in canvas) {
     return canvas.convertToBlob(quality === undefined ? { type } : { type, quality });
   }
@@ -95,7 +99,7 @@ async function encode(canvas: AnyCanvas, type: RasterFormat, quality?: number): 
 }
 
 /** Frees the backing store now instead of at garbage collection (matters on iOS Safari). */
-function release(canvas: AnyCanvas): void {
+export function release(canvas: AnyCanvas): void {
   canvas.width = 0;
   canvas.height = 0;
 }

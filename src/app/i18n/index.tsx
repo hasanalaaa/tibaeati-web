@@ -34,6 +34,16 @@ interface I18nValue {
 
 const I18nContext = createContext<I18nValue | null>(null);
 
+/** The translator for one language; also usable outside React (tests). */
+export function createTranslator(language: Language): Translate {
+  const lookup = (key: string) =>
+    (DICTIONARIES[language] as Record<string, string | undefined>)[key] ?? key;
+  return (keyOrMessage: MessageKey | Message, params?: MessageParams) =>
+    typeof keyOrMessage === 'string'
+      ? interpolate(lookup(keyOrMessage), params, lookup)
+      : formatMessage(keyOrMessage, lookup);
+}
+
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(readLanguage);
 
@@ -51,15 +61,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const value = useMemo<I18nValue>(() => {
-    const lookup = (key: string) =>
-      (DICTIONARIES[language] as Record<string, string | undefined>)[key] ?? key;
-    const t: Translate = (keyOrMessage: MessageKey | Message, params?: MessageParams) =>
-      typeof keyOrMessage === 'string'
-        ? interpolate(lookup(keyOrMessage), params, lookup)
-        : formatMessage(keyOrMessage, lookup);
-    return { language, setLanguage, t };
-  }, [language, setLanguage]);
+  const value = useMemo<I18nValue>(
+    () => ({ language, setLanguage, t: createTranslator(language) }),
+    [language, setLanguage],
+  );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

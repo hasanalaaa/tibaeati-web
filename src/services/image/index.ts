@@ -11,6 +11,10 @@ export {
   recommendedPreviewDPI,
 } from './placement';
 export {
+  enhanceImage,
+  isLowGrade,
+  scanQuality,
+  scanSheet,
   rasterStats,
   renderImageContent,
   renderRaster,

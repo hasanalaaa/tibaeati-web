@@ -1,6 +1,7 @@
 import { DomainError } from '@/domain/errors';
 import { CanvasUnavailableError, executeRaster, executeText } from './canvasOps';
 import type { WorkerRequest, WorkerResponse } from './render';
+import { executeScan } from './scanOps';
 
 // Worker entry: same executor as the main thread, on OffscreenCanvas.
 self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
@@ -8,7 +9,9 @@ self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
   const run =
     request.kind === 'raster'
       ? executeRaster(request.job)
-      : executeText(request.text, request.style);
+      : request.kind === 'text'
+        ? executeText(request.text, request.style)
+        : executeScan(request.job);
   run.then(
     (result) => {
       const response: WorkerResponse = { id: request.id, ok: true, result };

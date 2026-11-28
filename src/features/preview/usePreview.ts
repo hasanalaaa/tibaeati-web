@@ -9,7 +9,7 @@ import { clampedExportDPI } from '@/domain/models/projectSettings';
 import { normalizeProject } from '@/domain/validation/normalize';
 import { inspectPreflight } from '@/domain/preflight/preflight';
 import { canExport, type PreflightReport } from '@/domain/preflight/types';
-import { decodeImage, exportPagesPng, probeImage } from '@/services/image';
+import { decodeImage, exportPagesPng, isLowGrade, probeImage } from '@/services/image';
 import { exportProjectPdf } from '@/services/pdf';
 import {
   pageImageFileName,
@@ -127,6 +127,23 @@ export function usePreview(projectId: string): PreviewApi {
             render: createPageRenderer(project, layout, loadBlob),
           },
         });
+        // Grading decodes every image (seconds on a big project) and only adds a non-blocking
+        // warning, so it runs after the preview is shown. `isLowGrade` never rejects.
+        const graded = new Map(images);
+        for (const [fileName, facts] of images) {
+          const blob = await loadBlob(fileName).catch(() => undefined);
+          if (stale()) return;
+          if (blob && (await isLowGrade(fileName, blob))) {
+            graded.set(fileName, { ...facts, lowGrade: true });
+          }
+        }
+        if (stale()) return;
+        const gradedReport = inspectPreflight(project, { images: graded, now: new Date() });
+        setState((prev) =>
+          prev.status === 'ready'
+            ? { status: 'ready', data: { ...prev.data, report: gradedReport } }
+            : prev,
+        );
       } catch (error) {
         if (!stale()) {
           setState({

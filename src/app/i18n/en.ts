@@ -5,6 +5,7 @@ import { en as editorEn } from './parts/editor';
 import { en as photosEn } from './parts/photos';
 import { en as documentsEn } from './parts/documents';
 import { en as batchEn } from './parts/batch';
+import { en as scanEn } from './parts/scan';
 
 export const en: Record<keyof typeof ar, string> = {
   'app.name': 'Tibaeati',
@@ -262,4 +263,5 @@ export const en: Record<keyof typeof ar, string> = {
   ...photosEn,
   ...documentsEn,
   ...batchEn,
+  ...scanEn,
 };

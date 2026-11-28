@@ -65,6 +65,7 @@ export function AdjustSheet({
   aspect,
   placement,
   onChange,
+  onEnhance,
   onClose,
 }: {
   readonly open: boolean;
@@ -74,6 +75,8 @@ export function AdjustSheet({
   readonly aspect: number;
   readonly placement: CardImagePlacement;
   readonly onChange: (placement: CardImagePlacement) => void;
+  /** Opens the enhancement sheet for this side (S3 §1.10). */
+  readonly onEnhance?: () => void;
   readonly onClose: () => void;
 }) {
   const t = useT();
@@ -442,6 +445,11 @@ export function AdjustSheet({
           >
             {t('adjust.reset')}
           </Button>
+          {onEnhance ? (
+            <Button variant="secondary" className="flex-1" onClick={onEnhance}>
+              {t('adjust.enhance')}
+            </Button>
+          ) : null}
         </section>
       </div>
     </Sheet>

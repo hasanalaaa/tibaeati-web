@@ -460,7 +460,15 @@ export function CalibrationScreen({ printerId }: { printerId: string }) {
       {result.status === 'loading' ? <p role="status">…</p> : null}
       {result.status === 'error' ? <p role="alert">{t('calibration.loadError')}</p> : null}
       {result.status === 'ready' && printer && profileId ? (
-        <CalibrationForm key={printer.id} printer={printer} profileId={profileId} />
+        <>
+          <Link
+            href={`/printers/${printer.id}/wizard`}
+            className="focus-ring mb-3 flex min-h-11 items-center justify-center rounded-md border border-accent px-4 font-semibold text-accent"
+          >
+            {t('wizard.open')}
+          </Link>
+          <CalibrationForm key={printer.id} printer={printer} profileId={profileId} />
+        </>
       ) : null}
       {result.status === 'ready' && !profileId ? (
         <EmptyState

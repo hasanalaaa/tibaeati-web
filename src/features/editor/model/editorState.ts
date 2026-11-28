@@ -51,6 +51,13 @@ export type EditorAction =
       readonly image: ImportedImage;
     }
   | { readonly type: 'removeImage'; readonly cardId: string; readonly side: Side }
+  /** Swaps a side's file (e.g. the enhanced copy) and keeps its placement. */
+  | {
+      readonly type: 'replaceImage';
+      readonly cardId: string;
+      readonly side: Side;
+      readonly fileName: string;
+    }
   | { readonly type: 'swapSides'; readonly cardId: string }
   | { readonly type: 'setCardKind'; readonly cardId: string; readonly kind: CardKind }
   | { readonly type: 'clearCard'; readonly cardId: string }
@@ -218,6 +225,12 @@ function reduceProject(project: PrintProject, action: EditorAction): PrintProjec
       return { ...project, cards: [...moved(project.cards, action.cardId, action.delta)] };
     case 'setImage':
       return mapCard(project, action.cardId, (c) => withImage(c, action.side, action.image));
+    case 'replaceImage':
+      return mapCard(project, action.cardId, (c) =>
+        action.side === 'front'
+          ? { ...c, frontImageFileName: action.fileName }
+          : { ...c, backImageFileName: action.fileName },
+      );
     case 'removeImage':
       return mapCard(project, action.cardId, (c) =>
         imageOf(c, action.side) === undefined ? c : cleared(c, action.side),

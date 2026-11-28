@@ -17,7 +17,7 @@ import { projectImageFileNames } from '@/domain/models/printProject';
 import type { PrintProject } from '@/domain/models/printProject';
 import { inspectPreflight } from '@/domain/preflight/preflight';
 import type { ImageFacts } from '@/domain/preflight/preflight';
-import { decodeImage, probeImage } from '@/services/image';
+import { decodeImage, isLowGrade, probeImage } from '@/services/image';
 import { AUTOSAVE_DELAY_MS, createAutosaver, flushOnPageHide, storage } from '@/services/storage';
 import { visibleCards } from './model/bulk';
 import type { ImportedImage } from './model/bulk';
@@ -96,6 +96,8 @@ export function useProjectEditor(source: EditorSource) {
   const [lastSavedAt, setLastSavedAt] = useState<Date | undefined>(undefined);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
   const [dims, setDims] = useState<ReadonlyMap<string, ImageDims>>(new Map());
+  const [lowGrades, setLowGrades] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const graded = useRef(new Set<string>());
   const everSaved = useRef(false);
   const [everSavedState, setEverSavedState] = useState(false);
   const savedRevision = useRef(0);
@@ -254,14 +256,33 @@ export function useProjectEditor(source: EditorSource) {
     return { images, failed, duplicates };
   }, []);
 
+  // Grade each image once, off the main thread; the warning appears when the grade arrives.
+  useEffect(() => {
+    for (const fileName of dims.keys()) {
+      if (graded.current.has(fileName)) continue;
+      graded.current.add(fileName);
+      void storage()
+        .blobs.get(fileName)
+        .then((blob) => (blob ? isLowGrade(fileName, blob) : false))
+        .catch(() => false)
+        .then((low) => {
+          setLowGrades((prev) => new Map(prev).set(fileName, low));
+        });
+    }
+  }, [dims]);
+
   const preflight = useMemo(() => {
     if (!editor) return undefined;
     const images = new Map<string, ImageFacts>();
     for (const [fileName, size] of dims) {
-      images.set(fileName, { pixelWidth: size.width, pixelHeight: size.height, lowGrade: false });
+      images.set(fileName, {
+        pixelWidth: size.width,
+        pixelHeight: size.height,
+        lowGrade: lowGrades.get(fileName) === true,
+      });
     }
     return inspectPreflight(editor.project, { images, now: new Date() });
-  }, [editor, dims]);
+  }, [editor, dims, lowGrades]);
 
   return {
     status,
