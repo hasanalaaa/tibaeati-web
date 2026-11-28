@@ -312,3 +312,14 @@ Fakes: project store returning saved list + autosave; journal recording calls.
 4. WebAuthn as the lock mechanism: acceptable, or ship "hide on switch" only and drop the lock in the PWA?
 5. Should onboarding create a saved printer entry in the web printer list (web model has a list; Swift has one selected
    profile)?
+
+## 8. Resolved in the web build
+1. Resume rule = newest saved project (no separate autosave slot on the web; every edit saves to the library). Q1/Q3.
+2. Onboarding does NOT journal a calibration (nothing was measured); manual, wizard and verification saves do (D16). Q2.
+3. Lock (D14): WebAuthn platform credential when available, otherwise (or by choice) a 6-digit PIN hashed with
+   PBKDF2-SHA256 210k + 16-byte salt. Settings say it is a UI lock and data is not encrypted. The cover is a modal
+   `<dialog>` above any other dialog; leaving the page (`pagehide` / hidden) re-locks; WebAuthn unlock waits for a tap
+   (Safari needs a user gesture), no auto-prompt. Q4.
+4. Onboarding adds (or re-activates an identical) saved printer and makes it active. Q5.
+5. Error surfacing keeps the existing inline `role="alert"` messages per screen instead of one modal alert (never blank).
+6. Not ported: AirPrint block (no browser API); clearing decoded caches on background (browsers evict bitmaps).

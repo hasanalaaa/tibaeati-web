@@ -6,13 +6,13 @@ import { en as photosEn } from './parts/photos';
 import { en as documentsEn } from './parts/documents';
 import { en as batchEn } from './parts/batch';
 import { en as scanEn } from './parts/scan';
+import { en as shellEn } from './parts/shell';
 
 export const en: Record<keyof typeof ar, string> = {
   'app.name': 'Tibaeati',
   'nav.back': 'Back',
   'nav.settings': 'Settings',
   'home.title': 'Tibaeati',
-  'home.subtitle': 'Choose what to print',
   'mode.unifiedOnly.title': 'Unified Card',
   'mode.unifiedOnly.subtitle': '85.60 × 53.98 mm',
   'mode.housingOnly.title': 'Housing Card',
@@ -264,4 +264,5 @@ export const en: Record<keyof typeof ar, string> = {
   ...documentsEn,
   ...batchEn,
   ...scanEn,
+  ...shellEn,
 };

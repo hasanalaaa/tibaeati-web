@@ -3,7 +3,7 @@ import { useI18n } from '@/app/i18n';
 import type { ProjectSummary } from '@/services/storage';
 import { Card, Menu } from '@/ui';
 import type { MenuItem } from '@/ui';
-import { relativeTime } from './relativeTime';
+import { relativeTime } from '@/lib/relativeTime';
 
 export interface ProjectItemActions {
   rename: (project: ProjectSummary) => void;

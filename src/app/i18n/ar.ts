@@ -5,13 +5,13 @@ import { ar as photosAr } from './parts/photos';
 import { ar as documentsAr } from './parts/documents';
 import { ar as batchAr } from './parts/batch';
 import { ar as scanAr } from './parts/scan';
+import { ar as shellAr } from './parts/shell';
 
 export const ar = {
   'app.name': 'طباعتي',
   'nav.back': 'رجوع',
   'nav.settings': 'الإعدادات',
   'home.title': 'طباعتي',
-  'home.subtitle': 'اختر نوع الطباعة',
   'mode.unifiedOnly.title': 'البطاقة الموحدة',
   'mode.unifiedOnly.subtitle': '85.60 × 53.98 مم',
   'mode.housingOnly.title': 'بطاقة السكن',
@@ -255,4 +255,5 @@ export const ar = {
   ...documentsAr,
   ...batchAr,
   ...scanAr,
+  ...shellAr,
 } as const;

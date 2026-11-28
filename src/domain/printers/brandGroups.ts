@@ -4,7 +4,7 @@ import {
   PRINTER_PROFILE_IDS,
   type PrinterBrand,
   type PrinterProfileId,
-} from '@/domain/printers/profiles';
+} from './profiles';
 
 export interface BrandGroup {
   readonly brand: PrinterBrand;

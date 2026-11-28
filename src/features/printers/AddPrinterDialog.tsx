@@ -7,7 +7,7 @@ import {
   printerTitleKey,
 } from '@/domain/printers/profiles';
 import { Button, Dialog, TextField } from '@/ui';
-import { brandGroups } from './brandGroups';
+import { brandGroups } from '@/domain/printers/brandGroups';
 
 export const NICKNAME_MAX_LENGTH = 60;
 

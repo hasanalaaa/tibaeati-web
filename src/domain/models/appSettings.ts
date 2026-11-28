@@ -14,6 +14,10 @@ export const AppSettingsSchema = z.object({
   onboardingCompleted: z.boolean().default(false),
   privacyLockEnabled: z.boolean().default(false),
   privacyHideInSwitcher: z.boolean().default(true),
+  /** App lock secret (D14): a WebAuthn credential id, or a PBKDF2 PIN hash + salt (base64). */
+  lockCredentialId: z.string().optional(),
+  lockPinHash: z.string().optional(),
+  lockPinSalt: z.string().optional(),
 });
 export type AppSettings = z.output<typeof AppSettingsSchema>;
 

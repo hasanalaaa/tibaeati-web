@@ -3,6 +3,7 @@ import { useI18n } from '@/app/i18n';
 import type { Language } from '@/app/i18n';
 import { Button, Screen } from '@/ui';
 import { BackupSection } from './BackupSection';
+import { PrivacySection } from './PrivacySection';
 import { Section } from './Section';
 import { StorageSection } from './StorageSection';
 
@@ -68,6 +69,7 @@ export function SettingsScreen({
             {t('settings.printers.open')}
           </Link>
         </Section>
+        <PrivacySection />
         <StorageSection />
         <BackupSection />
         <Section title={t('settings.update')}>
@@ -79,6 +81,8 @@ export function SettingsScreen({
           ) : null}
         </Section>
         <Section title={t('settings.version')}>
+          <p className="mb-1 font-semibold">{t('app.name')}</p>
+          <p className="mb-2 text-sm text-fg-muted">{t('settings.appDescription')}</p>
           <p dir="ltr" className="text-fg-muted">
             {version}
           </p>

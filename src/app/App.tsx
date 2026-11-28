@@ -7,12 +7,15 @@ import { LibraryScreen } from '@/features/library';
 import { PreviewScreen } from '@/features/preview';
 import { NotFoundScreen } from '@/features/mode';
 import { isModeId } from '@/domain/modes';
+import { OnboardingScreen } from '@/features/onboarding';
 import { PrintersScreen } from '@/features/printers';
 import { VerifyScreen, WizardScreen } from '@/features/scan';
 import { SettingsScreen } from '@/features/settings';
 import { AppNav } from './AppNav';
 import { useAppearance } from './appearance';
+import { PrivacyShield } from './PrivacyShield';
 import { usePwaUpdate } from './pwa';
+import { useAppSettings } from './useAppSettings';
 
 function Settings() {
   const { appearance, setAppearance } = useAppearance();
@@ -29,6 +32,16 @@ function Settings() {
 }
 
 export function App() {
+  const settings = useAppSettings();
+  if (!settings) return null;
+  return (
+    <PrivacyShield settings={settings}>
+      {settings.onboardingCompleted ? <Routes /> : <OnboardingScreen />}
+    </PrivacyShield>
+  );
+}
+
+function Routes() {
   return (
     <Router hook={useHashLocation}>
       <div className="pb-[calc(3.5rem+env(safe-area-inset-bottom))]">

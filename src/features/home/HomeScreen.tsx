@@ -2,6 +2,7 @@ import { Link, useLocation } from 'wouter';
 import { useT } from '@/app/i18n';
 import { MODE_IDS } from '@/domain/modes';
 import { Card, IconButton, Screen } from '@/ui';
+import { Dashboard } from './Dashboard';
 
 function GearIcon() {
   return (
@@ -57,7 +58,8 @@ export function HomeScreen() {
         </>
       }
     >
-      <p className="mb-4 text-fg-muted">{t('home.subtitle')}</p>
+      <p className="mb-4 text-fg-muted">{t('home.dashboard.subtitle')}</p>
+      <Dashboard />
       <ul className="grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {MODE_IDS.map((id) => (
           <li key={id}>

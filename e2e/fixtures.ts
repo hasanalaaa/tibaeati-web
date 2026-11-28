@@ -33,9 +33,37 @@ export const test = base.extend<{ foreignRequests: string[] }>({
 
 export { expect };
 
-export async function openApp(page: Page, hash = '/'): Promise<void> {
+/** Opens the app at `hash`; onboarding is marked done first unless `onboarded: false`. */
+export async function openApp(
+  page: Page,
+  hash = '/',
+  { onboarded = true }: { onboarded?: boolean } = {},
+): Promise<void> {
   await page.goto(`./#${hash}`);
   await page.waitForFunction(() => '__tibaeatiTest' in window);
+  if (!onboarded) return;
+  await page.evaluate(() =>
+    (
+      window as unknown as {
+        __tibaeatiTest: {
+          storage: () => {
+            settings: {
+              update: (
+                f: (s: Record<string, unknown>) => Record<string, unknown>,
+              ) => Promise<unknown>;
+            };
+          };
+        };
+      }
+    ).__tibaeatiTest
+      .storage()
+      .settings.update((s) => ({ ...s, onboardingCompleted: true })),
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-onboarding]') === null &&
+      document.querySelector('#root > *') !== null,
+  );
 }
 
 export async function seedCards(
