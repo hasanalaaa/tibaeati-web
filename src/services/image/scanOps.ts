@@ -1,8 +1,14 @@
 import { DomainError } from '@/domain/errors';
 import { detectCards, type DetectedCard } from '@/domain/scan/cards';
-import { enhanceRgba } from '@/domain/scan/enhance';
+import { enhanceRgba, type EnhanceOptions } from '@/domain/scan/enhance';
 import { detectFrame } from '@/domain/scan/frame';
 import { lumaGrid } from '@/domain/scan/luma';
+import {
+  METRICS_MAX_SIDE,
+  blockiness,
+  measureQuality,
+  type QualityMetrics,
+} from '@/domain/scan/metrics';
 import type { ScannedSheet } from '@/domain/scan/pipeline';
 import { QUALITY_MAX_SIDE, analyzeQuality } from '@/domain/scan/quality';
 import { lanczosRotate } from '@/domain/scan/resample';
@@ -15,7 +21,9 @@ import { probeImage } from './decode';
 export type ScanJob =
   | { readonly kind: 'sheet'; readonly blob: Blob; readonly maxSide: number }
   | { readonly kind: 'quality'; readonly blob: Blob }
-  | { readonly kind: 'enhance'; readonly blob: Blob }
+  | { readonly kind: 'enhance'; readonly blob: Blob; readonly options: EnhanceOptions }
+  /** quality@2; `cardLongSideMM` turns pixel widths into millimetres on the printed card. */
+  | { readonly kind: 'metrics'; readonly blob: Blob; readonly cardLongSideMM: number }
   | { readonly kind: 'cards'; readonly blob: Blob; readonly pxPerMM: number }
   | {
       readonly kind: 'warp';
@@ -30,7 +38,8 @@ export type ScanJob =
       readonly angle: number;
     };
 
-export type ScanResult = ScannedSheet | ScanQualityReport | Blob | readonly DetectedCard[];
+export type ScanResult =
+  ScannedSheet | ScanQualityReport | QualityMetrics | Blob | readonly DetectedCard[];
 
 /**
  * Upright RGBA. The browser pre-shrinks to `maxLongest` (cheap, bounds memory); the final
@@ -84,6 +93,13 @@ export async function executeScan(job: ScanJob): Promise<ScanResult> {
       const img = await rgba(job.blob, QUALITY_MAX_SIDE * 4, maxJobPixels('analysis'));
       return analyzeQuality(lumaGrid(img.data, img.width, img.height, QUALITY_MAX_SIDE));
     }
+    case 'metrics': {
+      // Stored size: JPEG block borders only line up on the pixels as saved.
+      const img = await rgba(job.blob, Number.POSITIVE_INFINITY, maxJobPixels('analysis'));
+      const grid = lumaGrid(img.data, img.width, img.height, METRICS_MAX_SIDE);
+      const pxPerMM = Math.max(grid.width, grid.height) / job.cardLongSideMM;
+      return measureQuality(grid, pxPerMM, blockiness(img.data, img.width, img.height));
+    }
     case 'cards': {
       // The overview is rendered at the size detection wants; decode it 1:1.
       const img = await rgba(job.blob, Number.POSITIVE_INFINITY, maxJobPixels('analysis'));
@@ -104,7 +120,7 @@ export async function executeScan(job: ScanJob): Promise<ScanResult> {
     case 'enhance': {
       // Card artwork never needs more than the budget allows (85.6 mm at 600 dpi is ~2000 px).
       const img = await rgba(job.blob, Number.POSITIVE_INFINITY, maxJobPixels('enhance'));
-      enhanceRgba(img.data, img.width, img.height);
+      enhanceRgba(img.data, img.width, img.height, job.options);
       const canvas = createCanvas(img.width, img.height);
       try {
         context2d(canvas).putImageData(new ImageData(img.data, img.width, img.height), 0, 0);

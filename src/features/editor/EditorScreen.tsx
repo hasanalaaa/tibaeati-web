@@ -5,7 +5,7 @@ import { randomId } from '@/domain/ids';
 import { cardBackTitle, cardFrontTitle, isCardComplete } from '@/domain/models/cardEntry';
 import { modeCardKinds } from '@/domain/modes';
 import { canExport, blockingIssues } from '@/domain/preflight/types';
-import { cardKindTitleKey } from '@/domain/templates';
+import { LOCKED_TEMPLATES, cardKindTitleKey } from '@/domain/templates';
 import type { CardKind } from '@/domain/templates';
 import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
 import { cropToLoneCard, type ExtractedCard } from '@/services/scan';
@@ -29,6 +29,11 @@ import { canRedo, canUndo } from './model/editorState';
 import { cardAspect } from './model/placementMath';
 import { editorWarnings } from './model/warnings';
 import type { ImportResult, ProjectEditor } from './useProjectEditor';
+
+const cardLongSideMM = (kind: CardKind): number => {
+  const t = LOCKED_TEMPLATES[kind];
+  return Math.max(t.widthMicrometres, t.heightMicrometres) / 1000;
+};
 
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -497,6 +502,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
         <EnhanceSheet
           key={adjustFile}
           fileName={adjustFile}
+          cardLongSideMM={adjustCard ? cardLongSideMM(adjustCard.kind) : 85.6}
           onClose={() => {
             setEnhancing(false);
           }}

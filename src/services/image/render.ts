@@ -12,6 +12,8 @@ import {
 import { EXPORT_JPEG_QUALITY } from './placement';
 import { executeScan, type ScanJob, type ScanResult } from './scanOps';
 import type { DetectedCard } from '@/domain/scan/cards';
+import type { EnhanceOptions } from '@/domain/scan/enhance';
+import type { QualityMetrics } from '@/domain/scan/metrics';
 import type { ScannedSheet } from '@/domain/scan/pipeline';
 import { warrantsPreflightWarning, type ScanQualityReport } from '@/domain/scan/quality';
 
@@ -263,9 +265,18 @@ export function scanQuality(blob: Blob, options?: JobOptions): Promise<ScanQuali
   return enqueue<ScanQualityReport>({ kind: 'scan', job: { kind: 'quality', blob } }, options);
 }
 
-/** The enhancement filter as a new JPEG; the original is never touched. */
-export function enhanceImage(blob: Blob, options?: JobOptions): Promise<Blob> {
-  return enqueue<Blob>({ kind: 'scan', job: { kind: 'enhance', blob } }, options);
+/** The chosen enhancement steps as a new JPEG; the original is never touched. */
+export function enhanceImage(
+  blob: Blob,
+  enhance: EnhanceOptions,
+  options?: JobOptions,
+): Promise<Blob> {
+  return enqueue<Blob>({ kind: 'scan', job: { kind: 'enhance', blob, options: enhance } }, options);
+}
+
+/** quality@2 metrics of a card picture (plan §5.3). */
+export function qualityMetrics(blob: Blob, cardLongSideMM: number): Promise<QualityMetrics> {
+  return enqueue<QualityMetrics>({ kind: 'scan', job: { kind: 'metrics', blob, cardLongSideMM } });
 }
 
 /** Cards lying on a scanned page (`pxPerMM` = the overview's resolution), in reading order. */

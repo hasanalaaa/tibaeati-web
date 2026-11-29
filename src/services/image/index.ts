@@ -16,6 +16,7 @@ export {
   enhanceImage,
   findCards,
   isLowGrade,
+  qualityMetrics,
   scanQuality,
   scanSheet,
   rasterStats,

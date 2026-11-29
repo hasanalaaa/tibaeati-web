@@ -5,20 +5,23 @@ import type { Rect } from '../geometry';
 import { IDENTITY_CALIBRATION } from '../models/projectSettings';
 import type { DuplexBindingEdge, DuplexCalibrationTransform } from '../models/projectSettings';
 import { VerificationMathError } from '../verification/verificationMath';
-import { enhanceRgba } from './enhance';
+import { enhanceRgba, type EnhanceOptions } from './enhance';
 import { VERIFICATION_MAX_SIDE, WIZARD_MAX_SIDE, detectFrame } from './frame';
 import { lumaGrid } from './luma';
 import { PAPER_SIZES } from '../models/projectSettings';
 import type { Size } from '../geometry';
 import { solveSheet as solveSheetOn, verifySheets as verifySheetsOn } from './pipeline';
 import type { ScannedSheet } from './pipeline';
-import {
-  QUALITY_MAX_SIDE,
-  analyzeQuality,
-  suggestionIDs,
-  warrantsPreflightWarning,
-} from './quality';
+import { QUALITY_MAX_SIDE, analyzeQuality, warrantsPreflightWarning } from './quality';
 import type { ScanQualityGrade } from './quality';
+
+const ENHANCE: EnhanceOptions = {
+  levels: true,
+  sharpen: 0.5,
+  denoise: false,
+  noiseSigma: 0,
+  preset: 'none',
+};
 
 // ---- synthetic fixtures (SyntheticSheet / DriftedSheet / ScanFixtures) ----
 
@@ -175,16 +178,11 @@ describe('ScanAnalysisServiceTests (ported)', () => {
   it('testExposureFallsForOverexposedWhiteSheet', () => {
     const report = quality(blank(400, 300));
     expect(report.exposureScore).toBeLessThan(0.9);
-    expect(suggestionIDs(report)).toContain('exposure');
-  });
-
-  it('does not nag about exposure on a well exposed image (D16)', () => {
-    expect(suggestionIDs(quality(blank(400, 300, 128)))).not.toContain('exposure');
   });
 
   it('testEnhancementPreservesContrastAndCardColor', () => {
     const copy = { ...sharp, data: new Uint8ClampedArray(sharp.data) };
-    enhanceRgba(copy.data, copy.width, copy.height);
+    enhanceRgba(copy.data, copy.width, copy.height, ENHANCE);
     expect(quality(copy).sharpnessScore).toBeGreaterThanOrEqual(
       0.8 * quality(sharp).sharpnessScore,
     );
@@ -194,7 +192,7 @@ describe('ScanAnalysisServiceTests (ported)', () => {
       red.data[i + 1] = 0;
       red.data[i + 2] = 0;
     }
-    enhanceRgba(red.data, red.width, red.height);
+    enhanceRgba(red.data, red.width, red.height, ENHANCE);
     const avg = [0, 0, 0];
     for (let i = 0; i < red.data.length; i += 4) {
       for (let c = 0; c < 3; c += 1) avg[c]! += red.data[i + c]! / (red.data.length / 4);

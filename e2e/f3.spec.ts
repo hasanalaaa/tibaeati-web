@@ -3,7 +3,7 @@ import { expect, openApp, test } from './fixtures';
 interface Hook {
   syntheticImage: (color: string, w: number, h: number) => Promise<Blob>;
   render: {
-    enhanceImage: (b: Blob, o?: { signal?: AbortSignal }) => Promise<Blob>;
+    enhanceImage: (b: Blob, e: object, o?: { signal?: AbortSignal }) => Promise<Blob>;
     scanQuality: (b: Blob) => Promise<unknown>;
   };
 }
@@ -18,7 +18,8 @@ test.describe('@f3 render scheduler', () => {
       const big = await hook.syntheticImage('#1c898f', 4000, 3000);
       const small = await hook.syntheticImage('#d97706', 400, 300);
       const controller = new AbortController();
-      const running = hook.render.enhanceImage(big, { signal: controller.signal });
+      const steps = { levels: true, sharpen: 1, denoise: true, noiseSigma: 5, preset: 'none' };
+      const running = hook.render.enhanceImage(big, steps, { signal: controller.signal });
       setTimeout(() => {
         controller.abort();
       }, 30);

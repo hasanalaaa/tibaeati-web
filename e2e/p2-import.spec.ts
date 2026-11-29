@@ -1,6 +1,6 @@
 import { PDFDocument, rgb } from 'pdf-lib';
 import { setPngDpi } from '../src/lib/dpi';
-import { expect, openApp, test } from './fixtures';
+import { expect, imageFile, openApp, test } from './fixtures';
 
 const CARD_PT = [(85.6 / 25.4) * 72, (53.98 / 25.4) * 72] as const;
 
@@ -133,6 +133,8 @@ test.describe('@p2 EDIT-CROP', () => {
     const dialog = page.getByRole('dialog', { name: 'قصّ الصورة إلى البطاقة؟' });
     await expect(dialog).toBeVisible({ timeout: 20_000 });
     await expect(dialog.getByRole('img', { name: 'البطاقة بعد القص' })).toBeVisible();
+    // The offer can arrive before the first autosave gives the draft its project URL.
+    await expect(page).toHaveURL(/#\/project\//);
     const projectId = /#\/project\/([^/?]+)/.exec(page.url())?.[1] ?? '';
     const frontSize = () =>
       page.evaluate(async (pid) => {
@@ -154,6 +156,50 @@ test.describe('@p2 EDIT-CROP', () => {
         },
         { timeout: 15_000 },
       )
+      .toBe(true);
+  });
+});
+
+test.describe('@p2 ENH-2', () => {
+  test('each step is a toggle; the black-and-white preset keeps a grey copy', async ({ page }) => {
+    await openApp(page, '/mode/unifiedOnly');
+    const first = page.locator('article').first();
+    await first
+      .locator('input[type=file]:not([capture])')
+      .setInputFiles(await imageFile(page, '#1c898f'));
+    await expect(first.getByText('جاهزة')).toBeVisible();
+    await expect(page).toHaveURL(/#\/project\//);
+    const projectId = /#\/project\/([^/?]+)/.exec(page.url())?.[1] ?? '';
+    await first.getByRole('button', { name: 'تعديل' }).click();
+    await page.getByRole('button', { name: 'تحسين', exact: true }).click();
+    const keep = page.getByRole('button', { name: 'احتفظ بالمحسّنة' });
+    await expect(keep).toBeEnabled();
+    await expect(page.getByRole('switch', { name: 'تصحيح المستويات' })).toBeChecked();
+    // A flat synthetic card is already sharp and clean: those steps start off.
+    await expect(page.getByRole('switch', { name: 'زيادة الحدة' })).not.toBeChecked();
+    await expect(page.getByRole('switch', { name: 'تقليل التشويش' })).not.toBeChecked();
+    await page.getByRole('radio', { name: 'نسخة أبيض وأسود' }).check();
+    await expect(keep).toBeEnabled();
+    await keep.click();
+    await expect(keep).toBeHidden();
+    const centre = () =>
+      page.evaluate(async (pid) => {
+        const store = (window as unknown as { __tibaeatiTest: Hook }).__tibaeatiTest.storage();
+        const name = (await store.projects.get(pid))?.cards[0]?.frontImageFileName;
+        const blob = name ? await store.blobs.get(name) : undefined;
+        if (!blob) return [];
+        const bitmap = await createImageBitmap(blob);
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return [];
+        ctx.drawImage(bitmap, 0, 0);
+        return Array.from(ctx.getImageData(bitmap.width / 2, bitmap.height / 2, 1, 1).data);
+      }, projectId);
+    await expect
+      .poll(async () => {
+        const [r = 0, g = 255, b = 0] = await centre();
+        return Math.max(Math.abs(r - g), Math.abs(g - b)) <= 2;
+      })
       .toBe(true);
   });
 });

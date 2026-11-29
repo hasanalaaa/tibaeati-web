@@ -2,7 +2,6 @@ import type { LumaGrid } from './luma';
 
 /** a best … d worst. */
 export type ScanQualityGrade = 'a' | 'b' | 'c' | 'd';
-export type ScanSuggestion = 'sharpen' | 'exposure';
 
 export interface ScanQualityReport {
   readonly sharpnessScore: number;
@@ -75,14 +74,3 @@ export function analyzeQuality(grid: LumaGrid): ScanQualityReport {
 /** Grades c and d raise the non-blocking `image-quality` preflight warning. */
 export const warrantsPreflightWarning = (report: ScanQualityReport): boolean =>
   report.overallGrade === 'c' || report.overallGrade === 'd';
-
-/**
- * Tips for the enhancement sheet. Swift also flagged exposure > 0.95, i.e. every perfectly exposed
- * image (score 1); D16 keeps the tip for clearly out-of-range exposure only, mirroring sharpness.
- */
-export function suggestionIDs(report: ScanQualityReport): ScanSuggestion[] {
-  const ids: ScanSuggestion[] = [];
-  if (report.sharpnessScore < 0.45) ids.push('sharpen');
-  if (report.exposureScore < 0.45) ids.push('exposure');
-  return ids;
-}
