@@ -182,12 +182,14 @@ export function VerifyScreen({ projectId }: { projectId: string }) {
                 photo={front}
                 disabled={running}
                 onFile={choose('front')}
+                {...(back ? {} : { onSecondPage: choose('back') })}
               />
               <PhotoPick
                 label={t('editor.side.back')}
                 a11yLabel={t('verify.pick.back')}
                 photo={back}
                 disabled={running}
+                pdfPage={1}
                 onFile={choose('back')}
               />
             </div>

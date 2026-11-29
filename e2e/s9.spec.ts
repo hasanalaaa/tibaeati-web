@@ -159,6 +159,39 @@ test.describe('@s9 scan, verification, auto-calibration', () => {
     expect(Math.abs((saved?.xMM ?? 0) + 0.45)).toBeLessThan(0.1);
   });
 
+  test('one duplex scan PDF (front page 1, back page 2) fills both sides', async ({ page }) => {
+    await openApp(page, '/');
+    await addPrinter(page);
+    const projectId = await seedCards(page, {
+      name: 'تحقق PDF',
+      mode: 'unifiedOnly',
+      cards: [{ kind: 'unified', front: '#1c898f', back: '#d97706' }],
+    });
+    const pdf = await PDFDocument.create();
+    for (const side of [
+      await sheetPhoto(page, 'f.png'),
+      await sheetPhoto(page, 'b.png', { offsetXMM: 0.6 }),
+    ]) {
+      pdf
+        .addPage([595.28, 841.89])
+        .drawImage(await pdf.embedPng(side.buffer), { x: 0, y: 0, width: 595.28, height: 841.89 });
+    }
+    await openApp(page, `/project/${projectId}/verify`);
+    await page.getByLabel('اختيار صورة الوجه المطبوع').setInputFiles({
+      name: 'duplex.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(await pdf.save()),
+    });
+    const run = page.getByRole('button', { name: 'قياس الانحراف واستخراج التصحيح' });
+    await expect(run).toBeEnabled({ timeout: 15_000 });
+    await run.click();
+    await expect(page.getByText('تقرير المطابقة المقاس')).toBeVisible();
+    await page.getByRole('button', { name: 'تطبيق التصحيح المقترح' }).click();
+    const saved = await savedCalibration(page);
+    // Page 2 (drifted 0.6 mm) was read as the back; page 1 twice would measure ~0.
+    expect(Math.abs((saved?.xMM ?? 0) + 0.45)).toBeLessThan(0.1);
+  });
+
   test('enhance keeps the original until "Keep", then swaps the file', async ({ page }) => {
     await openApp(page, '/mode/unifiedOnly');
     const first = page.locator('article').first();

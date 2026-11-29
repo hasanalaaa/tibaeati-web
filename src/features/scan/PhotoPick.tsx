@@ -29,13 +29,18 @@ export function usePickedPhoto(): [PickedPhoto | undefined, (file: File | undefi
 const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
 
 /**
- * A printer app's scan usually arrives as a PDF: its first page becomes the sheet image, at
- * 300 dpi (an A4 page is ~8.7 MP, under the 12 MP cap) so measurements keep full precision.
+ * A printer app's scan usually arrives as a PDF: one page becomes the sheet image, at 300 dpi
+ * (an A4 page is ~8.7 MP, under the 12 MP cap) so measurements keep full precision. A page past
+ * the end falls back to the last page, so a one-page back scan still works.
  */
-async function sheetImage(file: File): Promise<File> {
-  if (!isPdf(file)) return file;
-  const { png } = await renderPdfPage(file, 0, { dpi: 300, maxPixels: 12_000_000 });
-  return new File([png], `${file.name.replace(/\.pdf$/i, '')}.png`, { type: 'image/png' });
+async function sheetImage(file: File, pageIndex: number): Promise<{ file: File; pages: number }> {
+  if (!isPdf(file)) return { file, pages: 1 };
+  const { png, pageCount } = await renderPdfPage(file, pageIndex, {
+    dpi: 300,
+    maxPixels: 12_000_000,
+  });
+  const name = `${file.name.replace(/\.pdf$/i, '')}-${String(pageIndex + 1)}.png`;
+  return { file: new File([png], name, { type: 'image/png' }), pages: pageCount };
 }
 
 /** Photo or scan picker tile (MatchVerificationView capture card / wizard step 3). */
@@ -44,13 +49,19 @@ export function PhotoPick({
   a11yLabel,
   photo,
   disabled = false,
+  pdfPage = 0,
   onFile,
+  onSecondPage,
 }: {
   readonly label: string;
   readonly a11yLabel: string;
   readonly photo: PickedPhoto | undefined;
   readonly disabled?: boolean;
+  /** Which page of a picked PDF this tile reads (a duplex scan puts the back on page 2). */
+  readonly pdfPage?: number;
   readonly onFile: (file: File) => void;
+  /** Called with page 2 when a picked PDF has more than one page (fills the back tile too). */
+  readonly onSecondPage?: (file: File) => void;
 }) {
   const t = useT();
   const [converting, setConverting] = useState(false);
@@ -75,8 +86,14 @@ export function PhotoPick({
             if (!file) return;
             setFailed(false);
             setConverting(isPdf(file));
-            sheetImage(file)
-              .then(onFile, () => {
+            sheetImage(file, pdfPage)
+              .then(async (sheet) => {
+                onFile(sheet.file);
+                if (onSecondPage && pdfPage === 0 && sheet.pages > 1) {
+                  onSecondPage((await sheetImage(file, 1)).file);
+                }
+              })
+              .catch(() => {
                 setFailed(true);
               })
               .finally(() => {
