@@ -4,6 +4,7 @@ export type AppError =
   | { readonly code: 'invalidProject'; readonly reason: Message }
   | { readonly code: 'noPrintableCards' }
   | { readonly code: 'storageUnavailable' }
+  | { readonly code: 'storageFull' }
   | { readonly code: 'readFailed'; readonly fileName: string }
   | { readonly code: 'writeFailed'; readonly fileName: string }
   | { readonly code: 'corruptProject'; readonly fileName: string }
@@ -45,4 +46,18 @@ export function appErrorMessage(error: AppError): Message {
     default:
       return { key: `appError.${error.code}` };
   }
+}
+
+/** IndexedDB reports a full disk as QuotaExceededError; Dexie may wrap it (`inner`) in an AbortError. */
+function isQuotaExceeded(error: unknown, depth = 0): boolean {
+  if (typeof error !== 'object' || error === null || depth > 3) return false;
+  const { name, inner } = error as { name?: unknown; inner?: unknown };
+  return name === 'QuotaExceededError' || isQuotaExceeded(inner, depth + 1);
+}
+
+/** The `AppError` behind a thrown value, or undefined when it is not one the app can explain. */
+export function appErrorOf(error: unknown): AppError | undefined {
+  if (error instanceof DomainError) return error.error;
+  if (isQuotaExceeded(error)) return { code: 'storageFull' };
+  return undefined;
 }

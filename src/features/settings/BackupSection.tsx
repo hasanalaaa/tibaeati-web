@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useI18n } from '@/app/i18n';
-import { DomainError, appErrorMessage } from '@/domain/errors';
+import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import { saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
 import { Button, ConfirmDialog, useToast } from '@/ui';
@@ -20,13 +20,7 @@ export function BackupSection() {
     try {
       toast.show(await action());
     } catch (error) {
-      toast.show(
-        t(
-          appErrorMessage(
-            error instanceof DomainError ? error.error : { code: 'storageUnavailable' },
-          ),
-        ),
-      );
+      toast.show(t(appErrorMessage(appErrorOf(error) ?? { code: 'storageUnavailable' })));
     }
   }
 

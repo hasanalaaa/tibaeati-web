@@ -147,7 +147,8 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
     setBusy('import');
     try {
       const result = await editor.importFiles(files);
-      if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));
+      if (result.storageFull) toast.show(t('appError.storageFull'));
+      else if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));
       if (result.images.length > 0) {
         setPages([
           ...job.pages,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { useT } from '@/app/i18n';
-import { DomainError, appErrorMessage } from '@/domain/errors';
+import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import { formatFixed } from '@/domain/format';
 import { createCardEntry } from '@/domain/models/cardEntry';
 import { createPrintProject } from '@/domain/models/printProject';
@@ -202,8 +202,10 @@ export function ScannedScreen() {
     [],
   );
 
-  const errorText = (error: unknown) =>
-    error instanceof DomainError ? t(appErrorMessage(error.error)) : String(error);
+  const errorText = (error: unknown) => {
+    const known = appErrorOf(error);
+    return known ? t(appErrorMessage(known)) : String(error);
+  };
 
   async function process(files: readonly File[]): Promise<void> {
     if (files.length === 0) return;

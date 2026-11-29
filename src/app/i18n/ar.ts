@@ -123,6 +123,8 @@ export const ar = {
   'appError.invalidProject': 'المشروع غير صالح: {reason}',
   'appError.noPrintableCards': 'لا توجد بطاقات تحتوي صوراً قابلة للطباعة.',
   'appError.storageUnavailable': 'تعذر الوصول إلى مساحة تخزين التطبيق.',
+  'appError.storageFull':
+    'مساحة التخزين على هذا الجهاز ممتلئة. احذف مشاريع لا تحتاجها من المشاريع، وراجع الإعدادات ← التخزين.',
   'appError.readFailed': 'تعذر قراءة الملف {fileName}.',
   'appError.writeFailed': 'تعذر حفظ الملف {fileName}.',
   'appError.corruptProject': 'ملف المشروع {fileName} تالف وتم عزله لحماية بقية المشاريع.',

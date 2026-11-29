@@ -45,7 +45,8 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
   const report = useCallback(
     (result: ImportResult) => {
       // Swift shows one alert: a duplicate message replaces the failure message.
-      if (result.duplicates > 0)
+      if (result.storageFull) toast.show(t('appError.storageFull'));
+      else if (result.duplicates > 0)
         toast.show(t('editor.import.duplicates', { count: result.duplicates }));
       else if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));
     },

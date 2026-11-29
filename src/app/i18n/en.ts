@@ -126,6 +126,8 @@ export const en: Record<keyof typeof ar, string> = {
   'appError.invalidProject': 'The project is invalid: {reason}',
   'appError.noPrintableCards': 'There are no cards with printable images.',
   'appError.storageUnavailable': 'The app storage location is unavailable.',
+  'appError.storageFull':
+    'This device’s storage for the app is full. Delete projects you no longer need, and see Settings → Storage.',
   'appError.readFailed': 'Could not read {fileName}.',
   'appError.writeFailed': 'Could not save {fileName}.',
   'appError.corruptProject':

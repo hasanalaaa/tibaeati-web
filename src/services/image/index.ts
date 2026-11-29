@@ -1,4 +1,5 @@
 export { decodeImage, probeImage, probeImageBytes, type ProbedImage } from './decode';
+export { fitStoredImage } from './canvasOps';
 export { exportPagesPng, type PageImagesResult } from './exportPages';
 export {
   CANVAS_PIXEL_BUDGET,

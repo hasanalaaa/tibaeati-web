@@ -24,6 +24,7 @@ const APP_ERROR_CODES: Record<AppErrorCode, true> = {
   invalidProject: true,
   noPrintableCards: true,
   storageUnavailable: true,
+  storageFull: true,
   readFailed: true,
   writeFailed: true,
   corruptProject: true,

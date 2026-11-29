@@ -11,14 +11,14 @@ import type { Autosaver } from '@/services/storage';
 import { useT } from '@/app/i18n';
 import { useToast } from '@/ui';
 import type { Translate } from '@/app/i18n';
-import { DomainError, appErrorMessage } from '@/domain/errors';
+import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import { randomId } from '@/domain/ids';
 import { cardHasAnyImage } from '@/domain/models/cardEntry';
 import { projectImageFileNames } from '@/domain/models/printProject';
 import type { PrintProject } from '@/domain/models/printProject';
 import { inspectPreflight } from '@/domain/preflight/preflight';
 import type { ImageFacts } from '@/domain/preflight/preflight';
-import { decodeImage, isLowGrade, probeImage } from '@/services/image';
+import { decodeImage, fitStoredImage, isLowGrade, probeImage } from '@/services/image';
 import { isPdfFile, pdfPagesAsImages } from '@/services/scan';
 import { AUTOSAVE_DELAY_MS, createAutosaver, flushOnPageHide, storage } from '@/services/storage';
 import { visibleCards } from './model/bulk';
@@ -50,6 +50,8 @@ export interface ImportResult {
   readonly images: readonly ImportedImage[];
   readonly failed: number;
   readonly duplicates: number;
+  /** The disk filled up mid-batch; nothing from the batch was kept. */
+  readonly storageFull: boolean;
 }
 
 const reduce = (state: EditorState | undefined, action: EditorAction): EditorState | undefined =>
@@ -67,7 +69,8 @@ export function projectHasContent(project: PrintProject): boolean {
 }
 
 export function errorText(t: Translate, error: unknown): string {
-  return error instanceof DomainError ? t(appErrorMessage(error.error)) : t('appError.writeFailed');
+  const known = appErrorOf(error);
+  return known ? t(appErrorMessage(known)) : t('appError.writeFailed');
 }
 
 /** SHA-256 of the file bytes: the cheap form of Swift's pixel-hash dedupe (docs/parity/S3 §4.2). */
@@ -79,7 +82,8 @@ async function fileHash(file: Blob): Promise<string> {
 /** Pixel size after EXIF orientation; HEIC and other formats fall back to a real decode. */
 async function measure(blob: Blob): Promise<ImageDims | undefined> {
   const probed = await probeImage(blob).catch(() => undefined);
-  if (probed) return { width: probed.width, height: probed.height };
+  // HEIC is measured by decoding: only a browser that can decode it may store it.
+  if (probed && probed.format !== 'heif') return { width: probed.width, height: probed.height };
   const bitmap = await decodeImage(blob).catch(() => undefined);
   if (!bitmap) return undefined;
   const dims = { width: bitmap.width, height: bitmap.height };
@@ -286,15 +290,23 @@ export function useProjectEditor(source: EditorSource) {
           failed += 1;
           continue;
         }
-        const fileName = await store.blobs.put(file, { mimeType: mimeOf(file) });
-        added.set(fileName, size);
-        images.push({ fileName, ...size });
-      } catch {
+        const fitted = await fitStoredImage(file, size);
+        const fileName = await store.blobs.put(fitted?.blob ?? file, {
+          mimeType: fitted?.blob.type ?? mimeOf(file),
+        });
+        added.set(fileName, fitted?.size ?? size);
+        images.push({ fileName, ...(fitted?.size ?? size) });
+      } catch (error) {
+        if (appErrorOf(error)?.code === 'storageFull') {
+          // Half a batch would leave the user guessing which files made it; keep none.
+          await Promise.allSettled([...added.keys()].map((name) => store.blobs.delete(name)));
+          return { images: [], failed: expanded.length, duplicates: 0, storageFull: true };
+        }
         failed += 1;
       }
     }
     if (added.size > 0) setDims((prev) => new Map([...prev, ...added]));
-    return { images, failed, duplicates };
+    return { images, failed, duplicates, storageFull: false };
   }, []);
 
   // Grade each image once, off the main thread; the warning appears when the grade arrives.

@@ -132,7 +132,7 @@ export function BatchSheet({
       set(image.fileName);
       setValidation(undefined);
     } else {
-      setValidation(t('batch.err.templateImage'));
+      setValidation(t(result.storageFull ? 'appError.storageFull' : 'batch.err.templateImage'));
     }
   };
 

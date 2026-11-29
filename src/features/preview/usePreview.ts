@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/app/i18n';
-import { appErrorMessage, DomainError } from '@/domain/errors';
+import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import type { GeneratedLayout } from '@/domain/layout/types';
 import { buildLayout } from '@/domain/layout/engine';
 import type { Message } from '@/domain/messages';
@@ -26,6 +26,11 @@ import { storage } from '@/services/storage';
 import { buildImageFacts } from './imageFacts';
 import { buildPageSequence, type PreviewPageInfo } from './pageSequence';
 import { createPageRenderer, type RenderPage } from './renderPage';
+
+const messageOf = (error: unknown) => {
+  const known = appErrorOf(error);
+  return known && appErrorMessage(known);
+};
 
 export interface PreviewData {
   readonly project: PrintProject;
@@ -148,7 +153,7 @@ export function usePreview(projectId: string): PreviewApi {
         if (!stale()) {
           setState({
             status: 'error',
-            message: error instanceof DomainError ? appErrorMessage(error.error) : undefined,
+            message: messageOf(error),
           });
         }
       }
@@ -168,7 +173,7 @@ export function usePreview(projectId: string): PreviewApi {
     }
     setStatus({
       phase: 'error',
-      message: error instanceof DomainError ? appErrorMessage(error.error) : undefined,
+      message: messageOf(error),
       detail: error instanceof Error ? error.message : String(error),
     });
   }, []);

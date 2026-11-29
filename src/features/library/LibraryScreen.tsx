@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { useI18n } from '@/app/i18n';
-import { DomainError, appErrorMessage } from '@/domain/errors';
+import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import { safeFileNameComponent } from '@/domain/fileName';
 import { saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
@@ -41,13 +41,7 @@ export function LibraryScreen() {
       const done = await action();
       if (done) toast.show(done);
     } catch (error) {
-      toast.show(
-        t(
-          appErrorMessage(
-            error instanceof DomainError ? error.error : { code: 'storageUnavailable' },
-          ),
-        ),
-      );
+      toast.show(t(appErrorMessage(appErrorOf(error) ?? { code: 'storageUnavailable' })));
     }
   }
 

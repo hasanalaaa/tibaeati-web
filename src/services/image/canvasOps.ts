@@ -1,9 +1,15 @@
 import type { Color, DrawOp, StrokeStyle, TextWeight } from '@/domain/calibration/sheetPrimitives';
 import { fitText } from '@/domain/batch/overlayPlan';
+import { MAXIMUM_STORED_IMAGE_DIMENSION } from '@/domain/constants';
 import { DomainError } from '@/domain/errors';
 import type { Size } from '@/domain/geometry';
 import { decodeImage } from './decode';
-import { CANVAS_PIXEL_BUDGET, canvasGeometry, contentPlacement } from './placement';
+import {
+  CANVAS_PIXEL_BUDGET,
+  EXPORT_JPEG_QUALITY,
+  canvasGeometry,
+  contentPlacement,
+} from './placement';
 
 /**
  * Browser-only: executes drawing primitives on a 2D canvas. Runs unchanged in a Worker
@@ -321,5 +327,36 @@ export async function executeText(text: string, style: TextStyle): Promise<TextR
     return { blob, widthPt, heightPt, pixelWidth: g.pixelWidth, pixelHeight: g.pixelHeight };
   } finally {
     release(canvas);
+  }
+}
+
+/**
+ * ImageStore's cap: a stored image is at most MAXIMUM_STORED_IMAGE_DIMENSION px on its long side.
+ * A larger one is re-encoded smaller (PNG stays PNG, anything else becomes JPEG); undefined means
+ * it already fits and the original bytes are kept.
+ */
+export async function fitStoredImage(
+  blob: Blob,
+  size: Size,
+): Promise<{ readonly blob: Blob; readonly size: Size } | undefined> {
+  const k = MAXIMUM_STORED_IMAGE_DIMENSION / Math.max(size.width, size.height);
+  if (k >= 1) return undefined;
+  const bitmap = await decodeImage(blob);
+  try {
+    const target = {
+      width: Math.max(1, Math.round(size.width * k)),
+      height: Math.max(1, Math.round(size.height * k)),
+    };
+    const canvas = createCanvas(target.width, target.height);
+    const png = blob.type === 'image/png';
+    const ctx = context2d(canvas, png);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, target.width, target.height);
+    const out = png
+      ? await encode(canvas, 'image/png')
+      : await encode(canvas, 'image/jpeg', EXPORT_JPEG_QUALITY);
+    return { blob: out, size: target };
+  } finally {
+    bitmap.close();
   }
 }
