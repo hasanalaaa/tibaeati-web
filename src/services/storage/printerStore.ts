@@ -2,9 +2,7 @@ import {
   activateSavedPrinter,
   activePrinterSelection,
   addSavedPrinter,
-  defaultPrinterState,
   deleteSavedPrinter,
-  PrinterStateSchema,
   renameSavedPrinter,
   setPrinterCalibration,
   type ActivePrinterSelection,
@@ -23,7 +21,7 @@ export function createPrinterStore(
   db: TibaeatiDb,
   deps: { readonly now?: () => Date; readonly newId?: NewId } = {},
 ) {
-  const doc = createKvDoc(db, 'printers', PrinterStateSchema, defaultPrinterState);
+  const doc = createKvDoc(db, 'printers');
   const now = deps.now ?? (() => new Date());
   const newId = deps.newId ?? randomId;
   return {

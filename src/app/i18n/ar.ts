@@ -134,6 +134,8 @@ export const ar = {
   'appError.invalidFileName': 'اسم الملف غير صالح.',
   'appError.exportFailed': 'فشل التصدير: {reason}',
   'appError.printCancelled': 'تم إلغاء الطباعة.',
+  'appError.newerVersion':
+    'هذه البيانات حُفظت بإصدار أحدث من طباعتي. حدّث التطبيق على هذا الجهاز أولاً؛ لم يتغير شيء.',
   'appError.unsupportedProjectVersion':
     'المشروع أُنشئ بإصدار أحدث. حدّث التطبيق لفتحه؛ تم الاحتفاظ بالملف دون تغيير.',
   'validation.marginsExceedPaper': 'الهوامش أكبر من مساحة الورق.',

@@ -138,6 +138,8 @@ export const en: Record<keyof typeof ar, string> = {
   'appError.invalidFileName': 'The file name is invalid.',
   'appError.exportFailed': 'Export failed: {reason}',
   'appError.printCancelled': 'Printing was cancelled.',
+  'appError.newerVersion':
+    'This was saved by a newer version of Tibaeati. Update the app on this device first; nothing was changed.',
   'appError.unsupportedProjectVersion':
     'This project needs a newer app version. The original file was kept unchanged.',
   'validation.marginsExceedPaper': 'The margins exceed the paper size.',

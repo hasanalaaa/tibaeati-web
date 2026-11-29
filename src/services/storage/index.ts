@@ -3,6 +3,8 @@ import { createBackup } from './backup';
 import { createBlobStore } from './blobStore';
 import { getDb } from './db';
 import { createJournalStore } from './journalStore';
+import { KV_KEYS, parseKvValue } from './kvDoc';
+import type { KvKey } from './kvDoc';
 import { createPrinterStore } from './printerStore';
 import { createProjectRepo } from './projectRepo';
 import { createSettingsStore } from './settingsStore';
@@ -18,7 +20,17 @@ export function createStorage(
   const printers = createPrinterStore(db, deps);
   const settings = createSettingsStore(db);
   const backup = createBackup({ db, blobs, ...deps });
-  return { db, blobs, journal, projects, printers, settings, backup };
+  /** kv documents this device holds from a newer app version (kept, read as defaults). */
+  async function newerKv(): Promise<KvKey[]> {
+    const rows = await Promise.all(KV_KEYS.map((key) => db.kv.get(key)));
+    return KV_KEYS.filter((key, i) => {
+      const row = rows[i];
+      if (row === undefined) return false;
+      const parsed = parseKvValue(key, row.value);
+      return !parsed.ok && parsed.reason === 'newerVersion';
+    });
+  }
+  return { db, blobs, journal, projects, printers, settings, backup, newerKv };
 }
 
 export type Storage = ReturnType<typeof createStorage>;

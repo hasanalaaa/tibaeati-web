@@ -33,6 +33,7 @@ const WizardScreen = lazy(() =>
   import('@/features/scan').then((m) => ({ default: m.WizardScreen })),
 );
 import { AppNav } from './AppNav';
+import { NewerDataBanner } from './NewerDataBanner';
 import { useAppearance } from './appearance';
 import { PrivacyShield } from './PrivacyShield';
 import { usePwaUpdate } from './pwa';
@@ -66,6 +67,7 @@ function Routes() {
   return (
     <Router hook={useHashLocation}>
       <div className="pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+        <NewerDataBanner />
         <Suspense fallback={<div role="status" className="min-h-dvh" aria-busy="true" />}>
           <Switch>
             <Route path="/" component={HomeScreen} />

@@ -3,16 +3,19 @@ import { z } from 'zod';
 import { DomainError } from '@/domain/errors';
 import { randomId } from '@/domain/ids';
 import type { NewId } from '@/domain/ids';
-import { AppSettingsSchema } from '@/domain/models/appSettings';
-import { JournalSchema } from '@/domain/models/journal';
-import { PrinterStateSchema } from '@/domain/models/printerState';
 import type { PrintProject } from '@/domain/models/printProject';
 import { isSafeBlobFileName } from './blobFileName';
 import type { BlobStore } from './blobStore';
 import type { BlobRow, ProjectRow, TibaeatiDb } from './db';
+import { KV_DOCS, KV_KEYS, parseKvValue } from './kvDoc';
+import type { KvKey } from './kvDoc';
 import { parseProjectRecord, projectFileNames } from './projectRepo';
 
 export const BACKUP_FORMAT = 'tibaeati-backup';
+/**
+ * Additive optional fields keep this version. A change an older app cannot read bumps it, and older
+ * apps then refuse the file with `newerVersion` ("update the app") instead of "damaged".
+ */
 export const BACKUP_VERSION = 1;
 
 /** Bounds on what an import may expand to, so a hostile or broken file cannot exhaust memory. */
@@ -29,18 +32,13 @@ const ManifestSchema = z.object({
   scope: z.enum(['all', 'project']).default('all'),
 });
 
-/** kv keys a backup may carry, each with the schema that validates its value. */
-const KV_SCHEMAS = {
-  printers: PrinterStateSchema,
-  settings: AppSettingsSchema,
-  journal: JournalSchema,
-} as const;
 const KvEntrySchema = z.object({
-  key: z.enum(['printers', 'settings', 'journal']),
+  key: z.enum(KV_KEYS),
   value: z.unknown(),
 });
 
 const invalidBackup = (): DomainError => new DomainError({ code: 'invalidBackup' });
+const newerBackup = (): DomainError => new DomainError({ code: 'newerVersion' });
 
 export interface BackupDeps {
   readonly db: TibaeatiDb;
@@ -58,7 +56,7 @@ export interface ImportResult {
 interface ParsedArchive {
   readonly scope: 'all' | 'project';
   readonly projects: PrintProject[];
-  readonly kv: { key: keyof typeof KV_SCHEMAS; value: unknown }[];
+  readonly kv: { key: KvKey; value: unknown }[];
   readonly blobs: Map<string, Blob>;
 }
 
@@ -211,7 +209,11 @@ async function parseArchive(file: Blob): Promise<ParsedArchive> {
     }
   };
 
-  const manifest = ManifestSchema.safeParse(jsonOf('manifest.json'));
+  const rawManifest = jsonOf('manifest.json');
+  // A newer format is refused with its own message: the user needs an update, not a new file.
+  const declared = z.object({ version: z.number() }).safeParse(rawManifest);
+  if (declared.success && declared.data.version > BACKUP_VERSION) throw newerBackup();
+  const manifest = ManifestSchema.safeParse(rawManifest);
   const rows = z.array(z.unknown()).safeParse(jsonOf('projects.json'));
   const kv = z.array(KvEntrySchema).safeParse(jsonOf('kv.json'));
   if (!manifest.success || !rows.success || !kv.success) throw invalidBackup();
@@ -219,11 +221,12 @@ async function parseArchive(file: Blob): Promise<ParsedArchive> {
   const projects: PrintProject[] = [];
   for (const row of rows.data) {
     const parsed = parseProjectRecord(row);
-    if (!parsed.ok) throw invalidBackup();
+    if (!parsed.ok) throw parsed.reason === 'newerVersion' ? newerBackup() : invalidBackup();
     projects.push(parsed.project);
   }
   for (const entry of kv.data) {
-    if (!KV_SCHEMAS[entry.key].safeParse(entry.value).success) throw invalidBackup();
+    const parsed = parseKvValue(entry.key, entry.value);
+    if (!parsed.ok) throw parsed.reason === 'newerVersion' ? newerBackup() : invalidBackup();
   }
 
   const blobs = new Map<string, Blob>();
@@ -265,7 +268,7 @@ export function createBackup(deps: BackupDeps) {
     /** Everything: readable projects, printers/settings/journal and every stored file. */
     async exportAll(): Promise<Blob> {
       const kv = (await db.kv.toArray())
-        .filter((row) => row.key in KV_SCHEMAS)
+        .filter((row) => row.key in KV_DOCS)
         .map((row) =>
           row.key === 'settings' ? { ...row, value: withLockFrom(row.value, undefined) } : row,
         );
@@ -290,7 +293,7 @@ export function createBackup(deps: BackupDeps) {
             db.projects.clear(),
             db.projectVersions.clear(),
             db.blobs.clear(),
-            db.kv.bulkDelete(Object.keys(KV_SCHEMAS).flatMap((k) => [k, `${k}.corrupt`])),
+            db.kv.bulkDelete(KV_KEYS.flatMap((k) => [k, `${k}.corrupt`])),
           ]);
         }
         await db.blobs.bulkPut(rows);

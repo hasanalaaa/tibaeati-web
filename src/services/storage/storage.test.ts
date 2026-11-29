@@ -182,7 +182,8 @@ describe('kv stores', () => {
       calibrationOverrides: { x: { xMM: 1, yMM: 2, scaleX: 1, scaleY: 1 } },
     }));
     expect((await s.printers.current()).selectedProfileId).toBe('brotherDCPT720DW');
-    await s.db.kv.put({ key: 'printers', value: { schemaVersion: 7 } });
+    // A newer schemaVersion is not damage (kvDoc.test.ts); a wrong field type is.
+    await s.db.kv.put({ key: 'printers', value: { schemaVersion: 1, calibrationOverrides: 7 } });
     expect((await s.printers.current()).selectedProfileId).toBeUndefined();
     expect(await s.db.kv.get('printers.corrupt')).toBeDefined();
   });

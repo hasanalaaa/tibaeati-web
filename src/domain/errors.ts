@@ -15,6 +15,7 @@ export type AppError =
   | { readonly code: 'exportFailed'; readonly reason: MessageParam }
   | { readonly code: 'printCancelled' }
   | { readonly code: 'unsupportedProjectVersion' }
+  | { readonly code: 'newerVersion' }
   | { readonly code: 'fileTooLarge' }
   | { readonly code: 'unsupportedFileType' }
   | { readonly code: 'invalidBackup' };
