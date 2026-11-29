@@ -30,7 +30,7 @@ test.describe('@s4 preview and export', () => {
 
     if (info.project.name === 'chromium') {
       const download = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'PDF', exact: false }).first().click();
+      await page.getByRole('button', { name: 'حفظ PDF', exact: true }).click();
       const sizes = await readDownloadedPdf(await download);
       expect(sizes).toHaveLength(2);
       for (const size of sizes) {

@@ -47,7 +47,8 @@ export type PreviewLoadState =
   | { readonly status: 'error'; readonly message: Message | undefined }
   | { readonly status: 'ready'; readonly data: PreviewData };
 
-export type ExportKind = 'pdf' | 'png' | 'print' | 'share';
+/** `fronts` / `backs`: the two files of a manual-duplex export (OUT-DUPLEX). */
+export type ExportKind = 'pdf' | 'png' | 'print' | 'share' | 'fronts' | 'backs';
 
 export type ExportStatus =
   | { readonly phase: 'idle' }
@@ -75,6 +76,8 @@ export interface PreviewApi {
   readonly exportPng: () => Promise<void>;
   readonly print: () => Promise<void>;
   readonly share: () => Promise<void>;
+  /** Manual duplex: one PDF of every front, or of every back (reversed for face-up trays). */
+  readonly exportSide: (side: 'fronts' | 'backs', reversed: boolean) => Promise<void>;
   readonly cancel: () => void;
 }
 
@@ -289,6 +292,35 @@ export function usePreview(projectId: string): PreviewApi {
     }
   }, [data, fail, lastExport]);
 
+  const exportSide = useCallback(
+    async (side: 'fronts' | 'backs', reversed: boolean) => {
+      if (!data || !canExport(data.report)) return;
+      try {
+        const signal = begin(side, data.pages.length / 2);
+        const blob = await exportProjectPdf(
+          data.project,
+          data.layout,
+          {
+            loadBlob,
+            signal,
+            onProgress: (done, total) => {
+              setStatus({ phase: 'running', kind: side, done, total });
+            },
+          },
+          side === 'fronts' ? 'fronts' : reversed ? 'backsReversed' : 'backs',
+        );
+        const fileName = pdfFileName(`${data.project.name}-${side}`);
+        setLastExport([{ blob, fileName }]);
+        const outcome = await saveFile(blob, fileName);
+        await journal(data.project);
+        setStatus({ phase: 'done', kind: side, outcome });
+      } catch (error) {
+        fail(error);
+      }
+    },
+    [begin, data, fail, journal],
+  );
+
   const cancel = useCallback(() => {
     controller.current?.abort();
   }, []);
@@ -302,8 +334,9 @@ export function usePreview(projectId: string): PreviewApi {
       exportPng,
       print,
       share,
+      exportSide,
       cancel,
     }),
-    [state, status, lastExport.length, exportPdf, exportPng, print, share, cancel],
+    [state, status, lastExport.length, exportPdf, exportPng, print, share, exportSide, cancel],
   );
 }

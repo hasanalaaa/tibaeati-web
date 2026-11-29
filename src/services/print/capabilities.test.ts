@@ -10,15 +10,30 @@ const share = (): Promise<void> => Promise.resolve();
 
 const desktop: NavigatorLike = {};
 const desktopWithShare: NavigatorLike = { canShare: () => true, share };
-const iosTab: NavigatorLike = { standalone: false, canShare: () => true, share };
-const iosApp: NavigatorLike = { standalone: true, canShare: () => true, share };
-const iosAppNoFileShare: NavigatorLike = { standalone: true, canShare: () => false, share };
+const touch = { maxTouchPoints: 5 };
+const iosTab: NavigatorLike = { ...touch, standalone: false, canShare: () => true, share };
+const iosApp: NavigatorLike = { ...touch, standalone: true, canShare: () => true, share };
+const iosAppNoFileShare: NavigatorLike = {
+  ...touch,
+  standalone: true,
+  canShare: () => false,
+  share,
+};
+/** Mac Safari defines navigator.standalone too, but has no touch screen. */
+const macSafari: NavigatorLike = {
+  standalone: false,
+  maxTouchPoints: 0,
+  canShare: () => true,
+  share,
+};
 
 describe('detectCapabilities', () => {
   it('reads iOS from navigator.standalone, not from the user agent', () => {
     expect(detectCapabilities(desktop)).toMatchObject({ iosFamily: false, iosStandalone: false });
     expect(detectCapabilities(iosTab)).toMatchObject({ iosFamily: true, iosStandalone: false });
     expect(detectCapabilities(iosApp)).toMatchObject({ iosFamily: true, iosStandalone: true });
+    expect(detectCapabilities(macSafari)).toMatchObject({ iosFamily: false, iosStandalone: false });
+    expect(choosePrintStrategy(detectCapabilities(macSafari), file)).toBe('iframe');
   });
 
   it('cannot share files without both canShare and share', () => {

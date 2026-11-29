@@ -4,7 +4,7 @@ import { printPdf, saveFile, saveFiles, shareFile } from './actions';
 const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'application/pdf' });
 
 function nav(overrides: Partial<NavigatorLike> & { share?: NavigatorLike['share'] }) {
-  return detectCapabilities({ canShare: () => true, ...overrides });
+  return detectCapabilities({ canShare: () => true, maxTouchPoints: 5, ...overrides });
 }
 
 const abort = (name: string): Error => Object.assign(new Error(name), { name });
@@ -54,16 +54,16 @@ describe('saveFile', () => {
 
   it('opens the file when an iOS home-screen app cannot share files', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue({} as Window);
-    const caps = detectCapabilities({ standalone: true });
+    const caps = detectCapabilities({ standalone: true, maxTouchPoints: 5 });
     expect(await saveFile(blob, 'a.pdf', caps)).toBe('opened');
     expect(open).toHaveBeenCalledWith('blob:x', '_blank');
   });
 
   it('reports a blocked pop-up as needing a gesture', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
-    expect(await saveFile(blob, 'a.pdf', detectCapabilities({ standalone: true }))).toBe(
-      'needsGesture',
-    );
+    expect(
+      await saveFile(blob, 'a.pdf', detectCapabilities({ standalone: true, maxTouchPoints: 5 })),
+    ).toBe('needsGesture');
   });
 });
 
@@ -108,7 +108,9 @@ describe('printPdf', () => {
 
   it('opens the PDF on iOS without file sharing', async () => {
     vi.spyOn(window, 'open').mockReturnValue({} as Window);
-    expect(await printPdf(blob, 'a.pdf', detectCapabilities({ standalone: false }))).toBe('opened');
+    expect(
+      await printPdf(blob, 'a.pdf', detectCapabilities({ standalone: false, maxTouchPoints: 5 })),
+    ).toBe('opened');
   });
 
   it('falls back to opening the PDF when the iframe never loads', async () => {

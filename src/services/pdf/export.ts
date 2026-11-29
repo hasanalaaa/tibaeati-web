@@ -19,13 +19,22 @@ import { cardPageOps } from './pagePlan';
 import { createPdf, loadSourcePdf, PdfWriter, savePdf, type ExportDeps } from './writer';
 
 /**
+ * OUT-DUPLEX: which pages to write. `both` interleaves front and back of every sheet (automatic
+ * duplex). A printer without duplex prints `fronts`, then the turned stack gets `backs`, or
+ * `backsReversed` when its tray stacks pages face up (the last sheet ends on top).
+ */
+export type SheetSides = 'both' | 'fronts' | 'backs' | 'backsReversed';
+
+/**
  * Card project: page size is exactly the paper size; each physical sheet's front is followed by its
- * matching back (PDFExportService.exportPDF). Back rectangles come from the layout engine.
+ * matching back (PDFExportService.exportPDF). Back rectangles come from the layout engine, so the
+ * backs of a manual-duplex export are exactly the pages automatic duplex would print.
  */
 export async function exportProjectPdf(
   project: PrintProject,
   layout: GeneratedLayout,
   deps: ExportDeps,
+  sides: SheetSides = 'both',
 ): Promise<Blob> {
   if (isLayoutEmpty(layout)) throw new DomainError({ code: 'noPrintableCards' });
   const settings = normalizeSettings(project.settings);
@@ -36,15 +45,22 @@ export async function exportProjectPdf(
       : {}),
   });
   const writer = new PdfWriter(doc, deps, { dpi: clampedExportDPI(settings) });
-  const total = layout.frontPages.length * 2;
-  let done = 0;
-  for (const [index, front] of layout.frontPages.entries()) {
-    const back = layout.backPages[index] ?? [];
-    for (const slots of [front, back]) {
-      await writer.addPage(layout.pageSize, cardPageOps(slots, project, layout.pageSize));
-      done += 1;
-      deps.onProgress?.(done, total);
-    }
+  // A sheet without backs still gets an empty back page, so the pairing never shifts.
+  const sheets = layout.frontPages.map((front, index) => ({
+    front,
+    back: layout.backPages[index] ?? [],
+  }));
+  const pages =
+    sides === 'both'
+      ? sheets.flatMap((s) => [s.front, s.back])
+      : sides === 'fronts'
+        ? sheets.map((s) => s.front)
+        : sides === 'backs'
+          ? sheets.map((s) => s.back)
+          : sheets.map((s) => s.back).reverse();
+  for (const [index, slots] of pages.entries()) {
+    await writer.addPage(layout.pageSize, cardPageOps(slots, project, layout.pageSize));
+    deps.onProgress?.(index + 1, pages.length);
   }
   return savePdf(doc);
 }

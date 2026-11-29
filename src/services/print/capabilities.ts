@@ -2,13 +2,16 @@
  * What this browser can do with a finished file. Detection looks at which APIs exist, never at the
  * user-agent string. One unavoidable exception to "ask the API": whether a browser is iOS/iPadOS
  * WebKit (where `window.print()` on a PDF iframe is unreliable and the home-screen app cannot
- * download blobs) is read from `navigator.standalone`, a property only iOS WebKit defines
- * (true when launched from the home screen, false in a tab). iPadOS in "desktop site" mode
- * still defines it, which a user-agent check would miss.
+ * download blobs) is read from `navigator.standalone` (true when launched from the home screen,
+ * false in a tab). iPadOS in "desktop site" mode still defines it, which a user-agent check would
+ * miss. Mac WebKit defines it too (web apps "Add to Dock"), so a touch screen is also required:
+ * iPhone and iPad report 5 touch points, a Mac 0. Without that, Mac Safari would be sent to a share
+ * sheet that has no Print action.
  */
 
 export interface NavigatorLike {
   readonly standalone?: boolean;
+  readonly maxTouchPoints?: number;
   readonly canShare?: (data: ShareData) => boolean;
   readonly share?: (data: ShareData) => Promise<void>;
 }
@@ -24,8 +27,8 @@ export interface Capabilities {
 
 export function detectCapabilities(nav: NavigatorLike): Capabilities {
   return {
-    iosFamily: 'standalone' in nav,
-    iosStandalone: nav.standalone === true,
+    iosFamily: 'standalone' in nav && (nav.maxTouchPoints ?? 0) > 1,
+    iosStandalone: nav.standalone === true && (nav.maxTouchPoints ?? 0) > 1,
     canShareFiles: (files) => {
       if (typeof nav.share !== 'function' || typeof nav.canShare !== 'function') return false;
       try {

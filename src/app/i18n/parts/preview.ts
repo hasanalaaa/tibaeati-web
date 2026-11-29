@@ -31,6 +31,34 @@ const ar = {
   'preview.duplex.pair': 'فحص تطابق الورقة {sheet}',
   'preview.duplex.pairKind': 'فحص تطابق ورقة {kind} رقم {n}',
   'export.pdf': 'حفظ PDF',
+  'export.ios.one': 'حفظ / طباعة / مشاركة',
+  'export.ios.hint': 'تفتح قائمة المشاركة: اختر «طباعة» أو «حفظ في الملفات».',
+  'manual.title': 'طابعتك لا تطبع على الوجهين؟',
+  'manual.body':
+    'اطبع الوجوه أولاً ثم الظهور على الأوراق نفسها. الظهور هي نفس صفحات الطباعة التلقائية تماماً.',
+  'manual.step1': 'اطبع «ملف الوجوه» بالحجم الفعلي 100%.',
+  'manual.step2.long':
+    'اقلب رزمة الأوراق على حافتها الطويلة (مثل قلب صفحة كتاب) دون تغيير ترتيبها.',
+  'manual.step2.short':
+    'اقلب رزمة الأوراق من الأعلى إلى الأسفل (على حافتها القصيرة) دون تغيير ترتيبها.',
+  'manual.step3':
+    'أعدها إلى الدرج كما يبيّن دليل طابعتك للطباعة اليدوية على الوجهين، ثم اطبع «ملف الظهور» بالحجم الفعلي.',
+  'manual.step4': 'جرّب أولاً بورقة واحدة: إن خرج الظهر مقلوباً أو على الوجه نفسه فعدّل طريقة الإدخال.',
+  'manual.reverse': 'طابعتي تُخرج الأوراق ووجهها للأعلى (آخر ورقة في الأعلى)',
+  'manual.fronts': 'ملف الوجوه PDF',
+  'manual.backs': 'ملف الظهور PDF',
+  'guide.title': 'كيف أطبع بالحجم الفعلي؟',
+  'guide.ios.title': 'آيفون وآيباد',
+  'guide.ios.body':
+    'من قائمة المشاركة اختر «طباعة»، ثم اختر حجم الورق نفسه في خيارات الطابعة. لا تُكبّر المعاينة ولا تُصغّرها.',
+  'guide.android.title': 'أندرويد',
+  'guide.android.body':
+    'افتح ملف PDF واختر «طباعة»، ثم حدّد حجم الورق الصحيح واترك الحجم «100%» أو «الحجم الفعلي» وليس «ملاءمة للصفحة».',
+  'guide.windows.title': 'ويندوز',
+  'guide.windows.body':
+    'في نافذة الطباعة اختر «الحجم الفعلي» أو «100%» بدلاً من «ملاءمة»، وتأكد أن حجم الورق يطابق المشروع.',
+  'guide.mac.title': 'ماك',
+  'guide.mac.body': 'في نافذة الطباعة اجعل المقياس 100% وألغِ «ملاءمة الحجم»، واختر حجم الورق نفسه.',
   'export.png': 'حفظ كصور',
   'export.print': 'طباعة',
   'export.share': 'مشاركة',
@@ -121,6 +149,35 @@ const en: Record<keyof typeof ar, string> = {
   'preview.duplex.pair': 'Sheet {sheet} duplex check',
   'preview.duplex.pairKind': '{kind} sheet {n} duplex check',
   'export.pdf': 'Save PDF',
+  'export.ios.one': 'Save / Print / Share',
+  'export.ios.hint': 'Opens the share sheet: choose Print or Save to Files.',
+  'manual.title': 'Printer can’t print both sides?',
+  'manual.body':
+    'Print the fronts first, then the backs on the same sheets. The backs are exactly the pages automatic duplex would print.',
+  'manual.step1': 'Print the Fronts PDF at Actual size / 100 %.',
+  'manual.step2.long':
+    'Turn the stack over along its long edge (like turning a book page), keeping its order.',
+  'manual.step2.short': 'Flip the stack top over bottom (along its short edge), keeping its order.',
+  'manual.step3':
+    'Put it back in the tray the way your printer’s manual shows for manual two-sided printing, then print the Backs PDF at actual size.',
+  'manual.step4':
+    'Try one sheet first: if the back comes out upside down or on the same side, change how you load it.',
+  'manual.reverse': 'My printer stacks pages face up (last page on top)',
+  'manual.fronts': 'Fronts PDF',
+  'manual.backs': 'Backs PDF',
+  'guide.title': 'How do I print at actual size?',
+  'guide.ios.title': 'iPhone and iPad',
+  'guide.ios.body':
+    'In the share sheet choose Print, then pick the same paper size in the printer options. Don’t zoom the preview.',
+  'guide.android.title': 'Android',
+  'guide.android.body':
+    'Open the PDF and choose Print, pick the right paper size, and keep the size at 100 % or Actual size, not Fit to page.',
+  'guide.windows.title': 'Windows',
+  'guide.windows.body':
+    'In the print dialog choose Actual size or 100 % instead of Fit, and check that the paper size matches the project.',
+  'guide.mac.title': 'Mac',
+  'guide.mac.body':
+    'In the print dialog set Scale to 100 % and untick Scale to fit, with the same paper size.',
   'export.png': 'Save as Images',
   'export.print': 'Print',
   'export.share': 'Share',

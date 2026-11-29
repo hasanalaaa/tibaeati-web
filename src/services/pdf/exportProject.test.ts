@@ -141,6 +141,20 @@ describe('PDFRegistrationTests', () => {
     expect(mocks.calls).toHaveLength(12 * 2);
   });
 
+  it('splits fronts and backs for manual duplex, backs reversed on request (OUT-DUPLEX)', async () => {
+    const { cards, settings } = fixture();
+    const project = makeProject('unifiedOnly', cards, settings, 'Manual');
+    const layout = buildLayout(project);
+    const both = await inspectPdf(await exportProjectPdf(project, layout, deps));
+    const draws = (page: InspectedPage | undefined) => page?.draws.map((d) => d.matrix) ?? [];
+    const of = async (sides: 'fronts' | 'backs' | 'backsReversed') =>
+      (await inspectPdf(await exportProjectPdf(project, layout, deps, sides))).pages.map(draws);
+    const [front1, back1, front2, back2] = both.pages.map(draws);
+    expect(await of('fronts')).toEqual([front1, front2]);
+    expect(await of('backs')).toEqual([back1, back2]);
+    expect(await of('backsReversed')).toEqual([back2, back1]);
+  });
+
   it('draws every image exactly on its domain slot rect (< 0.001 mm), front then back', async () => {
     const { cards, settings } = fixture();
     for (const flip of [false, true]) {

@@ -14,6 +14,7 @@ import {
 import type { PreflightIssue } from '@/domain/preflight/types';
 import { cardKindTitleKey } from '@/domain/templates';
 import { pointsToMM } from '@/domain/units';
+import { browserCapabilities } from '@/services/print';
 import { Button, Card, Screen, Slider, Toggle } from '@/ui';
 import { FullScreenDialog } from './FullScreenDialog';
 import { measureSlot } from './measure';
@@ -104,7 +105,10 @@ function StatusLine({ status, edge }: { readonly status: ExportStatus; readonly 
       {status.warning ? (
         <p className="text-warning">{t('export.dpiReduced', status.warning)}</p>
       ) : null}
-      {status.kind === 'pdf' || status.kind === 'print' ? (
+      {status.kind === 'pdf' ||
+      status.kind === 'print' ||
+      status.kind === 'fronts' ||
+      status.kind === 'backs' ? (
         <div className="rounded-2xl bg-accent-soft p-3 text-sm">
           <p className="font-semibold">{t('export.hint.title')}</p>
           <p>{t('export.hint.body')}</p>
@@ -345,6 +349,12 @@ function Ready({
   const sheets = data.pages.filter((p) => p.side === 'front');
   const pw = pointsToMM(data.layout.pageSize.width);
   const ph = pointsToMM(data.layout.pageSize.height);
+  const caps = useMemo(() => browserCapabilities(), []);
+  const [reversed, setReversed] = useState(false);
+  // The likely OS first; every guide stays one tap away.
+  const guides = caps.iosFamily
+    ? (['ios', 'android', 'windows', 'mac'] as const)
+    : (['windows', 'mac', 'android', 'ios'] as const);
 
   return (
     <div className="space-y-4">
@@ -476,6 +486,56 @@ function Ready({
         </Link>
       </Card>
 
+      <Card>
+        <h2 className="font-bold">{t('manual.title')}</h2>
+        <p className="mb-2 text-sm text-fg-muted">{t('manual.body')}</p>
+        <ol className="mb-3 list-decimal space-y-1 ps-5 text-sm">
+          <li>{t('manual.step1')}</li>
+          <li>
+            {t(
+              settings.duplexBindingEdge === 'longEdge'
+                ? 'manual.step2.long'
+                : 'manual.step2.short',
+            )}
+          </li>
+          <li>{t('manual.step3')}</li>
+          <li>{t('manual.step4')}</li>
+        </ol>
+        <Toggle label={t('manual.reverse')} checked={reversed} onChange={setReversed} />
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            disabled={!exportable || running}
+            onClick={() => void api.exportSide('fronts', reversed)}
+          >
+            {t('manual.fronts')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={!exportable || running}
+            onClick={() => void api.exportSide('backs', reversed)}
+          >
+            {t('manual.backs')}
+          </Button>
+        </div>
+      </Card>
+
+      <Card>
+        <details>
+          <summary className="focus-ring min-h-11 cursor-pointer py-2 font-bold">
+            {t('guide.title')}
+          </summary>
+          <dl className="mt-2 space-y-3 text-sm">
+            {guides.map((os) => (
+              <div key={os}>
+                <dt className="font-semibold">{t(`guide.${os}.title`)}</dt>
+                <dd className="text-fg-muted">{t(`guide.${os}.body`)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      </Card>
+
       <div className="h-36" />
       <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-chrome p-3 backdrop-blur-md">
         <div className="mx-auto max-w-(--content-max) space-y-2">
@@ -485,34 +545,60 @@ function Ready({
             </p>
           ) : null}
           <StatusLine status={api.status} edge={edge} />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Button disabled={!exportable || running} onClick={() => void api.exportPdf()}>
-              {t('export.pdf')}
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={!exportable || running}
-              onClick={() => void api.print()}
-            >
-              {t('export.print')}
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={!exportable || running}
-              onClick={() => void api.exportPng()}
-            >
-              {t('export.png')}
-            </Button>
-            {running ? (
-              <Button variant="ghost" onClick={api.cancel}>
-                {t('export.cancel')}
+          {caps.iosStandalone ? (
+            // OUT-READY: in the iOS Home Screen app Save, Print and Share open the same share
+            // sheet, so one button says so instead of three that do the same thing.
+            <>
+              <p className="text-sm text-fg-muted">{t('export.ios.hint')}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button disabled={!exportable || running} onClick={() => void api.exportPdf()}>
+                  {t('export.ios.one')}
+                </Button>
+                {running ? (
+                  <Button variant="ghost" onClick={api.cancel}>
+                    {t('export.cancel')}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    disabled={!exportable}
+                    onClick={() => void api.exportPng()}
+                  >
+                    {t('export.png')}
+                  </Button>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Button disabled={!exportable || running} onClick={() => void api.exportPdf()}>
+                {t('export.pdf')}
               </Button>
-            ) : (
-              <Button variant="secondary" disabled={!exportable} onClick={() => void api.share()}>
-                {t('export.share')}
+              <Button
+                variant="secondary"
+                disabled={!exportable || running}
+                onClick={() => void api.print()}
+              >
+                {t('export.print')}
               </Button>
-            )}
-          </div>
+              <Button
+                variant="secondary"
+                disabled={!exportable || running}
+                onClick={() => void api.exportPng()}
+              >
+                {t('export.png')}
+              </Button>
+              {running ? (
+                <Button variant="ghost" onClick={api.cancel}>
+                  {t('export.cancel')}
+                </Button>
+              ) : (
+                <Button variant="secondary" disabled={!exportable} onClick={() => void api.share()}>
+                  {t('export.share')}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

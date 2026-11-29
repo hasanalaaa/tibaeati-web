@@ -1,4 +1,5 @@
 export {
+  browserCapabilities,
   printPdf,
   saveFile,
   saveFiles,

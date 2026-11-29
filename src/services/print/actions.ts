@@ -26,7 +26,7 @@ const OBJECT_URL_LIFETIME_MS = 60_000;
 const IFRAME_LOAD_TIMEOUT_MS = 8_000;
 const IFRAME_CLEANUP_MS = 5 * 60_000;
 
-const browserCapabilities = (): Capabilities => detectCapabilities(navigator);
+export const browserCapabilities = (): Capabilities => detectCapabilities(navigator);
 
 const toFile = ({ blob, fileName }: ExportFile): File =>
   new File([blob], fileName, { type: blob.type });
