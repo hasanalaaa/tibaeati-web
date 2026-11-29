@@ -1,7 +1,7 @@
+import { CANVAS_PIXEL_BUDGET } from './budget';
 import { a4PageSizePoints, mmToPoints } from '@/domain/units';
 import { PERSONAL_PHOTO_RECT, photoImageRect } from '@/domain/photos/layout';
 import {
-  CANVAS_PIXEL_BUDGET,
   canvasGeometry,
   cardImageDrawRect,
   contentPlacement,

@@ -7,7 +7,8 @@ import type { ScannedSheet } from '@/domain/scan/pipeline';
 import { QUALITY_MAX_SIDE, analyzeQuality } from '@/domain/scan/quality';
 import type { ScanQualityReport } from '@/domain/scan/quality';
 import { context2d, createCanvas, encode, release } from './canvasOps';
-import { MAX_DECODE_PIXELS, probeImage } from './decode';
+import { fitScale, maxJobPixels } from './budget';
+import { probeImage } from './decode';
 
 /** Pixel analysis jobs; run in the render worker, or on the main thread as a fallback. */
 export type ScanJob =
@@ -17,12 +18,6 @@ export type ScanJob =
   | { readonly kind: 'cards'; readonly blob: Blob; readonly pxPerMM: number };
 
 export type ScanResult = ScannedSheet | ScanQualityReport | Blob | readonly DetectedCard[];
-
-/**
- * ponytail: enhancement keeps 16 bytes per pixel of float planes; 12 MP bounds that to ~200 MB.
- * Card artwork never needs more (85.6 mm at 600 dpi is ~2000 px).
- */
-const ENHANCE_MAX_PIXELS = 12_000_000;
 
 /**
  * Upright RGBA. The browser pre-shrinks to `maxLongest` (cheap, bounds memory); the final
@@ -36,11 +31,7 @@ async function rgba(
   const probe = await probeImage(blob).catch(() => undefined);
   const options: ImageBitmapOptions = { imageOrientation: 'from-image' };
   if (probe) {
-    const k = Math.min(
-      1,
-      maxLongest / Math.max(probe.width, probe.height),
-      Math.sqrt(maxPixels / (probe.width * probe.height)),
-    );
+    const k = fitScale(probe.width, probe.height, maxPixels, maxLongest);
     if (k < 1) {
       // Width only: the browser keeps the aspect ratio (see decodeImage).
       options.resizeWidth = Math.max(1, Math.floor(probe.width * k));
@@ -68,7 +59,7 @@ async function rgba(
 export async function executeScan(job: ScanJob): Promise<ScanResult> {
   switch (job.kind) {
     case 'sheet': {
-      const img = await rgba(job.blob, job.maxSide * 4, MAX_DECODE_PIXELS);
+      const img = await rgba(job.blob, job.maxSide * 4, maxJobPixels('analysis'));
       const grid = lumaGrid(img.data, img.width, img.height, job.maxSide);
       return {
         frame: detectFrame(grid, img.width, img.height),
@@ -77,16 +68,17 @@ export async function executeScan(job: ScanJob): Promise<ScanResult> {
       };
     }
     case 'quality': {
-      const img = await rgba(job.blob, QUALITY_MAX_SIDE * 4, MAX_DECODE_PIXELS);
+      const img = await rgba(job.blob, QUALITY_MAX_SIDE * 4, maxJobPixels('analysis'));
       return analyzeQuality(lumaGrid(img.data, img.width, img.height, QUALITY_MAX_SIDE));
     }
     case 'cards': {
       // The overview is rendered at the size detection wants; decode it 1:1.
-      const img = await rgba(job.blob, Number.POSITIVE_INFINITY, MAX_DECODE_PIXELS);
+      const img = await rgba(job.blob, Number.POSITIVE_INFINITY, maxJobPixels('analysis'));
       return detectCards(img.data, img.width, img.height, job.pxPerMM);
     }
     case 'enhance': {
-      const img = await rgba(job.blob, Number.POSITIVE_INFINITY, ENHANCE_MAX_PIXELS);
+      // Card artwork never needs more than the budget allows (85.6 mm at 600 dpi is ~2000 px).
+      const img = await rgba(job.blob, Number.POSITIVE_INFINITY, maxJobPixels('enhance'));
       enhanceRgba(img.data, img.width, img.height);
       const canvas = createCanvas(img.width, img.height);
       try {

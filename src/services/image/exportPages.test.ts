@@ -2,7 +2,7 @@ import { buildLayout } from '@/domain/layout/engine';
 import { defaultProjectSettings } from '@/domain/models/projectSettings';
 import { cards, makeProject } from '@/domain/testFixtures';
 import type { RasterJob } from './canvasOps';
-import { CANVAS_PIXEL_BUDGET } from './placement';
+import { CANVAS_PIXEL_BUDGET } from './budget';
 import { exportPagesPng } from './exportPages';
 
 const jobs = vi.hoisted(() => [] as RasterJob[]);

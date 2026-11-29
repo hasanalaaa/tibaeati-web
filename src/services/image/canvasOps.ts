@@ -4,12 +4,8 @@ import { MAXIMUM_STORED_IMAGE_DIMENSION } from '@/domain/constants';
 import { DomainError } from '@/domain/errors';
 import type { Size } from '@/domain/geometry';
 import { decodeImage } from './decode';
-import {
-  CANVAS_PIXEL_BUDGET,
-  EXPORT_JPEG_QUALITY,
-  canvasGeometry,
-  contentPlacement,
-} from './placement';
+import { CANVAS_PIXEL_BUDGET, fitSize } from './budget';
+import { EXPORT_JPEG_QUALITY, canvasGeometry, contentPlacement } from './placement';
 
 /**
  * Browser-only: executes drawing primitives on a 2D canvas. Runs unchanged in a Worker
@@ -66,6 +62,8 @@ export class CanvasUnavailableError extends Error {
 }
 
 export function createCanvas(width: number, height: number): AnyCanvas {
+  // A canvas over the cap draws nothing on iOS; fail loudly so the caller's budget bug shows.
+  if (width * height > CANVAS_PIXEL_BUDGET) throw new DomainError({ code: 'imageEncodingFailed' });
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
   if (typeof document === 'undefined') throw new CanvasUnavailableError();
   const canvas = document.createElement('canvas');
@@ -339,14 +337,16 @@ export async function fitStoredImage(
   blob: Blob,
   size: Size,
 ): Promise<{ readonly blob: Blob; readonly size: Size } | undefined> {
-  const k = MAXIMUM_STORED_IMAGE_DIMENSION / Math.max(size.width, size.height);
-  if (k >= 1) return undefined;
+  if (Math.max(size.width, size.height) <= MAXIMUM_STORED_IMAGE_DIMENSION) return undefined;
   const bitmap = await decodeImage(blob);
   try {
-    const target = {
-      width: Math.max(1, Math.round(size.width * k)),
-      height: Math.max(1, Math.round(size.height * k)),
-    };
+    // The canvas cap applies too: 8000 × 6000 would be a 48 MP canvas, blank on iOS.
+    const target = fitSize(
+      size.width,
+      size.height,
+      CANVAS_PIXEL_BUDGET,
+      MAXIMUM_STORED_IMAGE_DIMENSION,
+    );
     const canvas = createCanvas(target.width, target.height);
     const png = blob.type === 'image/png';
     const ctx = context2d(canvas, png);

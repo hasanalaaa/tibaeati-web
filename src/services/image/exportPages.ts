@@ -1,15 +1,11 @@
+import { CANVAS_PIXEL_BUDGET } from './budget';
 import { DomainError } from '@/domain/errors';
 import { flattenOps } from '@/domain/calibration/sheetPrimitives';
 import { isLayoutEmpty, type GeneratedLayout } from '@/domain/layout/types';
 import type { PrintProject } from '@/domain/models/printProject';
 import { cardPageOps } from '../pdf/pagePlan';
 import type { ExportDeps } from '../pdf/writer';
-import {
-  CANVAS_PIXEL_BUDGET,
-  EXPORT_JPEG_QUALITY,
-  canvasGeometry,
-  effectiveExportDPI,
-} from './placement';
+import { EXPORT_JPEG_QUALITY, canvasGeometry, effectiveExportDPI } from './placement';
 import { renderRaster, type RasterFormat } from './render';
 
 export interface PageImagesResult {

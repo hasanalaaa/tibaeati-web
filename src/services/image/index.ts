@@ -1,8 +1,8 @@
 export { decodeImage, probeImage, probeImageBytes, type ProbedImage } from './decode';
 export { fitStoredImage } from './canvasOps';
+export { CANVAS_PIXEL_BUDGET, fitSize } from './budget';
 export { exportPagesPng, type PageImagesResult } from './exportPages';
 export {
-  CANVAS_PIXEL_BUDGET,
   EXPORT_JPEG_QUALITY,
   budgetedDpi,
   canvasGeometry,

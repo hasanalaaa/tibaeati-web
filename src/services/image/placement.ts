@@ -1,3 +1,4 @@
+import { CANVAS_PIXEL_BUDGET } from './budget';
 import type { ImageFit } from '@/domain/calibration/sheetPrimitives';
 import {
   MAXIMUM_EXPORTED_IMAGE_DPI,
@@ -13,7 +14,6 @@ import { PERSONAL_PHOTO_RECT, photoImageRect } from '@/domain/photos/layout';
  * Hard per-canvas pixel budget. iOS Safari refuses canvases above ~16.7 MP (and kills tabs that
  * hold several); 12 MP keeps a wide margin while allowing a 600 dpi card or a 350 dpi A4 page.
  */
-export const CANVAS_PIXEL_BUDGET = 12_000_000;
 
 /** ImageStore.swift:39 writes JPEG at 0.96; the web export uses the same quality. */
 export const EXPORT_JPEG_QUALITY = 0.96;

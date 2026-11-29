@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@/app/i18n';
 import { renderPdfPage } from '@/services/pdf';
+import { CANVAS_PIXEL_BUDGET } from '@/services/image';
 
 export interface PickedPhoto {
   readonly file: File;
@@ -37,7 +38,7 @@ async function sheetImage(file: File, pageIndex: number): Promise<{ file: File; 
   if (!isPdf(file)) return { file, pages: 1 };
   const { png, pageCount } = await renderPdfPage(file, pageIndex, {
     dpi: 300,
-    maxPixels: 12_000_000,
+    maxPixels: CANVAS_PIXEL_BUDGET,
   });
   const name = `${file.name.replace(/\.pdf$/i, '')}-${String(pageIndex + 1)}.png`;
   return { file: new File([png], name, { type: 'image/png' }), pages: pageCount };

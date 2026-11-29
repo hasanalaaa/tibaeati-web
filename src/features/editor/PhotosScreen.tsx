@@ -16,7 +16,7 @@ import {
   suggestedPhotoPlacement,
 } from '@/domain/photos/layout';
 import { a4PageSizePoints } from '@/domain/units';
-import { decodeImage } from '@/services/image';
+import { CANVAS_PIXEL_BUDGET, decodeImage, fitSize } from '@/services/image';
 import { exportPersonalPhotosPdf } from '@/services/pdf';
 import { printPdf, saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
@@ -29,7 +29,6 @@ import type { ProjectEditor } from './useProjectEditor';
 
 const MAX_SIDE = 4096;
 /** Same per-canvas budget as card artwork: iOS kills tabs that hold larger canvases. */
-const MAX_PIXELS = 12_000_000;
 /** ImageImportService.maximumInputBytes. */
 const MAXIMUM_IMAGE_BYTES = 80 * 1024 * 1024;
 const NUDGE = 0.01;
@@ -51,15 +50,7 @@ async function preparePortrait(
   if (file.size > MAXIMUM_IMAGE_BYTES) throw new DomainError({ code: 'fileTooLarge' });
   const bitmap = await decodeImage(file);
   try {
-    const k = Math.min(
-      1,
-      MAX_SIDE / Math.max(bitmap.width, bitmap.height),
-      Math.sqrt(MAX_PIXELS / (bitmap.width * bitmap.height)),
-    );
-    const size = {
-      width: Math.max(1, Math.floor(bitmap.width * k)),
-      height: Math.max(1, Math.floor(bitmap.height * k)),
-    };
+    const size = fitSize(bitmap.width, bitmap.height, CANVAS_PIXEL_BUDGET, MAX_SIDE);
     const canvas = new OffscreenCanvas(size.width, size.height);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new DomainError({ code: 'imageEncodingFailed' });

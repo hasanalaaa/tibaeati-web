@@ -1,4 +1,5 @@
 import { DomainError } from '@/domain/errors';
+import { MAX_DECODE_PIXELS, fitScale } from './budget';
 
 export interface ProbedImage {
   readonly format: 'jpeg' | 'png' | 'webp' | 'gif' | 'heif';
@@ -11,8 +12,6 @@ export interface ProbedImage {
 
 /** Bytes read from the front of a file for probing; covers EXIF blocks and large APP segments. */
 const PROBE_BYTES = 512 * 1024;
-/** Above this, decoding is downscaled so one bitmap cannot exhaust an iPhone's memory. */
-export const MAX_DECODE_PIXELS = 24_000_000;
 
 function exifOrientation(view: DataView, start: number, length: number): number {
   // "Exif\0\0" then a TIFF header.
@@ -162,8 +161,8 @@ export async function probeImage(blob: Blob): Promise<ProbedImage | undefined> {
 export async function decodeImage(blob: Blob): Promise<ImageBitmap> {
   const probe = await probeImage(blob).catch(() => undefined);
   const options: ImageBitmapOptions = { imageOrientation: 'from-image' };
-  if (probe && probe.width * probe.height > MAX_DECODE_PIXELS) {
-    const k = Math.sqrt(MAX_DECODE_PIXELS / (probe.width * probe.height));
+  const k = probe ? fitScale(probe.width, probe.height, MAX_DECODE_PIXELS) : 1;
+  if (probe && k < 1) {
     // Width only: the browser keeps the aspect ratio, so the result can never be distorted.
     options.resizeWidth = Math.max(1, Math.floor(probe.width * k));
     options.resizeQuality = 'high';
