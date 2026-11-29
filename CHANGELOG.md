@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.0 — 2026-11-29
+
+Capture (plan v1.1, phase P2).
+
+- Scan a card with the camera: the app finds its edges in the photo, lets you fix them by tapping (or
+  dragging) the corners, and flattens it to the chosen card size at 300 or 600 dpi. The photo as taken is
+  one Undo away. If the camera reloads the page, the editor offers to take the photo again for the same side.
+- "Enhance" says what is wrong with a picture (blurry, glare, too dark, uneven light, noisy, JPEG blocks)
+  and how to fix it, and each step is a switch: levels, sharpen, reduce noise, plus a black-and-white copy
+  and a whiten-background preset. Nothing is saved until you keep the result.
+- A picked scan holding one card with margin around it is offered cropped to the card.
+- Pages of an imported PDF are stored as JPEG when they are photos and as PNG when they are flat art, with
+  their resolution kept.
+- Printers not in the list can use a custom profile; a printer can be marked as printing two-sided by hand,
+  and the preview then puts the fronts and backs files first.
+
 ## 1.4.0 — 2026-11-29
 
 Daily friction (plan v1.1, phase P1).

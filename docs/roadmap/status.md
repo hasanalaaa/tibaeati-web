@@ -2,7 +2,7 @@
 
 Source of truth for item state. Plan: [plan.md](plan.md) (v1.1). Triage: [review-log.md](review-log.md).
 States: `proposed → accepted → in-progress → done`, or `rejected` / `deferred` / `killed` (with reason).
-Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 ("start working now"); phase H shipped as 1.2.1, P0 as 1.3.0 (owner task left: label 20 scans for the holdout).
+Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 ("start working now"); phase H shipped as 1.2.1, P0 as 1.3.0, P1 as 1.4.0, P2 as 1.5.0 (owner tasks left: label 20 scans for the holdout; label card photos to tune quality@2 and measure DOCSCAN acceptance).
 
 | ID | Title | Phase | State | Commits | Baseline → result | Notes |
 |---|---|---|---|---|---|---|
@@ -30,12 +30,12 @@ Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 
 | EDIT-TURNS | Quarter-turn rotation + swap/duplicate UI | P1 | done | dbc42f0 | No rotation → quarter turns per side (schema field, default 0) + swap and duplicate in the card menu; unit + e2e p1-turns | T60 |
 | SCAN-EDITOR | Full-screen quad editor (shared with DOCSCAN) | P1 | done | 71429b4 | No manual correction → tap-only editor (select, tap corner then spot, arrows), drag with loupe, add/delete box, cut as drawn; e2e p1-scan-editor | T40, T43 |
 | SCAN-2 | cards@2: Stage A, Stage B, scale state, decode once, Lanczos | P1 | done | 3e2ac60, f952d59 | Synthetic recall 65/72 → 72/72 (both browsers), false pieces 3 → 0, corner p95 2.32 → 0.65 mm; density read, assumed scale shown; one decode per page; Lanczos-3 deskew. Stage B at overview resolution only (laminate pouch still measured with the pouch); owner holdout pending | T41, T42, T46, T47 |
-| DOCSCAN | Camera document scanner | P2 | proposed | | | T48–T50 |
-| IMP-2 | HEIC probe, density, PDF page storage | P2 | proposed | | | T27 |
-| QUAL-2 | quality@2 metrics contract | P2 | proposed | | | T52 |
-| ENH-2 | enhance@2 toggles + B&W preset | P2 | proposed | | | T51, T54 |
-| EDIT-CROP | Crop to the card on import | P2 | proposed | | | |
-| PRN-2 | Custom profile + manual-duplex flag | P2 | proposed | | | T68 |
+| DOCSCAN | Camera document scanner | P2 | done | da71771 | Camera photo kept as taken → card outlined automatically (gradient-oriented Hough lines scored by edge support and rectified aspect), confirmed tap-only in the shared quad editor, flattened to the template at 300/600 dpi (Lanczos-3); target side survives a reload; synthetic tilts 0–0.7 rad found within 3.6 px of 512; unit + e2e p2-import. Not done: illumination from outside the quad (§5.5-5), tiled warp (one pass ≤ 2022 × 1275 is within budget); acceptance rate on the owner holdout pending (kill rule §5.5) | T48–T50 |
+| IMP-2 | HEIC probe, density, PDF page storage | P2 | done | e85a543 | Every PDF page stored as PNG → photographic pages as JPEG q0.95, flat pages as PNG, dpi written in both; HEIC probe (H6) and density (SCAN-2) shipped earlier; e2e p2-import | T27 |
+| QUAL-2 | quality@2 metrics contract | P2 | done | 2cdc3d6 | A bare grade → physical metrics (edge width mm, noise, glare, exposure, uneven light, JPEG blocks) with reasons and fixes. Thresholds provisional (synthetic cases): re-tune on labelled photos | T52 |
+| ENH-2 | enhance@2 toggles + B&W preset | P2 | done | 2cdc3d6 | One fixed filter → levels (no channel clipped), sharpen, denoise as toggles chosen from quality@2, B&W and whiten presets, nothing written until kept; unit + e2e p2-import | T51, T54 |
+| EDIT-CROP | Crop to the card on import | P2 | done | 6000015 | A scan of the glass went in whole → one standard-size card at known scale is offered cropped (snapped size); e2e p2-import | |
+| PRN-2 | Custom profile + manual-duplex flag | P2 | done | 56801ca | No profile for unlisted printers, duplex flow chosen by hand → 'custom' profile, per-printer manual-duplex switch that puts the fronts/backs flow first; unit + e2e p1-out | T68 |
 | CAL-2 | Calibration measurement model (paper frame + ruler) | P3 | proposed | | | T01, T03, T04 |
 | VER-2 | Drift in paper frame, multi-sheet, deadband | P3 | proposed | | | T02, T06, T07 |
 | PRN-AREA | Measured printable area | P3 | proposed | | | |
