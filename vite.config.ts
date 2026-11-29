@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -26,16 +26,58 @@ const CSP = [
   "form-action 'none'",
 ].join('; ');
 
-const cspPlugin = (): Plugin => ({
-  name: 'tibaeati-csp',
-  apply: 'build',
-  transformIndexHtml: () => [
-    {
-      tag: 'meta',
-      attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP },
-      injectTo: 'head-prepend',
+// The meta tag covers the document; dedicated and service workers only obey the HTTP header, so
+// the same policy (plus frame-ancestors, which a meta tag cannot carry) is written into _headers.
+const cspPlugin = (): Plugin => {
+  let outDir = 'dist';
+  return {
+    name: 'tibaeati-csp',
+    apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir;
     },
-  ],
+    closeBundle() {
+      const file = `${outDir}/_headers`;
+      const headers = readFileSync(file, 'utf8');
+      if (!headers.includes('__CSP__')) throw new Error(`${file}: __CSP__ placeholder missing`);
+      writeFileSync(file, headers.replace('__CSP__', `${CSP}; frame-ancestors 'none'`));
+    },
+    transformIndexHtml: () => [
+      {
+        tag: 'meta',
+        attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP },
+        injectTo: 'head-prepend',
+      },
+    ],
+  };
+};
+
+// `vite preview` (used by the e2e suite) serves dist/_headers the way Cloudflare does, so the
+// tests run under the production CSP, workers included.
+const headersPreviewPlugin = (): Plugin => ({
+  name: 'tibaeati-headers-preview',
+  configurePreviewServer(server) {
+    const file = `${server.config.build.outDir}/_headers`;
+    const rules: { path: string; headers: [string, string][] }[] = [];
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (line.trim() === '' || line.trim().startsWith('#')) continue;
+      if (!line.startsWith(' ')) rules.push({ path: line.trim(), headers: [] });
+      else {
+        const at = line.indexOf(':');
+        rules.at(-1)?.headers.push([line.slice(0, at).trim(), line.slice(at + 1).trim()]);
+      }
+    }
+    server.middlewares.use((req, res, next) => {
+      const url = (req.url ?? '/').split('?')[0] ?? '/';
+      for (const rule of rules) {
+        const hit = rule.path.endsWith('*')
+          ? url.startsWith(rule.path.slice(0, -1))
+          : url === rule.path;
+        if (hit) for (const [name, value] of rule.headers) res.setHeader(name, value);
+      }
+      next();
+    });
+  },
 });
 
 export default defineConfig({
@@ -44,6 +86,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [
     cspPlugin(),
+    headersPreviewPlugin(),
     react(),
     tailwindcss(),
     VitePWA({
