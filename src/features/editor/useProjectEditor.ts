@@ -10,6 +10,7 @@ import {
 import type { Autosaver } from '@/services/storage';
 import { useT } from '@/app/i18n';
 import { useToast } from '@/ui';
+import { markBusy } from '@/services/busy';
 import { recordError } from '@/services/diag';
 import type { Translate } from '@/app/i18n';
 import { appErrorOf, appErrorMessage } from '@/domain/errors';
@@ -248,6 +249,7 @@ export function useProjectEditor(source: EditorSource) {
 
   // Closing the tab mid-save or after a failed save would lose the edits: ask first.
   const unsaved = saveStatus === 'pending' || saveStatus === 'saving' || saveStatus === 'error';
+  useEffect(() => (unsaved ? markBusy() : undefined), [unsaved]);
   useEffect(() => {
     if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent): void => {

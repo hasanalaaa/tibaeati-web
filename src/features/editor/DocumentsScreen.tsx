@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'wouter';
 import { useT } from '@/app/i18n';
+import { markBusy } from '@/services/busy';
 import type { MessageKey } from '@/app/i18n';
 import { formatFixed } from '@/domain/format';
 import { DocumentLayoutError } from '@/domain/documents/layout';
@@ -60,6 +61,7 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
   const [, navigate] = useLocation();
   const { editor: state, dispatch } = editor;
   const [busy, setBusy] = useState<'import' | 'export' | undefined>(undefined);
+  useEffect(() => (busy === undefined ? undefined : markBusy()), [busy]);
   const [previewPage, setPreviewPage] = useState(0);
   const [preview, setPreview] = useState<
     | { url: string; count: number; pdf: Blob; key: string }

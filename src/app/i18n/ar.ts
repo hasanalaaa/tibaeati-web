@@ -39,6 +39,8 @@ export const ar = {
   'settings.update': 'التحديثات',
   'settings.update.available': 'يتوفر إصدار جديد من التطبيق.',
   'settings.update.apply': 'تحديث الآن',
+  'settings.update.blocked':
+    'في تبويب آخر تعديلات لم تُحفظ أو تصدير جارٍ. أنهِه هناك ثم حدّث؛ التحديث يعيد تحميل كل التبويبات.',
   'settings.update.none': 'التطبيق محدّث.',
   'settings.privacy': 'جميع بياناتك تبقى على جهازك. لا يوجد خادم ولا حسابات.',
   'notFound.title': 'الصفحة غير موجودة',

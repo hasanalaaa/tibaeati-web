@@ -7,6 +7,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { I18nProvider } from './i18n';
 import { InstallScreen } from './InstallScreen';
 import { registerServiceWorker } from './pwa';
+import { answerBusyQueries } from '@/services/busy';
 import { recordError } from '@/services/diag';
 import { storage, sweepWhenIdle } from '@/services/storage';
 import { ToastProvider } from '@/ui';
@@ -22,6 +23,7 @@ const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element');
 
 registerServiceWorker();
+answerBusyQueries();
 
 // Names only: an error's message can carry file or project names.
 window.addEventListener('error', (event) => {

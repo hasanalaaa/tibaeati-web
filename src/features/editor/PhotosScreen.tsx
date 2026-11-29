@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { useLocation } from 'wouter';
 import { useT } from '@/app/i18n';
+import { markBusy } from '@/services/busy';
 import { DomainError } from '@/domain/errors';
 import type { Rect, Size } from '@/domain/geometry';
 import { DEFAULT_PLACEMENT } from '@/domain/models/cardImagePlacement';
@@ -133,6 +134,7 @@ export function PhotosScreen({ editor }: { readonly editor: ProjectEditor }) {
   const [, navigate] = useLocation();
   const { editor: state, dispatch } = editor;
   const [busy, setBusy] = useState<'import' | 'export' | undefined>(undefined);
+  useEffect(() => (busy === undefined ? undefined : markBusy()), [busy]);
   const [framing, setFraming] = useState<string | undefined>(undefined);
   const [guides, setGuides] = useState(true);
   const [live, setLive] = useState({ dx: 0, dy: 0, pinch: 1 });

@@ -18,6 +18,8 @@ export interface SettingsScreenProps {
   onAppearanceChange: (appearance: Appearance) => void;
   version: string;
   updateAvailable: boolean;
+  /** The last update attempt found a tab with unsaved work or a running export. */
+  updateBlocked?: boolean;
   onUpdate: () => void;
 }
 
@@ -26,6 +28,7 @@ export function SettingsScreen({
   onAppearanceChange,
   version,
   updateAvailable,
+  updateBlocked = false,
   onUpdate,
 }: SettingsScreenProps) {
   const { t, language, setLanguage } = useI18n();
@@ -79,6 +82,11 @@ export function SettingsScreen({
           </p>
           {updateAvailable ? (
             <Button onClick={onUpdate}>{t('settings.update.apply')}</Button>
+          ) : null}
+          {updateAvailable && updateBlocked ? (
+            <p role="alert" className="mt-2 text-sm text-danger">
+              {t('settings.update.blocked')}
+            </p>
           ) : null}
         </Section>
         <DiagnosticsSection />

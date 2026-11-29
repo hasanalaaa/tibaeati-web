@@ -41,13 +41,14 @@ import { useAppSettings } from './useAppSettings';
 
 function Settings() {
   const { appearance, setAppearance } = useAppearance();
-  const { needRefresh, update } = usePwaUpdate();
+  const { needRefresh, blocked, update } = usePwaUpdate();
   return (
     <SettingsScreen
       appearance={appearance}
       onAppearanceChange={setAppearance}
       version={__APP_VERSION__}
       updateAvailable={needRefresh}
+      updateBlocked={blocked}
       onUpdate={update}
     />
   );

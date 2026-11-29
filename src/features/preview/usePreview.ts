@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/app/i18n';
+import { markBusy } from '@/services/busy';
 import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import type { GeneratedLayout } from '@/domain/layout/types';
 import { buildLayout } from '@/domain/layout/engine';
@@ -101,6 +102,8 @@ export function usePreview(projectId: string): PreviewApi {
   const untitled = useRef(t('project.untitled'));
   const [state, setState] = useState<PreviewLoadState>({ status: 'loading' });
   const [status, setStatus] = useState<ExportStatus>({ phase: 'idle' });
+  const exporting = status.phase === 'running';
+  useEffect(() => (exporting ? markBusy() : undefined), [exporting]);
   const [lastExport, setLastExport] = useState<readonly ExportFile[]>([]);
   const lastPdf = useRef<Blob | undefined>(undefined);
   const controller = useRef<AbortController | undefined>(undefined);

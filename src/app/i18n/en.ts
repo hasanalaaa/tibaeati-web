@@ -40,6 +40,8 @@ export const en: Record<keyof typeof ar, string> = {
   'settings.version': 'App version',
   'settings.update': 'Updates',
   'settings.update.available': 'A new version of the app is available.',
+  'settings.update.blocked':
+    'Another tab has unsaved changes or an export running. Finish there, then update: updating reloads every tab.',
   'settings.update.apply': 'Update now',
   'settings.update.none': 'The app is up to date.',
   'settings.privacy': 'All your data stays on your device. No server, no accounts.',

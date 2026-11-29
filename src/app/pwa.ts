@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { registerSW } from 'virtual:pwa-register';
+import { anyTabBusy } from '@/services/busy';
 
 /** First-visit install of the offline copy (the service worker precaches the whole app). */
 export type InstallState =
@@ -61,10 +62,22 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function usePwaUpdate(): { needRefresh: boolean; update: () => void } {
+let blocked = false;
+
+/**
+ * Activating the new worker reloads every open tab, so it waits until no tab has unsaved edits or
+ * a running export (PWA-UPD). When one does, `blocked` explains why nothing happened.
+ */
+async function updateWhenIdle(): Promise<void> {
+  blocked = await anyTabBusy();
+  notify();
+  if (!blocked) await applyUpdate?.();
+}
+
+export function usePwaUpdate(): { needRefresh: boolean; blocked: boolean; update: () => void } {
   const pending = useSyncExternalStore(subscribe, () => needRefresh);
-  // Activates the waiting worker and reloads the page.
-  return { needRefresh: pending, update: () => void applyUpdate?.() };
+  const isBlocked = useSyncExternalStore(subscribe, () => blocked);
+  return { needRefresh: pending, blocked: isBlocked, update: () => void updateWhenIdle() };
 }
 
 export function useInstallState(): InstallState {
