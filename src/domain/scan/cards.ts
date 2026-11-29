@@ -318,6 +318,30 @@ export function rectCorners(r: RotatedRect): Point[] {
   return local.map(([u, v]) => [r.cx + u * c - v * s, r.cy + u * s + v * c] as const);
 }
 
+/**
+ * The rotated rectangle that best fits four corners given in order around the shape (as a user
+ * leaves them after dragging). A flatbed has no perspective, so a card is always a rectangle:
+ * centre = mean corner, sides = mean of opposite edges, angle = mean direction of the four edges.
+ * ponytail: phone photos (DOCSCAN) need a homography instead; add it with that feature.
+ */
+export function quadToRect(corners: readonly [Point, Point, Point, Point]): RotatedRect {
+  const [a, b, c, d] = corners;
+  const cx = (a[0] + b[0] + c[0] + d[0]) / 4;
+  const cy = (a[1] + b[1] + c[1] + d[1]) / 4;
+  // Top and bottom edges point along the width axis; left and right edges, turned back a quarter,
+  // do too. Summing the vectors weights each edge by its length.
+  const ux = b[0] - a[0] + (c[0] - d[0]) + (d[1] - a[1]) + (c[1] - b[1]);
+  const uy = b[1] - a[1] + (c[1] - d[1]) - (d[0] - a[0]) - (c[0] - b[0]);
+  const dist = (p: Point, q: Point) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  return normalizeRect({
+    cx,
+    cy,
+    width: (dist(a, b) + dist(d, c)) / 2,
+    height: (dist(a, d) + dist(b, c)) / 2,
+    angle: Math.atan2(uy, ux),
+  });
+}
+
 const near = (value: number, target: number) =>
   Math.abs(value - target) <= Math.max(2, target * 0.04);
 

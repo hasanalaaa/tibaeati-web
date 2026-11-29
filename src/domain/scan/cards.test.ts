@@ -5,6 +5,8 @@ import {
   matchStandardSize,
   minAreaRect,
   pairBacks,
+  quadToRect,
+  rectCorners,
   splitTouching,
 } from './cards';
 import type { RotatedRect } from './cards';
@@ -184,6 +186,41 @@ describe('rectangle geometry', () => {
       300,
       Math.round(300 + 53.98 * PX_PER_MM),
     ]);
+  });
+});
+
+describe('quadToRect', () => {
+  const asQuad = (r: RotatedRect) => {
+    const [a, b, c, d] = rectCorners(r);
+    if (!a || !b || !c || !d) throw new Error('four corners');
+    return [a, b, c, d] as const;
+  };
+
+  it('returns the rectangle its own corners came from', () => {
+    const r = { cx: 80, cy: 120, width: 85.6, height: 53.98, angle: 0.2 };
+    const back = quadToRect(asQuad(r));
+    for (const key of ['cx', 'cy', 'width', 'height', 'angle'] as const)
+      expect(back[key]).toBeCloseTo(r[key], 9);
+  });
+
+  it('averages a corner dragged slightly off the rectangle', () => {
+    const [a, b, c, d] = asQuad({ cx: 50, cy: 50, width: 80, height: 50, angle: 0 });
+    const r = quadToRect([a, [b[0] + 2, b[1]], c, d]);
+    expect(r.width).toBeCloseTo(81, 6);
+    expect(r.height).toBeCloseTo(50.02, 2);
+    expect(r.cx).toBeCloseTo(50.5, 6);
+    expect(Math.abs(r.angle)).toBeLessThan(0.03);
+  });
+
+  it('keeps the deskew within ±45° when the corners start on a short side', () => {
+    const r = quadToRect([
+      [0, 0],
+      [0, 40],
+      [-80, 40],
+      [-80, 0],
+    ]);
+    expect(Math.abs(r.angle)).toBeLessThanOrEqual(Math.PI / 4);
+    expect(Math.max(r.width, r.height)).toBeCloseTo(80, 6);
   });
 });
 

@@ -50,6 +50,29 @@ const ar = {
   'scanned.createProject.skipped': 'تُركت {count} قطعة لأن مقاسها ليس بطاقة موحدة أو سكن.',
   'scanned.createProject.none': 'لا توجد بطاقة موحدة أو بطاقة سكن بين القطع المختارة.',
   'scanned.projectName': 'بطاقات ممسوحة',
+  'scanned.manual': 'صندوق يدوي',
+  'scanned.edit.hint': 'اضغط صفحة لتصحيح صندوق، أو لإضافة بطاقة لم نجدها، أو لحذف قطعة ليست بطاقة.',
+  'scanned.edit.open': 'تعديل الصناديق في صفحة {n}',
+  'scanned.edit.title': 'تعديل صفحة {n}',
+  'scanned.edit.page': 'الصفحة: اضغط صندوقاً لتحديده، أو اضغط المكان الجديد للزاوية المختارة',
+  'scanned.edit.status.none': 'اضغط بطاقة لتحديدها، أو أضف صندوقاً.',
+  'scanned.edit.status.box':
+    'الصندوق {n} محدد: اضغط إحدى زواياه ثم مكانها الجديد، أو اسحبها، أو حرّك الصندوق بالأسهم.',
+  'scanned.edit.status.corner':
+    'الزاوية {c} من الصندوق {n}: اضغط مكانها الجديد في الصفحة، أو حرّكها بالأسهم نصف مليمتر كل مرة.',
+  'scanned.edit.add': 'إضافة صندوق',
+  'scanned.edit.delete': 'حذف الصندوق',
+  'scanned.edit.zoom': 'تكبير ×{z}',
+  'scanned.edit.move': 'تحريك',
+  'scanned.edit.left': 'تحريك لليسار',
+  'scanned.edit.right': 'تحريك لليمين',
+  'scanned.edit.up': 'تحريك للأعلى',
+  'scanned.edit.down': 'تحريك للأسفل',
+  'scanned.edit.boxes': 'الصناديق',
+  'scanned.edit.box': 'صندوق {n}',
+  'scanned.edit.corner': 'الزاوية {c} من الصندوق {n}',
+  'scanned.edit.apply': 'تطبيق',
+  'scanned.edit.cancel': 'إلغاء',
 };
 
 const en: Record<keyof typeof ar, string> = {
@@ -105,6 +128,30 @@ const en: Record<keyof typeof ar, string> = {
     '{count} pieces were left out because they are not unified or housing cards.',
   'scanned.createProject.none': 'None of the chosen pieces is a unified or housing card.',
   'scanned.projectName': 'Scanned cards',
+  'scanned.manual': 'Manual box',
+  'scanned.edit.hint':
+    'Tap a page to fix a box, add a card we missed, or remove a piece that is not a card.',
+  'scanned.edit.open': 'Edit the boxes on page {n}',
+  'scanned.edit.title': 'Edit page {n}',
+  'scanned.edit.page': 'Page: tap a box to select it, or tap the new spot for the chosen corner',
+  'scanned.edit.status.none': 'Tap a card to select it, or add a box.',
+  'scanned.edit.status.box':
+    'Box {n} selected: tap one of its corners, then its new spot, or drag it, or move the box with the arrows.',
+  'scanned.edit.status.corner':
+    'Corner {c} of box {n}: tap its new spot on the page, or nudge it half a millimetre with the arrows.',
+  'scanned.edit.add': 'Add a box',
+  'scanned.edit.delete': 'Delete the box',
+  'scanned.edit.zoom': 'Zoom ×{z}',
+  'scanned.edit.move': 'Move',
+  'scanned.edit.left': 'Move left',
+  'scanned.edit.right': 'Move right',
+  'scanned.edit.up': 'Move up',
+  'scanned.edit.down': 'Move down',
+  'scanned.edit.boxes': 'Boxes',
+  'scanned.edit.box': 'Box {n}',
+  'scanned.edit.corner': 'Corner {c} of box {n}',
+  'scanned.edit.apply': 'Apply',
+  'scanned.edit.cancel': 'Cancel',
 };
 
 export { ar, en };

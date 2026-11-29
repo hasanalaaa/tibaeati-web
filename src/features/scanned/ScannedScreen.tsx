@@ -5,7 +5,13 @@ import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import { formatFixed } from '@/domain/format';
 import { createCardEntry } from '@/domain/models/cardEntry';
 import { createPrintProject } from '@/domain/models/printProject';
-import { matchStandardSize, rectCorners, type RotatedRect } from '@/domain/scan/cards';
+import {
+  matchStandardSize,
+  quadToRect,
+  rectCorners,
+  type DetectedCard,
+  type RotatedRect,
+} from '@/domain/scan/cards';
 import type { CardKind } from '@/domain/templates';
 import { saveFiles, type ExportFile } from '@/services/print';
 import {
@@ -16,10 +22,12 @@ import {
   type CardSide,
   type ExtractedCard,
   type ScanPage,
+  type ScanSource,
 } from '@/services/scan';
 import { storage } from '@/services/storage';
 import { Button, Card, IconButton, Screen, SegmentedControl, Toggle } from '@/ui';
 import { groupPieces, modeForKinds, type Group, type Pairing } from './groups';
+import { QuadEditor, type Corners, type EditorBox } from './QuadEditor';
 
 interface Piece {
   readonly key: string;
@@ -28,11 +36,15 @@ interface Piece {
   readonly rect: RotatedRect;
   readonly card: ExtractedCard;
   readonly url: string;
+  /** Drawn or moved in the editor: cut exactly as drawn. */
+  readonly manual: boolean;
 }
 
 interface PageView {
   readonly page: ScanPage;
   readonly url: string;
+  /** Per card of `page.cards`: true when the user drew or moved it. */
+  readonly manual: readonly boolean[];
 }
 
 interface Result {
@@ -69,14 +81,27 @@ function RotateIcon({ clockwise }: { clockwise: boolean }) {
 }
 
 /** Numbered outlines of what was found, over the page itself. */
-function PageOverview({ view, numbers }: { view: PageView; numbers: ReadonlyMap<string, number> }) {
+function PageOverview({
+  view,
+  numbers,
+  onEdit,
+}: {
+  view: PageView;
+  numbers: ReadonlyMap<string, number>;
+  onEdit: () => void;
+}) {
   const t = useT();
   const { page } = view;
   const w = page.widthMM * page.overviewPxPerMM;
   const h = page.heightMM * page.overviewPxPerMM;
   return (
     <figure className="m-0">
-      <div className="relative overflow-hidden rounded-md border border-border bg-white">
+      <button
+        type="button"
+        aria-label={t('scanned.edit.open', { n: page.index + 1 })}
+        onClick={onEdit}
+        className="focus-ring relative block w-full cursor-pointer overflow-hidden rounded-md border border-border bg-white"
+      >
         <img src={view.url} alt="" className="block w-full" />
         <svg viewBox={`0 0 ${String(w)} ${String(h)}`} className="absolute inset-0 h-full w-full">
           {page.cards.map((card, i) => {
@@ -110,7 +135,7 @@ function PageOverview({ view, numbers }: { view: PageView; numbers: ReadonlyMap<
             );
           })}
         </svg>
-      </div>
+      </button>
       <figcaption className="mt-1 text-center text-sm text-fg-muted">
         {t('scanned.page', { n: page.index + 1 })}
       </figcaption>
@@ -175,6 +200,48 @@ function kindOf(card: ExtractedCard): CardKind | undefined {
   return matchStandardSize(card.widthMM, card.heightMM)?.id;
 }
 
+const pieceKey = (page: number, card: number) => `${String(page)}-${String(card)}`;
+
+/** Cuts every card of one page at full resolution. */
+async function cutPage(
+  source: ScanSource,
+  view: PageView,
+  keep: (blob: Blob) => string,
+  onCard: () => void,
+): Promise<Piece[]> {
+  const { page } = view;
+  const k = 1 / page.overviewPxPerMM;
+  const pieces: Piece[] = [];
+  for (const [j, found] of page.cards.entries()) {
+    onCard();
+    const manual = view.manual[j] ?? false;
+    const card = await source.extract(page, found.rect, !manual);
+    const r = found.rect;
+    pieces.push({
+      key: pieceKey(page.index, j),
+      page: page.index,
+      rect: { ...r, cx: r.cx * k, cy: r.cy * k, width: r.width * k, height: r.height * k },
+      card,
+      url: keep(card.png),
+      manual,
+    });
+  }
+  return pieces;
+}
+
+/** Cards stored as overview pixels become editor boxes in millimetres, and back. */
+function toEditorBoxes(view: PageView): EditorBox[] {
+  const k = 1 / view.page.overviewPxPerMM;
+  return view.page.cards.flatMap((card, i) => {
+    const [a, b, c, d] = rectCorners(card.rect).map(([x, y]) => [x * k, y * k] as const);
+    return a && b && c && d ? [{ corners: [a, b, c, d], edited: false, source: i }] : [];
+  });
+}
+
+/** Portrait pieces start turned to landscape; one tap fixes the rest. */
+const defaultTurns = (pieces: Iterable<Piece>) =>
+  [...pieces].filter((p) => p.card.heightMM > p.card.widthMM).map((p) => [p.key, 1] as const);
+
 export function ScannedScreen() {
   const t = useT();
   const [, navigate] = useLocation();
@@ -187,7 +254,9 @@ export function ScannedScreen() {
   const [busy, setBusy] = useState<string | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState<{ files: ExportFile[]; name: string } | undefined>();
+  const [editing, setEditing] = useState<number>();
   const urls = useRef<string[]>([]);
+  const files = useRef<readonly File[]>([]);
   const run = useRef(0);
 
   const revokeAll = () => {
@@ -207,8 +276,15 @@ export function ScannedScreen() {
     return known ? t(appErrorMessage(known)) : String(error);
   };
 
-  async function process(files: readonly File[]): Promise<void> {
-    if (files.length === 0) return;
+  const keep = (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    urls.current.push(url);
+    return url;
+  };
+
+  async function process(picked: readonly File[]): Promise<void> {
+    if (picked.length === 0) return;
+    files.current = picked;
     const id = (run.current += 1);
     const live = () => run.current === id;
     revokeAll();
@@ -218,13 +294,8 @@ export function ScannedScreen() {
     setMessage(undefined);
     setPending(undefined);
     setPhase({ kind: 'working', text: t('scanned.analyzing', { page: 1, total: 1 }) });
-    const keep = (blob: Blob) => {
-      const url = URL.createObjectURL(blob);
-      urls.current.push(url);
-      return url;
-    };
     try {
-      const source = await openScanSource(files);
+      const source = await openScanSource(picked);
       const pages: PageView[] = [];
       const pieces = new Map<string, Piece>();
       try {
@@ -235,39 +306,23 @@ export function ScannedScreen() {
             text: t('scanned.analyzing', { page: i + 1, total: source.pageCount }),
           });
           const page = await source.analyze(i);
-          pages.push({ page, url: keep(page.overview) });
+          pages.push({ page, url: keep(page.overview), manual: page.cards.map(() => false) });
         }
         const total = pages.reduce((n, p) => n + p.page.cards.length, 0);
         let n = 0;
-        for (const { page } of pages) {
-          for (const [j, found] of page.cards.entries()) {
-            if (!live()) return;
+        for (const view of pages) {
+          if (!live()) return;
+          const cut = await cutPage(source, view, keep, () => {
             n += 1;
             setPhase({ kind: 'working', text: t('scanned.extracting', { n, total }) });
-            const card = await source.extract(page, found.rect);
-            const k = 1 / page.overviewPxPerMM;
-            const r = found.rect;
-            pieces.set(`${String(page.index)}-${String(j)}`, {
-              key: `${String(page.index)}-${String(j)}`,
-              page: page.index,
-              rect: { ...r, cx: r.cx * k, cy: r.cy * k, width: r.width * k, height: r.height * k },
-              card,
-              url: keep(card.png),
-            });
-          }
+          });
+          for (const piece of cut) pieces.set(piece.key, piece);
         }
       } finally {
         await source.close();
       }
       if (!live()) return;
-      // A card standing on its short side starts turned to landscape; one tap fixes the rest.
-      setTurns(
-        new Map(
-          [...pieces.values()]
-            .filter((p) => p.card.heightMM > p.card.widthMM)
-            .map((p) => [p.key, 1] as const),
-        ),
-      );
+      setTurns(new Map(defaultTurns(pieces.values())));
       setPairing(pages.length >= 2 && pages.length % 2 === 0 ? 'sideways' : 'none');
       setPhase({ kind: 'done', result: { pages, pieces } });
     } catch (error) {
@@ -277,6 +332,53 @@ export function ScannedScreen() {
   }
 
   const result = phase.kind === 'done' ? phase.result : undefined;
+
+  /** Replaces one page's cards with the editor's boxes and cuts that page again. */
+  const applyEdit = (index: number, boxes: readonly EditorBox[]) => {
+    setEditing(undefined);
+    const view = result?.pages[index];
+    if (!result || !view) return;
+    const k = view.page.overviewPxPerMM;
+    const toPx = (c: Corners): Corners => {
+      const s = ([x, y]: readonly [number, number]) => [x * k, y * k] as const;
+      return [s(c[0]), s(c[1]), s(c[2]), s(c[3])];
+    };
+    const cards: DetectedCard[] = [];
+    const manual: boolean[] = [];
+    for (const box of boxes) {
+      const original = box.source === undefined ? undefined : view.page.cards[box.source];
+      if (original && !box.edited) {
+        cards.push(original);
+        manual.push(box.source === undefined ? false : (view.manual[box.source] ?? false));
+      } else {
+        cards.push({ rect: quadToRect(toPx(box.corners)), rectangularity: 1 });
+        manual.push(true);
+      }
+    }
+    const next: PageView = { ...view, page: { ...view.page, cards }, manual };
+    const onPage = (key: string) =>
+      key.split('+').some((part) => part.startsWith(`${String(index)}-`));
+    void task(async () => {
+      const source = await openScanSource(files.current);
+      let cut: Piece[];
+      try {
+        cut = await cutPage(source, next, keep, () => undefined);
+      } finally {
+        await source.close();
+      }
+      const pieces = new Map([...result.pieces].filter(([key]) => !onPage(key)));
+      for (const piece of cut) pieces.set(piece.key, piece);
+      const without = <T,>(keys: Iterable<T>, test: (key: T) => boolean) =>
+        [...keys].filter((key) => !test(key));
+      setTurns((prev) => new Map([...without(prev, ([key]) => onPage(key)), ...defaultTurns(cut)]));
+      setExcluded((prev) => new Set(without(prev, onPage)));
+      setSwapped((prev) => new Set(without(prev, onPage)));
+      setPhase({
+        kind: 'done',
+        result: { pages: result.pages.map((p, i) => (i === index ? next : p)), pieces },
+      });
+    });
+  };
   const groups = useMemo(
     () =>
       result
@@ -402,6 +504,12 @@ export function ScannedScreen() {
     if (!next.delete(key)) next.add(key);
     return next;
   };
+
+  const editingView = editing === undefined ? undefined : result?.pages[editing];
+  const editingBoxes = useMemo(
+    () => (editingView ? toEditorBoxes(editingView) : []),
+    [editingView],
+  );
 
   return (
     <Screen
@@ -561,6 +669,7 @@ export function ScannedScreen() {
                         <span dir="ltr">
                           {t('scanned.dpi', { dpi: Math.round(first.card.dpi) })}
                         </span>
+                        {first.manual ? ` · ${t('scanned.manual')}` : null}
                       </span>
                     </div>
                     <div className="flex gap-3">
@@ -610,14 +719,42 @@ export function ScannedScreen() {
               );
             })}
           </ul>
+        </>
+      ) : null}
 
-          <h2 className="mb-2 text-base font-bold">{t('scanned.pages')}</h2>
+      {result ? (
+        <>
+          <h2 className="mb-1 text-base font-bold">{t('scanned.pages')}</h2>
+          <p className="mb-2 text-sm text-fg-muted">{t('scanned.edit.hint')}</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {result.pages.map((view) => (
-              <PageOverview key={view.page.index} view={view} numbers={numbers} />
+              <PageOverview
+                key={view.page.index}
+                view={view}
+                numbers={numbers}
+                onEdit={() => {
+                  setEditing(view.page.index);
+                }}
+              />
             ))}
           </div>
         </>
+      ) : null}
+      {editingView ? (
+        <QuadEditor
+          open
+          title={t('scanned.edit.title', { n: editingView.page.index + 1 })}
+          imageUrl={editingView.url}
+          widthMM={editingView.page.widthMM}
+          heightMM={editingView.page.heightMM}
+          boxes={editingBoxes}
+          onApply={(boxes) => {
+            applyEdit(editingView.page.index, boxes);
+          }}
+          onClose={() => {
+            setEditing(undefined);
+          }}
+        />
       ) : null}
     </Screen>
   );

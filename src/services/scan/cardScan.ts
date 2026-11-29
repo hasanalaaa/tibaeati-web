@@ -74,7 +74,8 @@ export interface ExtractedCard {
 export interface ScanSource {
   readonly pageCount: number;
   analyze(index: number): Promise<ScanPage>;
-  extract(page: ScanPage, rect: RotatedRect): Promise<ExtractedCard>;
+  /** `snap`: cut a near-standard card at its exact size. Off for a box the user drew. */
+  extract(page: ScanPage, rect: RotatedRect, snap?: boolean): Promise<ExtractedCard>;
   close(): Promise<void>;
 }
 
@@ -221,12 +222,13 @@ async function extract(
   source: PageSource,
   page: ScanPage,
   rect: RotatedRect,
+  snap: boolean,
 ): Promise<ExtractedCard> {
   const k = 1 / page.overviewPxPerMM; // overview px -> mm
   const measured = { width: rect.width * k, height: rect.height * k };
   // A standard card is cut at its exact size around the detected centre: the measured box also
   // holds the soft edge pixels and comes out a few tenths of a millimetre too big.
-  const standard = matchStandardSize(measured.width, measured.height);
+  const standard = snap ? matchStandardSize(measured.width, measured.height) : undefined;
   const landscape = measured.width >= measured.height;
   const mm: RotatedRect = {
     cx: rect.cx * k,
@@ -318,7 +320,7 @@ export async function openScanSource(files: readonly File[]): Promise<ScanSource
   return {
     pageCount: pages.length,
     analyze: (index) => analyze(pageAt(index), index),
-    extract: (page, rect) => extract(pageAt(page.index), page, rect),
+    extract: (page, rect, snap = true) => extract(pageAt(page.index), page, rect, snap),
     close: closeAll,
   };
 }
