@@ -12,6 +12,7 @@ import type { KvKey } from './kvDoc';
 import { parseProjectRecord, projectFileNames } from './projectRepo';
 
 export const BACKUP_FORMAT = 'tibaeati-backup';
+const LAST_BACKUP_KEY = 'lastBackupAt';
 /**
  * Additive optional fields keep this version. A change an older app cannot read bumps it, and older
  * apps then refuse the file with `newerVersion` ("update the app") instead of "damaged".
@@ -272,7 +273,19 @@ export function createBackup(deps: BackupDeps) {
         .map((row) =>
           row.key === 'settings' ? { ...row, value: withLockFrom(row.value, undefined) } : row,
         );
-      return buildArchive(deps, 'all', await readableRows(db), kv, undefined);
+      const archive = await buildArchive(deps, 'all', await readableRows(db), kv, undefined);
+      // Device-local (not in KV_DOCS): a restored backup must not claim this device was backed up.
+      await db.kv.put({
+        key: LAST_BACKUP_KEY,
+        value: (deps.now ?? (() => new Date()))().toISOString(),
+      });
+      return archive;
+    },
+
+    /** When this device last made a full backup, ISO; undefined when never. */
+    async lastBackupAt(): Promise<string | undefined> {
+      const value = (await db.kv.get(LAST_BACKUP_KEY))?.value;
+      return typeof value === 'string' ? value : undefined;
     },
 
     /**

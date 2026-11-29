@@ -20,3 +20,10 @@ export async function storageStatus(): Promise<StorageStatus> {
   ]);
   return { persisted, usageBytes: estimate.usage, quotaBytes: estimate.quota };
 }
+
+/** Running as an installed app: Home Screen / Dock on WebKit, or an installed PWA elsewhere. */
+export function isInstalledApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return iosStandalone || window.matchMedia('(display-mode: standalone)').matches;
+}

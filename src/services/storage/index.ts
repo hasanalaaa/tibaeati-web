@@ -44,7 +44,7 @@ export const storage = (): Storage => (shared ??= createStorage());
 export { createAutosaver, flushOnPageHide, AUTOSAVE_DELAY_MS } from './autosave';
 export { EDITOR_LOCK, sweepWhenIdle } from './blobGc';
 export type { Autosaver } from './autosave';
-export { requestPersistence, storageStatus } from './persistence';
+export { isInstalledApp, requestPersistence, storageStatus } from './persistence';
 export type { StorageStatus } from './persistence';
 export { liveQuery } from 'dexie';
 export type { ProjectListing, ProjectSummary, QuarantinedRecord, SaveOptions } from './projectRepo';

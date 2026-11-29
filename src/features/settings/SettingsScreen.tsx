@@ -5,6 +5,7 @@ import { Button, Screen } from '@/ui';
 import { BackupSection } from './BackupSection';
 import { PrivacySection } from './PrivacySection';
 import { Section } from './Section';
+import { DiagnosticsSection } from './DiagnosticsSection';
 import { StorageSection } from './StorageSection';
 
 type Appearance = 'system' | 'light' | 'dark';
@@ -80,6 +81,7 @@ export function SettingsScreen({
             <Button onClick={onUpdate}>{t('settings.update.apply')}</Button>
           ) : null}
         </Section>
+        <DiagnosticsSection />
         <Section title={t('settings.version')}>
           <p className="mb-1 font-semibold">{t('app.name')}</p>
           <p className="mb-2 text-sm text-fg-muted">{t('settings.appDescription')}</p>

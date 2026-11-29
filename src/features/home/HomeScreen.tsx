@@ -2,6 +2,7 @@ import { Link, useLocation } from 'wouter';
 import { useT } from '@/app/i18n';
 import { MODE_IDS } from '@/domain/modes';
 import { Card, IconButton, Screen } from '@/ui';
+import { BackupReminder } from './BackupReminder';
 import { Dashboard } from './Dashboard';
 
 // 'documents' stays a valid mode so saved document projects still open from the library; owner removed it from home (2026-11-29).
@@ -62,6 +63,7 @@ export function HomeScreen() {
       }
     >
       <p className="mb-4 text-fg-muted">{t('home.dashboard.subtitle')}</p>
+      <BackupReminder />
       <Dashboard />
       <ul className="grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {HOME_MODES.map((id) => (

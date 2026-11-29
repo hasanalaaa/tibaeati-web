@@ -70,3 +70,21 @@ describe('blob GC', () => {
     expect(await s.blobs.has(inBroken)).toBe(true);
   });
 });
+
+describe('storage usage and backup age', () => {
+  it('sums each project once per file, largest first, and records when this device backed up', async () => {
+    const s = setup();
+    const big = await s.blobs.put(new Blob([new Uint8Array(300)]), { mimeType: 'image/jpeg' });
+    const small = await s.blobs.put(new Blob([new Uint8Array(20)]), { mimeType: 'image/jpeg' });
+    const a = projectUsing(big);
+    await s.projects.save({ ...a, name: 'A', cards: [...a.cards, ...a.cards] });
+    await s.projects.save({ ...projectUsing(small), name: 'B' });
+    expect((await s.projects.usage()).map((p) => [p.name, p.bytes])).toEqual([
+      ['A', 300],
+      ['B', 20],
+    ]);
+    expect(await s.backup.lastBackupAt()).toBeUndefined();
+    await s.backup.exportAll();
+    expect(await s.backup.lastBackupAt()).toBe(now().toISOString());
+  });
+});

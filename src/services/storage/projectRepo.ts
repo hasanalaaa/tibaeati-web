@@ -143,6 +143,23 @@ export function createProjectRepo(db: TibaeatiDb, deps: ProjectRepoDeps = {}) {
   }
 
   return {
+    /** Stored bytes per readable project, largest first; a file two projects share counts in both. */
+    async usage(): Promise<{ id: string; name: string; bytes: number }[]> {
+      const sizes = new Map<string, number>();
+      await db.blobs.each((row) => {
+        sizes.set(row.fileName, row.byteLength);
+      });
+      const out: { id: string; name: string; bytes: number }[] = [];
+      await db.projects.each((row) => {
+        const parsed = parseProjectRecord(row);
+        if (!parsed.ok) return;
+        let bytes = 0;
+        for (const name of new Set(projectFileNames(parsed.project))) bytes += sizes.get(name) ?? 0;
+        out.push({ id: parsed.project.id, name: parsed.project.name, bytes });
+      });
+      return out.sort((a, b) => b.bytes - a.bytes);
+    },
+
     async list(): Promise<ProjectListing> {
       const [rows, versionKeys] = await Promise.all([
         db.projects.orderBy('updatedAt').reverse().toArray(),

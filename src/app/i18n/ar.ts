@@ -236,6 +236,15 @@ export const ar = {
   'settings.storage.usage': 'المستخدم {used} من {quota}',
   'settings.storage.usageUnknown': 'تعذر قياس المساحة المستخدمة.',
   'settings.storage.files': '{count} ملف مخزَّن ({size})',
+  'settings.storage.perProject': 'المساحة لكل مشروع',
+  'settings.diagnostics': 'تقرير التشخيص',
+  'settings.diagnostics.body':
+    'يساعد عند الإبلاغ عن مشكلة. يحتوي أرقاماً ورموز أخطاء فقط، بلا أسماء مشاريع أو ملفات أو صور.',
+  'settings.diagnostics.copy': 'نسخ تقرير التشخيص',
+  'settings.diagnostics.copied': 'نُسخ التقرير.',
+  'settings.diagnostics.copyByHand': 'تعذر النسخ تلقائياً؛ انسخ النص أدناه.',
+  'settings.storage.perProjectNote':
+    'الصورة المشتركة بين مشروعين تُحسب في كليهما. الملفات غير المستخدمة تُزال تلقائياً بعد 7 أيام.',
   'settings.storage.persisted': 'التخزين الدائم مفعّل: لن يحذف المتصفح بياناتك عند امتلاء المساحة.',
   'settings.storage.notPersisted':
     'التخزين الدائم غير مفعّل: قد يحذف المتصفح البيانات عند امتلاء المساحة.',

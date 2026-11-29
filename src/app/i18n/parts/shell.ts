@@ -1,5 +1,12 @@
 /** Onboarding, home dashboard, privacy lock (slice S10). Wording from docs/parity/S10-shell.md §5. */
 const ar = {
+  'home.backup.title': 'مشاريعك محفوظة في هذا المتصفح فقط',
+  'home.backup.body':
+    '{count} مشروع غير موجود في أي نسخة احتياطية. قد يحذف المتصفح بيانات الموقع إذا لم يُستخدم فترة.',
+  'home.backup.install':
+    'لحمايتها: أضف التطبيق إلى الشاشة الرئيسية (iPhone/iPad: مشاركة ← إضافة إلى الشاشة الرئيسية؛ Mac: ملف ← إضافة إلى Dock؛ Chrome: تثبيت) واحفظ نسخة احتياطية.',
+  'home.backup.now': 'حفظ نسخة احتياطية',
+  'home.backup.later': 'لاحقاً',
   'home.dashboard.subtitle':
     'بطاقات وصور شخصية وجوازات بقياساتها الفعلية. مشاريعك تُحفظ تلقائياً لتكملها بأي وقت.',
   'install.title': 'جارٍ تثبيت طباعتي على جهازك…',
@@ -59,6 +66,13 @@ const ar = {
 };
 
 const en: Record<keyof typeof ar, string> = {
+  'home.backup.title': 'Your projects live only in this browser',
+  'home.backup.body':
+    '{count} projects are not in any backup. The browser may delete site data that goes unused for a while.',
+  'home.backup.install':
+    'To protect them, add the app to the Home Screen (iPhone/iPad: Share → Add to Home Screen; Mac: File → Add to Dock; Chrome: Install) and save a backup.',
+  'home.backup.now': 'Save a backup',
+  'home.backup.later': 'Later',
   'home.dashboard.subtitle':
     'Cards, portraits and passports at their actual print size. Projects save automatically so you can continue anytime.',
   'install.title': 'Installing Tibaeati on your device…',

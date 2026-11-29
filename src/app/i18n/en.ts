@@ -244,6 +244,15 @@ export const en: Record<keyof typeof ar, string> = {
   'settings.storage.usage': 'Using {used} of {quota}',
   'settings.storage.usageUnknown': 'Storage usage could not be measured.',
   'settings.storage.files': '{count} stored files ({size})',
+  'settings.storage.perProject': 'Space per project',
+  'settings.diagnostics': 'Diagnostic report',
+  'settings.diagnostics.body':
+    'Helps when reporting a problem. It holds numbers and error codes only: no project names, file names or images.',
+  'settings.diagnostics.copy': 'Copy diagnostic report',
+  'settings.diagnostics.copied': 'Report copied.',
+  'settings.diagnostics.copyByHand': 'Could not copy automatically; copy the text below.',
+  'settings.storage.perProjectNote':
+    'An image two projects share counts in both. Unused files are cleaned up automatically after 7 days.',
   'settings.storage.persisted':
     'Persistent storage is on: the browser will not delete your data when space runs low.',
   'settings.storage.notPersisted':

@@ -9,11 +9,16 @@ import { Section } from './Section';
 interface Snapshot {
   status: StorageStatus;
   files: { count: number; bytes: number };
+  perProject: { id: string; name: string; bytes: number }[];
 }
 
 async function loadSnapshot(): Promise<Snapshot> {
-  const [status, files] = await Promise.all([storageStatus(), storage().blobs.usage()]);
-  return { status, files };
+  const [status, files, perProject] = await Promise.all([
+    storageStatus(),
+    storage().blobs.usage(),
+    storage().projects.usage(),
+  ]);
+  return { status, files, perProject };
 }
 
 export function StorageSection() {
@@ -74,6 +79,26 @@ export function StorageSection() {
           </>
         ) : null}
       </div>
+      {snapshot && snapshot.perProject.length > 0 ? (
+        <details className="mt-3">
+          <summary className="focus-ring min-h-11 cursor-pointer py-2 font-semibold">
+            {t('settings.storage.perProject')}
+          </summary>
+          <ul className="mt-1 space-y-1 text-sm">
+            {snapshot.perProject.map((p) => (
+              <li key={p.id} className="flex justify-between gap-3">
+                <span className="truncate">
+                  {p.name.trim() === '' ? t('project.untitled') : p.name}
+                </span>
+                <span dir="ltr" className="shrink-0 text-fg-muted">
+                  {formatBytes(p.bytes, language)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-fg-subtle">{t('settings.storage.perProjectNote')}</p>
+        </details>
+      ) : null}
       {status?.persisted === false ? (
         <Button
           className="mt-3"
