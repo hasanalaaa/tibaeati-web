@@ -1,4 +1,5 @@
 import {
+  loneCardToCrop,
   backgroundColor,
   convexHull,
   detectCards,
@@ -294,5 +295,27 @@ describe('pairBacks', () => {
     const fronts = [card(200, 200), card(200, 900)];
     const backs = [card(205, 290), card(195, 990)]; // page height 1188
     expect(pairBacks(fronts, backs, PAGE, 'y')).toEqual([1, 0]);
+  });
+});
+
+describe('loneCardToCrop', () => {
+  const a4 = { widthMM: 210, heightMM: 297, pxPerMM: 2 };
+  const card = (wMM: number, hMM: number, rectangularity = 0.99) => ({
+    rect: { cx: 100, cy: 100, width: wMM * 2, height: hMM * 2, angle: 0 },
+    rectangularity,
+  });
+
+  it('offers the one clean standard card that leaves margin around it', () => {
+    expect(loneCardToCrop([card(85.6, 54)], a4)).toEqual(card(85.6, 54).rect);
+  });
+
+  it('offers nothing for no card, two, a ragged or odd-sized one, or a picture already cropped', () => {
+    expect(loneCardToCrop([], a4)).toBeUndefined();
+    expect(loneCardToCrop([card(85.6, 54), card(85.6, 54)], a4)).toBeUndefined();
+    expect(loneCardToCrop([card(85.6, 54, 0.85)], a4)).toBeUndefined();
+    expect(loneCardToCrop([card(60, 40)], a4)).toBeUndefined();
+    expect(
+      loneCardToCrop([card(85.6, 54)], { widthMM: 90, heightMM: 58, pxPerMM: 2 }),
+    ).toBeUndefined();
   });
 });

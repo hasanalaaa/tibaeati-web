@@ -420,6 +420,29 @@ export function quadToRect(corners: readonly [Point, Point, Point, Point]): Rota
 const near = (value: number, target: number) =>
   Math.abs(value - target) <= Math.max(2, target * 0.04);
 
+/** EDIT-CROP: a lone card filling more of the picture than this is already cropped well enough. */
+const CROP_MAX_PAGE_SHARE = 0.7;
+/** Below this the outline is not clean enough to cut without asking for corners. */
+const CROP_MIN_RECTANGULARITY = 0.9;
+
+/**
+ * The card to crop a picked picture to: only when exactly one clean card of a standard size was
+ * found and it leaves real margin around it (a scan of the whole glass). The size test keeps a
+ * card design with a box drawn on it (a photo frame) from being taken for a scan.
+ */
+export function loneCardToCrop(
+  cards: readonly DetectedCard[],
+  page: { readonly widthMM: number; readonly heightMM: number; readonly pxPerMM: number },
+): RotatedRect | undefined {
+  const [only, ...rest] = cards;
+  if (!only || rest.length > 0 || only.rectangularity < CROP_MIN_RECTANGULARITY) return undefined;
+  const { width, height } = only.rect;
+  const k = page.pxPerMM;
+  if (!matchStandardSize(width / k, height / k)) return undefined;
+  const pageAreaPx = page.widthMM * k * page.heightMM * k;
+  return width * height <= CROP_MAX_PAGE_SHARE * pageAreaPx ? only.rect : undefined;
+}
+
 /** The standard card size a measured rectangle matches (either orientation), if any. */
 export function matchStandardSize(widthMM: number, heightMM: number): StandardSize | undefined {
   const long = Math.max(widthMM, heightMM);

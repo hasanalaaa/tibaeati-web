@@ -2,6 +2,7 @@ export {
   DEFAULT_ASSUMED_SHORT_SIDE_MM,
   cardFiles,
   cardPng,
+  cropToLoneCard,
   isPdfFile,
   openScanSource,
   pdfPagesAsImages,

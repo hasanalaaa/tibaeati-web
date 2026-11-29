@@ -8,7 +8,8 @@ import { canExport, blockingIssues } from '@/domain/preflight/types';
 import { cardKindTitleKey } from '@/domain/templates';
 import type { CardKind } from '@/domain/templates';
 import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
-import { Button, IconButton, Popover, Screen, useToast } from '@/ui';
+import { cropToLoneCard, type ExtractedCard } from '@/services/scan';
+import { Button, ConfirmDialog, IconButton, Popover, Screen, useToast } from '@/ui';
 import { AdjustSheet } from './AdjustSheet';
 import { BatchSheet } from './BatchSheet';
 import { EnhanceSheet } from './EnhanceSheet';
@@ -41,6 +42,23 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
   const [enhancing, setEnhancing] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [batchKind, setBatchKind] = useState<CardKind | undefined>(undefined);
+  /** EDIT-CROP: a picked picture holding one card with margin around it. */
+  const [cropOffer, setCropOffer] = useState<
+    | {
+        readonly cardId: string;
+        readonly side: Side;
+        readonly fileName: string;
+        readonly card: ExtractedCard;
+        readonly url: string;
+      }
+    | undefined
+  >(undefined);
+  const closeCrop = useCallback(() => {
+    setCropOffer((offer) => {
+      if (offer) URL.revokeObjectURL(offer.url);
+      return undefined;
+    });
+  }, []);
 
   const report = useCallback(
     (result: ImportResult) => {
@@ -66,10 +84,21 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
 
   const setSide = useCallback(
     async (cardId: string, side: Side, files: readonly File[]) => {
+      const picked = files[0];
       const result = await importFiles(files.slice(0, 1));
       report(result);
       const image = result.images[0];
-      if (image) dispatch({ type: 'setImage', cardId, side, image });
+      if (!image || !picked) return;
+      dispatch({ type: 'setImage', cardId, side, image });
+      // Detection only offers; a failure just means no offer.
+      const card = await cropToLoneCard(picked).catch(() => undefined);
+      if (card) {
+        const url = URL.createObjectURL(card.png);
+        setCropOffer((prev) => {
+          if (prev) URL.revokeObjectURL(prev.url);
+          return { cardId, side, fileName: image.fileName, card, url };
+        });
+      }
     },
     [dispatch, importFiles, report],
   );
@@ -490,6 +519,39 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
           }}
         />
       ) : null}
+      <ConfirmDialog
+        open={cropOffer !== undefined}
+        title={t('editor.crop.title')}
+        confirmLabel={t('editor.crop.confirm')}
+        cancelLabel={t('editor.crop.cancel')}
+        onCancel={closeCrop}
+        onConfirm={() => {
+          const offer = cropOffer;
+          closeCrop();
+          if (!offer) return;
+          const card = project.cards.find((c) => c.id === offer.cardId);
+          // The side was changed while the card was being found: the offer is stale.
+          if (!card || imageOf(card, offer.side) !== offer.fileName) return;
+          void importFiles([new File([offer.card.png], 'card.png', { type: 'image/png' })]).then(
+            (result) => {
+              report(result);
+              const image = result.images[0];
+              if (image) {
+                dispatch({ type: 'setImage', cardId: offer.cardId, side: offer.side, image });
+              }
+            },
+          );
+        }}
+      >
+        <p className="mb-3 text-sm">{t('editor.crop.body')}</p>
+        {cropOffer ? (
+          <img
+            src={cropOffer.url}
+            alt={t('editor.crop.preview')}
+            className="mx-auto max-h-48 rounded-md border border-border"
+          />
+        ) : null}
+      </ConfirmDialog>
     </div>
   );
 }

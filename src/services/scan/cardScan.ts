@@ -1,6 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import { DomainError } from '@/domain/errors';
 import {
+  loneCardToCrop,
   matchStandardSize,
   rectCorners,
   type DetectedCard,
@@ -422,6 +423,24 @@ export async function openScanSource(
     extract: (page, rect, snap = true) => extract(pageAt(page.index), page, rect, snap),
     close: closeAll,
   };
+}
+
+/**
+ * EDIT-CROP: the picture's lone card cut out upright, or undefined when the picture holds no card,
+ * several, or one that already fills it. Only the first page of a PDF is looked at, and only a
+ * picture that declares its density (a scan): without it, card sizes cannot be told apart.
+ */
+export async function cropToLoneCard(file: File): Promise<ExtractedCard | undefined> {
+  const source = await openScanSource([file]);
+  try {
+    if (source.pageCount === 0) return undefined;
+    const page = await source.analyze(0);
+    if (page.scale !== 'known') return undefined;
+    const rect = loneCardToCrop(page.cards, { ...page, pxPerMM: page.overviewPxPerMM });
+    return rect && (await source.extract(page, rect));
+  } finally {
+    await source.close();
+  }
 }
 
 // ---- output ----

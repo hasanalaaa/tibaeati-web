@@ -1,4 +1,5 @@
 import { PDFDocument, rgb } from 'pdf-lib';
+import { setPngDpi } from '../src/lib/dpi';
 import { expect, openApp, test } from './fixtures';
 
 const CARD_PT = [(85.6 / 25.4) * 72, (53.98 / 25.4) * 72] as const;
@@ -6,9 +7,12 @@ const CARD_PT = [(85.6 / 25.4) * 72, (53.98 / 25.4) * 72] as const;
 interface Hook {
   storage: () => {
     projects: {
-      get: (id: string) => Promise<{
-        cards: { frontImageFileName?: string; backImageFileName?: string }[];
-      }>;
+      /** Undefined until the first autosave lands. */
+      get: (
+        id: string,
+      ) => Promise<
+        { cards: { frontImageFileName?: string; backImageFileName?: string }[] } | undefined
+      >;
     };
     blobs: { get: (name: string) => Promise<Blob | undefined> };
   };
@@ -70,7 +74,7 @@ test.describe('@p2 IMP-2', () => {
     const stored = async () =>
       page.evaluate(async (pid) => {
         const store = (window as unknown as { __tibaeatiTest: Hook }).__tibaeatiTest.storage();
-        const names = (await store.projects.get(pid)).cards.flatMap((c) =>
+        const names = ((await store.projects.get(pid))?.cards ?? []).flatMap((c) =>
           [c.frontImageFileName, c.backImageFileName].filter((n): n is string => !!n),
         );
         return Promise.all(
@@ -96,5 +100,60 @@ test.describe('@p2 IMP-2', () => {
     const files = await stored();
     expect(files).toContainEqual({ ext: 'jpg', dpi: 300 });
     expect(files).toContainEqual({ ext: 'png', dpi: 600 });
+  });
+});
+
+test.describe('@p2 EDIT-CROP', () => {
+  test('a scan of the glass with one card offers to crop to it; yes cuts it out', async ({
+    page,
+  }) => {
+    await openApp(page, '/mode/unifiedOnly');
+    // A4 at 150 dpi, one unified card slightly tilted on the lid.
+    const base64 = await page.evaluate(async () => {
+      const p = 150 / 25.4;
+      const canvas = new OffscreenCanvas(Math.round(210 * p), Math.round(297 * p));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('2d context unavailable');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(100 * p, 120 * p);
+      ctx.rotate(0.05);
+      ctx.fillStyle = '#1c4f8f';
+      ctx.fillRect((-85.6 / 2) * p, (-53.98 / 2) * p, 85.6 * p, 53.98 * p);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+      let binary = '';
+      for (const b of bytes) binary += String.fromCharCode(b);
+      return btoa(binary);
+    });
+    const png = setPngDpi(new Uint8Array(Buffer.from(base64, 'base64')), 150);
+    await page
+      .locator('article input[type=file]:not([capture])')
+      .first()
+      .setInputFiles({ name: 'glass.png', mimeType: 'image/png', buffer: Buffer.from(png) });
+    const dialog = page.getByRole('dialog', { name: 'قصّ الصورة إلى البطاقة؟' });
+    await expect(dialog).toBeVisible({ timeout: 20_000 });
+    await expect(dialog.getByRole('img', { name: 'البطاقة بعد القص' })).toBeVisible();
+    const projectId = /#\/project\/([^/?]+)/.exec(page.url())?.[1] ?? '';
+    const frontSize = () =>
+      page.evaluate(async (pid) => {
+        const store = (window as unknown as { __tibaeatiTest: Hook }).__tibaeatiTest.storage();
+        const name = (await store.projects.get(pid))?.cards[0]?.frontImageFileName;
+        const blob = name ? await store.blobs.get(name) : undefined;
+        if (!blob) return [0, 0];
+        const bitmap = await createImageBitmap(blob);
+        return [bitmap.width, bitmap.height];
+      }, projectId);
+    await dialog.getByRole('button', { name: 'قصّ إلى البطاقة' }).click();
+    await expect(dialog).toBeHidden();
+    // Snapped to the unified size at 150 dpi: 506 × 319 px, give or take a pixel.
+    await expect
+      .poll(
+        async () => {
+          const [w = 0, h = 0] = await frontSize();
+          return Math.abs(w - 506) <= 1 && Math.abs(h - 319) <= 1;
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
   });
 });
