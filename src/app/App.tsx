@@ -32,6 +32,10 @@ const ScannedScreen = lazy(() =>
 const WizardScreen = lazy(() =>
   import('@/features/scan').then((m) => ({ default: m.WizardScreen })),
 );
+// F1 labelling tool: dev server only, so production bundles drop it entirely.
+const LabelScreen = import.meta.env.DEV
+  ? lazy(() => import('@/features/devlabel/LabelScreen').then((m) => ({ default: m.LabelScreen })))
+  : undefined;
 import { AppNav } from './AppNav';
 import { NewerDataBanner } from './NewerDataBanner';
 import { useAppearance } from './appearance';
@@ -102,6 +106,7 @@ function Routes() {
               {(params) => <WizardScreen printerId={params.printerId} />}
             </Route>
             <Route path="/settings" component={Settings} />
+            {LabelScreen ? <Route path="/dev/label" component={LabelScreen} /> : null}
             <Route component={NotFoundScreen} />
           </Switch>
         </Suspense>

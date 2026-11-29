@@ -8,3 +8,4 @@ playwright-report
 e2e/__screens__
 
 .wrangler
+eval-results

@@ -12,7 +12,17 @@ const ban = (message, ...patterns) => ({
 });
 
 export default tseslint.config(
-  { ignores: ['dist', 'dist-e2e', 'coverage', 'dev-dist', 'test-results', 'playwright-report'] },
+  {
+    ignores: [
+      'dist',
+      'dist-e2e',
+      'coverage',
+      'dev-dist',
+      'test-results',
+      'playwright-report',
+      'eval-results',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
@@ -37,7 +47,14 @@ export default tseslint.config(
     },
   },
   {
-    files: ['eslint.config.js', 'vite.config.ts', 'playwright.config.ts', 'e2e/**'],
+    files: [
+      'eslint.config.js',
+      'vite.config.ts',
+      'playwright.config.ts',
+      'playwright.eval.config.ts',
+      'e2e/**',
+      'eval/**',
+    ],
     languageOptions: { globals: globals.node },
   },
   {

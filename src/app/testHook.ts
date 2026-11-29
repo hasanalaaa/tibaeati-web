@@ -5,6 +5,11 @@ import type { CardKind } from '@/domain/templates';
 import type { ProjectMode } from '@/domain/modes';
 import { enhanceImage, scanQuality } from '@/services/image';
 import { storage } from '@/services/storage';
+import { syntheticCorpus } from '@/domain/eval/corpus';
+import type { Quad } from '@/domain/eval/match';
+import { markdownReport, summarize } from '@/domain/eval/metrics';
+import type { PageResult } from '@/domain/eval/metrics';
+import { detectQuads, evalSyntheticCase, scorePage } from './evalHarness';
 
 export interface SeedCard {
   readonly kind: CardKind;
@@ -50,8 +55,46 @@ async function seedCards(input: {
   return project.id;
 }
 
+/** F1: one synthetic case by id, scored against its known truth. */
+async function evalSynthetic(id: string): Promise<PageResult> {
+  const c = syntheticCorpus().find((x) => x.id === id);
+  if (!c) throw new Error(`unknown case ${id}`);
+  return evalSyntheticCase(c);
+}
+
+/** F1: one of the owner's labelled scans (labels in mm, as /dev/label writes them). */
+async function evalLabelled(input: {
+  readonly name: string;
+  readonly type: string;
+  readonly base64: string;
+  readonly cards: readonly Quad[];
+}): Promise<PageResult> {
+  const bytes = Uint8Array.from(atob(input.base64), (ch) => ch.charCodeAt(0));
+  const file = new File([bytes], input.name, { type: input.type });
+  return scorePage(
+    input.name,
+    input.cards.length > 0 ? 'cards' : 'blank',
+    input.cards,
+    await detectQuads(file),
+  );
+}
+
 export function installTestHook(): void {
   Object.assign(window, {
-    __tibaeatiTest: { storage, seedCards, syntheticImage, render: { enhanceImage, scanQuality } },
+    __tibaeatiTest: {
+      storage,
+      seedCards,
+      syntheticImage,
+      render: { enhanceImage, scanQuality },
+      eval: {
+        caseIds: () => syntheticCorpus().map((x) => x.id),
+        synthetic: evalSynthetic,
+        labelled: evalLabelled,
+        report: (title: string, split: string, results: readonly PageResult[]) => {
+          const summary = summarize(results);
+          return { summary, markdown: markdownReport(title, split, summary, results) };
+        },
+      },
+    },
   });
 }
