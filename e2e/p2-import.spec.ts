@@ -203,3 +203,124 @@ test.describe('@p2 ENH-2', () => {
       .toBe(true);
   });
 });
+
+test.describe('@p2 DOCSCAN', () => {
+  test('a camera photo survives a reload, is outlined by taps alone and flattened; undo restores it', async ({
+    page,
+  }) => {
+    await openApp(page, '/mode/unifiedOnly');
+    // An image elsewhere first, so the project is saved and a reload comes back to it.
+    await page
+      .locator('article input[type=file]:not([capture])')
+      .nth(1)
+      .setInputFiles(await imageFile(page, '#1c898f'));
+    await expect(page).toHaveURL(/#\/project\//, { timeout: 15_000 });
+    const projectId = /#\/project\/([^/?]+)/.exec(page.url())?.[1] ?? '';
+
+    // The camera "reloads the page": the target side is remembered and offered again.
+    const first = page.locator('article').first();
+    const dropped = page.waitForEvent('filechooser');
+    await first.getByRole('button', { name: 'مسح بالكاميرا' }).click();
+    await dropped;
+    await page.reload();
+    const banner = page.getByRole('region', { name: 'متابعة المسح بالكاميرا' });
+    await expect(banner).toBeVisible();
+
+    // A 1600 × 1200 phone photo: grainy table, the card seen at an angle (a trapezoid).
+    const PHOTO = { width: 1600, height: 1200 };
+    const corners = [
+      [420, 330],
+      [1230, 360],
+      [1290, 860],
+      [370, 830],
+    ] as const;
+    const base64 = await page.evaluate(
+      async ([w, h, quad]) => {
+        const canvas = new OffscreenCanvas(w, h);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('2d context unavailable');
+        const img = ctx.createImageData(w, h);
+        let seed = 5;
+        for (let i = 0; i < img.data.length; i += 4) {
+          seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
+          const v = 90 + ((seed >> 8) % 20);
+          img.data.set([v + 20, v + 8, v, 255], i);
+        }
+        ctx.putImageData(img, 0, 0);
+        ctx.fillStyle = '#f2f2ee';
+        ctx.beginPath();
+        quad.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#28323c';
+        ctx.fillRect(700, 520, 380, 30);
+        ctx.fillRect(700, 600, 300, 30);
+        const bytes = new Uint8Array(
+          await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer(),
+        );
+        let binary = '';
+        for (const b of bytes) binary += String.fromCharCode(b);
+        return btoa(binary);
+      },
+      [PHOTO.width, PHOTO.height, corners] as const,
+    );
+    const chooser = page.waitForEvent('filechooser');
+    await banner.getByRole('button', { name: 'التقاط مرة أخرى' }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      buffer: Buffer.from(base64, 'base64'),
+    });
+    await expect(banner).toBeHidden();
+
+    const frontSize = () =>
+      page.evaluate(async (pid) => {
+        const store = (window as unknown as { __tibaeatiTest: Hook }).__tibaeatiTest.storage();
+        const name = (await store.projects.get(pid))?.cards[0]?.frontImageFileName;
+        const blob = name ? await store.blobs.get(name) : undefined;
+        if (!blob) return [0, 0];
+        const bitmap = await createImageBitmap(blob);
+        return [bitmap.width, bitmap.height];
+      }, projectId);
+
+    const dialog = page.getByRole('dialog', { name: 'حدّد حواف البطاقة' });
+    await expect(dialog).toBeVisible({ timeout: 20_000 });
+    // One outline, always selected: no add or delete.
+    await expect(dialog.getByRole('button', { name: 'إضافة صندوق' })).toHaveCount(0);
+    const photoButton = dialog.getByRole('button', { name: /^الصفحة:/ });
+    const tapPhoto = async ([x, y]: readonly [number, number]) => {
+      const box = await photoButton.boundingBox();
+      if (!box) throw new Error('photo not laid out');
+      await photoButton.click({
+        position: { x: (x / PHOTO.width) * box.width, y: (y / PHOTO.height) * box.height },
+      });
+    };
+    // Found on its own: each corner handle already sits on the true corner.
+    for (const [i, [x, y]] of corners.entries()) {
+      const handle = await dialog
+        .getByRole('button', { name: `الزاوية ${String(i + 1)} من الصندوق 1` })
+        .boundingBox();
+      const box = await photoButton.boundingBox();
+      if (!handle || !box) throw new Error('not laid out');
+      const px = ((handle.x + handle.width / 2 - box.x) / box.width) * PHOTO.width;
+      const py = ((handle.y + handle.height / 2 - box.y) / box.height) * PHOTO.height;
+      expect(Math.hypot(px - x, py - y)).toBeLessThan(0.01 * PHOTO.width);
+    }
+    // Tap-only editing: corner 1 to a wrong spot, then back onto the card's corner.
+    // A placed corner stays chosen, so the second tap moves it again.
+    await dialog.getByRole('button', { name: 'الزاوية 1 من الصندوق 1' }).click();
+    await tapPhoto([800, 450]);
+    await tapPhoto(corners[0]);
+    await dialog.getByRole('button', { name: 'تطبيق' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/سُوّيت الصورة على مقاس القالب المختار/)).toBeVisible({
+      timeout: 20_000,
+    });
+    // The unified card at 300 dpi (the photo holds under 600 dpi of detail).
+    await expect.poll(frontSize, { timeout: 15_000 }).toEqual([1011, 638]);
+    await page.getByRole('button', { name: 'تراجع' }).click();
+    await expect.poll(frontSize, { timeout: 15_000 }).toEqual([PHOTO.width, PHOTO.height]);
+  });
+});

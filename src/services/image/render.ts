@@ -10,7 +10,8 @@ import {
   type TextStyle,
 } from './canvasOps';
 import { EXPORT_JPEG_QUALITY } from './placement';
-import { executeScan, type ScanJob, type ScanResult } from './scanOps';
+import { executeScan, type DocOutline, type ScanJob, type ScanResult } from './scanOps';
+import type { Quad } from '@/domain/scan/perspective';
 import type { DetectedCard } from '@/domain/scan/cards';
 import type { EnhanceOptions } from '@/domain/scan/enhance';
 import type { QualityMetrics } from '@/domain/scan/metrics';
@@ -290,6 +291,20 @@ export function findCards(overview: Blob, pxPerMM: number): Promise<readonly Det
 /** A deskewed card as a lossless PNG, resampled once with Lanczos-3 (plan §5.1-6). */
 export function warpCard(job: Omit<Extract<ScanJob, { kind: 'warp' }>, 'kind'>): Promise<Blob> {
   return enqueue<Blob>({ kind: 'scan', job: { kind: 'warp', ...job } });
+}
+
+/** DOCSCAN: where the card lies in a photo (an inset starting box when unsure). */
+export function findDocument(blob: Blob, aspect: number): Promise<DocOutline> {
+  return enqueue<DocOutline>({ kind: 'scan', job: { kind: 'docQuad', blob, aspect } });
+}
+
+/** DOCSCAN: the card inside `quad` flattened to the template's size, as a lossless PNG. */
+export function flattenDocument(
+  blob: Blob,
+  quad: Quad,
+  card: { readonly longMM: number; readonly shortMM: number },
+): Promise<Blob> {
+  return enqueue<Blob>({ kind: 'scan', job: { kind: 'docWarp', blob, quad, card } });
 }
 
 /** Stored images are immutable, so the grade is cached per file name (Swift caps 400 entries). */

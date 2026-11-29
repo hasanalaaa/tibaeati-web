@@ -11,6 +11,8 @@ export { TextField } from './TextField';
 export { ToastProvider, useToast } from './Toast';
 export { NumberField } from './NumberField';
 export { Popover } from './Popover';
+export { QuadEditor } from './QuadEditor';
+export type { Corners, EditorBox, QuadLabelKey } from './QuadEditor';
 export { SegmentedControl } from './SegmentedControl';
 export type { SegmentedOption } from './SegmentedControl';
 export { SelectField } from './SelectField';

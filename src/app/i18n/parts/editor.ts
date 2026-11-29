@@ -86,6 +86,17 @@ const ar = {
   'editor.crop.confirm': 'قصّ إلى البطاقة',
   'editor.crop.cancel': 'إبقاء الصورة كما هي',
   'editor.crop.preview': 'البطاقة بعد القص',
+  'editor.scan.title': 'حدّد حواف البطاقة',
+  'editor.scan.status.card':
+    'اضغط إحدى زوايا البطاقة ثم مكانها الصحيح في الصورة، أو اسحبها، أو حرّك الإطار كله بالأسهم.',
+  'editor.scan.status.corner': 'الزاوية {c}: اضغط مكانها الصحيح في الصورة، أو حرّكها بالأسهم.',
+  'editor.scan.fitting': 'نسوّي البطاقة على مقاس القالب…',
+  'editor.scan.fitted':
+    'سُوّيت الصورة على مقاس القالب المختار. للرجوع إلى الصورة الأصلية اضغط تراجع.',
+  'editor.scan.failed': 'تعذّرت تسوية البطاقة؛ بقيت الصورة كما التُقطت.',
+  'editor.scan.resumeTitle': 'متابعة المسح بالكاميرا',
+  'editor.scan.resume': 'أُعيد تحميل الصفحة أثناء فتح الكاميرا، فلم تصل الصورة. التقطها مرة أخرى.',
+  'editor.scan.retake': 'التقاط مرة أخرى',
   'editor.import.duplicates': 'تم رفض {count} صورة مكررة أثناء الاستيراد.',
   'editor.cards.max': 'وصل المشروع إلى الحد الأقصى للبطاقات.',
   'editor.preview.failed': 'تعذّر تجهيز المعاينة بسبب فحص ما قبل الطباعة.',
@@ -228,6 +239,18 @@ const en: Record<keyof typeof ar, string> = {
   'editor.crop.confirm': 'Crop to the card',
   'editor.crop.cancel': 'Keep the picture as is',
   'editor.crop.preview': 'The card after cropping',
+  'editor.scan.title': 'Mark the card edges',
+  'editor.scan.status.card':
+    'Tap a corner of the card, then its true spot in the photo, or drag it, or move the whole outline with the arrows.',
+  'editor.scan.status.corner':
+    'Corner {c}: tap its true spot in the photo, or nudge it with the arrows.',
+  'editor.scan.fitting': 'Fitting the card to the template…',
+  'editor.scan.fitted': 'Fitted to the chosen template. Undo brings back the original photo.',
+  'editor.scan.failed': 'The card could not be flattened; the photo stays as taken.',
+  'editor.scan.resumeTitle': 'Resume camera scan',
+  'editor.scan.resume':
+    'The page reloaded while the camera was open, so the photo did not arrive. Take it again.',
+  'editor.scan.retake': 'Take again',
   'editor.import.duplicates': '{count} duplicate image(s) were rejected during import.',
   'editor.cards.max': 'This project has reached the maximum card count.',
   'editor.preview.failed': 'The preview could not be prepared because preflight failed.',

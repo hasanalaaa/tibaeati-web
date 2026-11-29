@@ -15,6 +15,8 @@ export {
 export {
   enhanceImage,
   findCards,
+  findDocument,
+  flattenDocument,
   isLowGrade,
   qualityMetrics,
   scanQuality,
@@ -30,3 +32,4 @@ export {
   type TextRaster,
   type TextStyle,
 } from './render';
+export type { DocOutline } from './scanOps';

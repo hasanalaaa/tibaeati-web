@@ -26,9 +26,18 @@ import {
   type ScanSource,
 } from '@/services/scan';
 import { storage } from '@/services/storage';
-import { Button, Card, IconButton, Screen, SegmentedControl, Toggle } from '@/ui';
+import {
+  Button,
+  Card,
+  IconButton,
+  QuadEditor,
+  Screen,
+  SegmentedControl,
+  Toggle,
+  type Corners,
+  type EditorBox,
+} from '@/ui';
 import { groupPieces, modeForKinds, type Group, type Pairing } from './groups';
-import { QuadEditor, type Corners, type EditorBox } from './QuadEditor';
 
 interface Piece {
   readonly key: string;
@@ -788,6 +797,7 @@ export function ScannedScreen() {
           widthMM={editingView.page.widthMM}
           heightMM={editingView.page.heightMM}
           boxes={editingBoxes}
+          label={(key, params) => t(`scanned.edit.${key}`, params)}
           onApply={(boxes) => {
             applyEdit(editingView.page.index, boxes);
           }}

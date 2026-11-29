@@ -1,10 +1,12 @@
-// SCAN-EDITOR (plan §5.1-1): fix what detection got wrong on one scanned page. Everything works by
-// taps alone (WCAG 2.5.7): tap a box, tap a corner, tap its new spot, or nudge with the arrows.
-// Dragging a corner with the loupe is the faster extra. Coordinates are millimetres on the page.
+// SCAN-EDITOR (plan §5.1-1) and DOCSCAN (§5.5-3): fix what detection got wrong on one page or
+// photo. Everything works by taps alone (WCAG 2.5.7): tap a box, tap a corner, tap its new spot, or
+// nudge with the arrows. Dragging a corner with the loupe is the faster extra. Coordinates are
+// millimetres on the page.
 import { useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { useT } from '@/app/i18n';
-import { Button, IconButton, Sheet } from '@/ui';
+import { Button } from './Button';
+import { IconButton } from './IconButton';
+import { Sheet } from './Sheet';
 
 type XY = readonly [number, number];
 export type Corners = readonly [XY, XY, XY, XY];
@@ -18,6 +20,25 @@ export interface EditorBox {
   readonly source?: number;
 }
 
+export type QuadLabelKey =
+  | 'cancel'
+  | 'apply'
+  | 'add'
+  | 'delete'
+  | 'zoom'
+  | 'move'
+  | 'left'
+  | 'right'
+  | 'up'
+  | 'down'
+  | 'boxes'
+  | 'box'
+  | 'page'
+  | 'corner'
+  | 'status.none'
+  | 'status.box'
+  | 'status.corner';
+
 interface Props {
   readonly open: boolean;
   readonly title: string;
@@ -25,6 +46,10 @@ interface Props {
   readonly widthMM: number;
   readonly heightMM: number;
   readonly boxes: readonly EditorBox[];
+  /** One outline that is always selected (DOCSCAN): no adding, deleting or box chips. */
+  readonly single?: boolean;
+  /** Text for each control; `n` = box number, `c` = corner number, `z` = zoom. */
+  readonly label: (key: QuadLabelKey, params?: Readonly<Record<string, number>>) => string;
   readonly onApply: (boxes: readonly EditorBox[]) => void;
   readonly onClose: () => void;
 }
@@ -84,11 +109,11 @@ interface Drag {
 }
 
 export function QuadEditor(props: Props) {
-  const t = useT();
-  const { open, widthMM, heightMM } = props;
+  const { label: t } = props;
+  const { open, widthMM, heightMM, single = false } = props;
   // Mounted only while open: a fresh copy each time, and Cancel simply drops it.
   const [boxes, setBoxes] = useState<readonly EditorBox[]>(props.boxes);
-  const [selected, setSelected] = useState<number>();
+  const [selected, setSelected] = useState<number | undefined>(single ? 0 : undefined);
   const [armed, setArmed] = useState<number>();
   const [zoom, setZoom] = useState<(typeof ZOOMS)[number]>(1);
   const [loupe, setLoupe] = useState<{ x: number; y: number; at: XY; stageW: number }>();
@@ -125,7 +150,7 @@ export function QuadEditor(props: Props) {
       const best = hit === undefined ? undefined : boxes[hit];
       if (contains(b.corners, at) && (!best || area(b.corners) < area(best.corners))) hit = i;
     });
-    setSelected(hit);
+    setSelected(single ? 0 : hit);
     setArmed(undefined);
   };
 
@@ -214,10 +239,10 @@ export function QuadEditor(props: Props) {
 
   const status =
     box === undefined
-      ? t('scanned.edit.status.none')
+      ? t('status.none')
       : armed === undefined
-        ? t('scanned.edit.status.box', { n: (selected ?? 0) + 1 })
-        : t('scanned.edit.status.corner', { c: armed + 1, n: (selected ?? 0) + 1 });
+        ? t('status.box', { n: (selected ?? 0) + 1 })
+        : t('status.corner', { c: armed + 1, n: (selected ?? 0) + 1 });
 
   const strokeMM = 0.6 / zoom;
   const arrows = [
@@ -232,19 +257,19 @@ export function QuadEditor(props: Props) {
       open={open}
       onClose={props.onClose}
       title={props.title}
-      closeLabel={t('scanned.edit.cancel')}
+      closeLabel={t('cancel')}
       variant="full"
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" onClick={props.onClose}>
-            {t('scanned.edit.cancel')}
+            {t('cancel')}
           </Button>
           <Button
             onClick={() => {
               props.onApply(boxes);
             }}
           >
-            {t('scanned.edit.apply')}
+            {t('apply')}
           </Button>
         </div>
       }
@@ -254,25 +279,29 @@ export function QuadEditor(props: Props) {
           {status}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={addBox}>
-            {t('scanned.edit.add')}
-          </Button>
-          <Button variant="secondary" disabled={box === undefined} onClick={deleteBox}>
-            {t('scanned.edit.delete')}
-          </Button>
+          {single ? null : (
+            <>
+              <Button variant="secondary" onClick={addBox}>
+                {t('add')}
+              </Button>
+              <Button variant="secondary" disabled={box === undefined} onClick={deleteBox}>
+                {t('delete')}
+              </Button>
+            </>
+          )}
           <Button
             variant="ghost"
             onClick={() => {
               setZoom((z) => ZOOMS[(ZOOMS.indexOf(z) + 1) % ZOOMS.length] ?? 1);
             }}
           >
-            {t('scanned.edit.zoom', { z: zoom })}
+            {t('zoom', { z: zoom })}
           </Button>
-          <div dir="ltr" className="flex gap-1" role="group" aria-label={t('scanned.edit.move')}>
+          <div dir="ltr" className="flex gap-1" role="group" aria-label={t('move')}>
             {arrows.map(([dir, dx, dy, path]) => (
               <IconButton
                 key={dir}
-                label={t(`scanned.edit.${dir}`)}
+                label={t(dir)}
                 disabled={box === undefined}
                 onClick={() => {
                   nudge(dx, dy);
@@ -295,8 +324,8 @@ export function QuadEditor(props: Props) {
             ))}
           </div>
         </div>
-        {boxes.length > 0 ? (
-          <div className="flex flex-wrap gap-1" role="group" aria-label={t('scanned.edit.boxes')}>
+        {boxes.length > 0 && !single ? (
+          <div className="flex flex-wrap gap-1" role="group" aria-label={t('boxes')}>
             {boxes.map((_, i) => (
               <Button
                 key={i}
@@ -307,7 +336,7 @@ export function QuadEditor(props: Props) {
                   setArmed(undefined);
                 }}
               >
-                {t('scanned.edit.box', { n: i + 1 })}
+                {t('box', { n: i + 1 })}
               </Button>
             ))}
           </div>
@@ -329,7 +358,7 @@ export function QuadEditor(props: Props) {
             <button
               type="button"
               className="block w-full cursor-crosshair"
-              aria-label={t('scanned.edit.page')}
+              aria-label={t('page')}
               onClick={(event) => {
                 tapPage(event.clientX, event.clientY);
               }}
@@ -361,7 +390,7 @@ export function QuadEditor(props: Props) {
                   <button
                     key={c}
                     type="button"
-                    aria-label={t('scanned.edit.corner', { c: c + 1, n: selected + 1 })}
+                    aria-label={t('corner', { c: c + 1, n: selected + 1 })}
                     aria-pressed={armed === c}
                     className={`absolute flex size-11 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full ${armed === c ? 'bg-accent/30' : ''}`}
                     style={{

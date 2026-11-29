@@ -8,8 +8,19 @@ import { canExport, blockingIssues } from '@/domain/preflight/types';
 import { LOCKED_TEMPLATES, cardKindTitleKey } from '@/domain/templates';
 import type { CardKind } from '@/domain/templates';
 import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
+import { orderCorners } from '@/domain/scan/docQuad';
+import { findDocument, flattenDocument, type DocOutline } from '@/services/image';
 import { cropToLoneCard, type ExtractedCard } from '@/services/scan';
-import { Button, ConfirmDialog, IconButton, Popover, Screen, useToast } from '@/ui';
+import {
+  Button,
+  ConfirmDialog,
+  IconButton,
+  Popover,
+  QuadEditor,
+  Screen,
+  useToast,
+  type Corners,
+} from '@/ui';
 import { AdjustSheet } from './AdjustSheet';
 import { BatchSheet } from './BatchSheet';
 import { EnhanceSheet } from './EnhanceSheet';
@@ -30,10 +41,58 @@ import { cardAspect } from './model/placementMath';
 import { editorWarnings } from './model/warnings';
 import type { ImportResult, ProjectEditor } from './useProjectEditor';
 
-const cardLongSideMM = (kind: CardKind): number => {
+const cardMM = (kind: CardKind) => {
   const t = LOCKED_TEMPLATES[kind];
-  return Math.max(t.widthMicrometres, t.heightMicrometres) / 1000;
+  const a = t.widthMicrometres / 1000;
+  const b = t.heightMicrometres / 1000;
+  return { longMM: Math.max(a, b), shortMM: Math.min(a, b) };
 };
+
+/** DOCSCAN: the side a camera photo is for, kept across a reload the camera may cause. */
+interface PendingScan {
+  readonly projectId: string;
+  readonly cardId: string;
+  readonly side: Side;
+}
+const PENDING_SCAN_KEY = 'tibaeati.pendingScan';
+
+function readPendingScan(): PendingScan | undefined {
+  try {
+    const raw = sessionStorage.getItem(PENDING_SCAN_KEY);
+    const value: unknown = raw === null ? undefined : JSON.parse(raw);
+    if (typeof value !== 'object' || value === null) return undefined;
+    const { projectId, cardId, side } = value as Record<string, unknown>;
+    return typeof projectId === 'string' &&
+      typeof cardId === 'string' &&
+      (side === 'front' || side === 'back')
+      ? { projectId, cardId, side }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writePendingScan(pending: PendingScan | undefined): void {
+  try {
+    if (pending) sessionStorage.setItem(PENDING_SCAN_KEY, JSON.stringify(pending));
+    else sessionStorage.removeItem(PENDING_SCAN_KEY);
+  } catch {
+    // Private mode or blocked storage: only the resume-after-reload convenience is lost.
+  }
+}
+
+/** The outline in editor units: the photo scaled so the card is about its real size in mm. */
+function outlineUnits(outline: DocOutline, longMM: number) {
+  type P = readonly [number, number];
+  const square = ([x, y]: P): P => [x, y / outline.aspect];
+  const [tl, tr, br, bl] = outline.quad.map(square) as unknown as Corners;
+  const d = (p: P, q: P) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const long = Math.max((d(tl, tr) + d(bl, br)) / 2, (d(tl, bl) + d(tr, br)) / 2);
+  const scale = longMM / Math.max(long, 1e-6);
+  const units = ([x, y]: P): P => [x * scale, y * scale];
+  const corners: Corners = [units(tl), units(tr), units(br), units(bl)];
+  return { width: scale, height: scale / outline.aspect, corners };
+}
 
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -58,6 +117,26 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
       }
     | undefined
   >(undefined);
+  /** DOCSCAN: a camera photo whose card outline is being confirmed. */
+  const [docScan, setDocScan] = useState<
+    | {
+        readonly cardId: string;
+        readonly side: Side;
+        readonly fileName: string;
+        readonly photo: File;
+        readonly url: string;
+        readonly outline: DocOutline;
+        readonly card: ReturnType<typeof cardMM>;
+      }
+    | undefined
+  >(undefined);
+  const [resumeScan, setResumeScan] = useState<PendingScan | undefined>(readPendingScan);
+  const closeDocScan = useCallback(() => {
+    setDocScan((scan) => {
+      if (scan) URL.revokeObjectURL(scan.url);
+      return undefined;
+    });
+  }, []);
   const closeCrop = useCallback(() => {
     setCropOffer((offer) => {
       if (offer) URL.revokeObjectURL(offer.url);
@@ -104,6 +183,29 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
           return { cardId, side, fileName: image.fileName, card, url };
         });
       }
+    },
+    [dispatch, importFiles, report],
+  );
+
+  const scanSide = useCallback(
+    async (cardId: string, kind: CardKind, side: Side, files: readonly File[]) => {
+      writePendingScan(undefined);
+      setResumeScan(undefined);
+      const photo = files[0];
+      const result = await importFiles(files.slice(0, 1));
+      report(result);
+      const image = result.images[0];
+      if (!image || !photo) return;
+      // The photo goes in as taken; flattening replaces it, so it stays one undo away.
+      dispatch({ type: 'setImage', cardId, side, image });
+      const card = cardMM(kind);
+      const outline = await findDocument(photo, card.longMM / card.shortMM).catch(() => undefined);
+      if (!outline) return;
+      const url = URL.createObjectURL(photo);
+      setDocScan((prev) => {
+        if (prev) URL.revokeObjectURL(prev.url);
+        return { cardId, side, fileName: image.fileName, photo, url, outline, card };
+      });
     },
     [dispatch, importFiles, report],
   );
@@ -179,6 +281,11 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
   const adjustCard = adjusting && project.cards.find((c) => c.id === adjusting.cardId);
   const adjustFile = adjustCard ? imageOf(adjustCard, adjusting.side) : undefined;
   const mod = isMac() ? '⌘' : 'Ctrl';
+  const resumeCard =
+    resumeScan?.projectId === project.id
+      ? project.cards.find((c) => c.id === resumeScan.cardId)
+      : undefined;
+  const docUnits = docScan ? outlineUnits(docScan.outline, docScan.card.longMM) : undefined;
 
   return (
     // Page-level drop target; every action also has a button.
@@ -297,6 +404,38 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
           <div className="space-y-4">
             <ProgressPanel completed={completed} total={cards.length} ready={editor.hasAnyImage} />
             <PreflightPanel report={preflight} warnings={warnings} />
+            {resumeScan && resumeCard ? (
+              <section
+                aria-label={t('editor.scan.resumeTitle')}
+                className="space-y-3 rounded-3xl border border-warning bg-warning-soft p-4"
+              >
+                <p className="text-sm">{t('editor.scan.resume')}</p>
+                <div className="flex gap-2">
+                  <FileButton
+                    label={t('editor.scan.retake')}
+                    accept="image/*"
+                    capture="environment"
+                    variant="primary"
+                    onOpen={() => {
+                      writePendingScan(resumeScan);
+                    }}
+                    onFiles={(files) => {
+                      void scanSide(resumeCard.id, resumeCard.kind, resumeScan.side, files);
+                    }}
+                  />
+                  <Button
+                    variant="ghost"
+                    className="flex-1"
+                    onClick={() => {
+                      writePendingScan(undefined);
+                      setResumeScan(undefined);
+                    }}
+                  >
+                    {t('common.dismiss')}
+                  </Button>
+                </div>
+              </section>
+            ) : null}
 
             <h2 className="pt-2 text-lg font-bold">{t('editor.cards.title')}</h2>
             {kinds.map((kind) => {
@@ -382,6 +521,15 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
                         }}
                         onFiles={(side, files) => {
                           void setSide(card.id, side, files);
+                        }}
+                        onScan={(side, files) => {
+                          void scanSide(card.id, card.kind, side, files);
+                        }}
+                        onScanOpen={(side) => {
+                          writePendingScan({ projectId: project.id, cardId: card.id, side });
+                        }}
+                        onScanCancel={() => {
+                          writePendingScan(undefined);
                         }}
                         onRemove={(side) => {
                           dispatch({ type: 'removeImage', cardId: card.id, side });
@@ -502,7 +650,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
         <EnhanceSheet
           key={adjustFile}
           fileName={adjustFile}
-          cardLongSideMM={adjustCard ? cardLongSideMM(adjustCard.kind) : 85.6}
+          cardLongSideMM={adjustCard ? cardMM(adjustCard.kind).longMM : 85.6}
           onClose={() => {
             setEnhancing(false);
           }}
@@ -522,6 +670,48 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
                 }
               },
             );
+          }}
+        />
+      ) : null}
+      {docScan && docUnits ? (
+        <QuadEditor
+          open
+          single
+          title={t('editor.scan.title')}
+          imageUrl={docScan.url}
+          widthMM={docUnits.width}
+          heightMM={docUnits.height}
+          boxes={[{ corners: docUnits.corners, edited: !docScan.outline.detected }]}
+          label={(key, params) =>
+            key === 'status.box' || key === 'status.none'
+              ? t('editor.scan.status.card')
+              : key === 'status.corner'
+                ? t('editor.scan.status.corner', params)
+                : t(`scanned.edit.${key}`, params)
+          }
+          onClose={closeDocScan}
+          onApply={([box]) => {
+            const scan = docScan;
+            closeDocScan();
+            if (!box) return;
+            const quad = orderCorners(
+              box.corners.map(([x, y]) => [x / docUnits.width, y / docUnits.height] as const),
+            );
+            toast.show(t('editor.scan.fitting'));
+            void flattenDocument(scan.photo, quad, scan.card)
+              .then((png) => importFiles([new File([png], 'card.png', { type: 'image/png' })]))
+              .then((result) => {
+                report(result);
+                const image = result.images[0];
+                const card = editor.editor?.project.cards.find((c) => c.id === scan.cardId);
+                // The side changed while flattening: keep what the user put there.
+                if (!image || !card || imageOf(card, scan.side) !== scan.fileName) return;
+                dispatch({ type: 'setImage', cardId: scan.cardId, side: scan.side, image });
+                toast.show(t('editor.scan.fitted'));
+              })
+              .catch(() => {
+                toast.show(t('editor.scan.failed'));
+              });
           }}
         />
       ) : null}

@@ -1,5 +1,11 @@
 import { DomainError } from '@/domain/errors';
 import { detectCards, type DetectedCard } from '@/domain/scan/cards';
+import {
+  DOC_QUAD_MAX_SIDE,
+  DOC_QUAD_MIN_CONFIDENCE,
+  findDocQuad,
+  insetQuad,
+} from '@/domain/scan/docQuad';
 import { enhanceRgba, type EnhanceOptions } from '@/domain/scan/enhance';
 import { detectFrame } from '@/domain/scan/frame';
 import { lumaGrid } from '@/domain/scan/luma';
@@ -11,7 +17,8 @@ import {
 } from '@/domain/scan/metrics';
 import type { ScannedSheet } from '@/domain/scan/pipeline';
 import { QUALITY_MAX_SIDE, analyzeQuality } from '@/domain/scan/quality';
-import { lanczosRotate } from '@/domain/scan/resample';
+import { docWarpSize, lanczosWarp, rectToQuad, type Quad } from '@/domain/scan/perspective';
+import { lanczosRotate, type RgbaImage } from '@/domain/scan/resample';
 import type { ScanQualityReport } from '@/domain/scan/quality';
 import { context2d, createCanvas, encode, release } from './canvasOps';
 import { fitScale, maxJobPixels } from './budget';
@@ -25,6 +32,15 @@ export type ScanJob =
   /** quality@2; `cardLongSideMM` turns pixel widths into millimetres on the printed card. */
   | { readonly kind: 'metrics'; readonly blob: Blob; readonly cardLongSideMM: number }
   | { readonly kind: 'cards'; readonly blob: Blob; readonly pxPerMM: number }
+  /** DOCSCAN: the card's outline in a photo; `aspect` is the chosen card's width / height. */
+  | { readonly kind: 'docQuad'; readonly blob: Blob; readonly aspect: number }
+  | {
+      readonly kind: 'docWarp';
+      readonly blob: Blob;
+      /** In fractions of the photo's width and height. */
+      readonly quad: Quad;
+      readonly card: { readonly longMM: number; readonly shortMM: number };
+    }
   | {
       readonly kind: 'warp';
       /** Opaque RGBA of the source region. */
@@ -38,8 +54,28 @@ export type ScanJob =
       readonly angle: number;
     };
 
+export interface DocOutline {
+  /** In fractions of the photo's width and height. */
+  readonly quad: Quad;
+  /** False: nothing convincing was found and `quad` is the inset starting box. */
+  readonly detected: boolean;
+  /** Photo width / height. */
+  readonly aspect: number;
+}
+
 export type ScanResult =
-  ScannedSheet | ScanQualityReport | QualityMetrics | Blob | readonly DetectedCard[];
+  ScannedSheet | ScanQualityReport | QualityMetrics | Blob | readonly DetectedCard[] | DocOutline;
+
+async function encodePng(image: RgbaImage): Promise<Blob> {
+  const canvas = createCanvas(image.width, image.height);
+  try {
+    const pixels = new ImageData(new Uint8ClampedArray(image.data), image.width, image.height);
+    context2d(canvas).putImageData(pixels, 0, 0);
+    return await encode(canvas, 'image/png');
+  } finally {
+    release(canvas);
+  }
+}
 
 /**
  * Upright RGBA. The browser pre-shrinks to `maxLongest` (cheap, bounds memory); the final
@@ -107,15 +143,33 @@ export async function executeScan(job: ScanJob): Promise<ScanResult> {
     }
     case 'warp': {
       const src = { data: job.rgba, width: job.width, height: job.height };
-      const card = lanczosRotate(src, job.out.width, job.out.height, job.cx, job.cy, job.angle);
-      const canvas = createCanvas(card.width, card.height);
-      try {
-        const pixels = new ImageData(new Uint8ClampedArray(card.data), card.width, card.height);
-        context2d(canvas).putImageData(pixels, 0, 0);
-        return await encode(canvas, 'image/png');
-      } finally {
-        release(canvas);
-      }
+      return encodePng(
+        lanczosRotate(src, job.out.width, job.out.height, job.cx, job.cy, job.angle),
+      );
+    }
+    case 'docQuad': {
+      const img = await rgba(job.blob, DOC_QUAD_MAX_SIDE * 4, maxJobPixels('analysis'));
+      const grid = lumaGrid(img.data, img.width, img.height, DOC_QUAD_MAX_SIDE);
+      const found = findDocQuad(grid, job.aspect);
+      const detected = found !== undefined && found.confidence >= DOC_QUAD_MIN_CONFIDENCE;
+      // Grid pixel centres sit half a pixel in from their edges.
+      const quad = detected
+        ? found.quad.map(([x, y]) => [x + 0.5, y + 0.5] as const)
+        : insetQuad(grid.width, grid.height, job.aspect);
+      const [a, b, c, d] = quad.map(([x, y]) => [x / grid.width, y / grid.height] as const);
+      if (!a || !b || !c || !d) throw new Error('outline needs four corners');
+      return { quad: [a, b, c, d], detected, aspect: img.width / img.height };
+    }
+    case 'docWarp': {
+      // ponytail: one pass over the whole card (≤ 2022 × 1275 out); tile if budgets ever shrink.
+      const img = await rgba(job.blob, Number.POSITIVE_INFINITY, maxJobPixels('analysis'));
+      const [a, b, c, d] = job.quad.map(([x, y]) => [x * img.width, y * img.height] as const);
+      if (!a || !b || !c || !d) throw new Error('outline needs four corners');
+      const quad: Quad = [a, b, c, d];
+      const size = docWarpSize(quad, img.width, img.height, job.card);
+      const h = rectToQuad(size.width, size.height, quad);
+      if (!h) throw new Error('degenerate outline');
+      return encodePng(lanczosWarp(img, size.width, size.height, h, size.shrink));
     }
     case 'enhance': {
       // Card artwork never needs more than the budget allows (85.6 mm at 600 dpi is ~2000 px).

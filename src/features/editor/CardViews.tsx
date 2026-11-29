@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '@/app/i18n';
 import { formatFixed } from '@/domain/format';
@@ -85,6 +85,8 @@ export function FileButton({
   capture,
   variant,
   onFiles,
+  onOpen,
+  onCancel,
 }: {
   readonly label: string;
   readonly accept: string;
@@ -92,11 +94,29 @@ export function FileButton({
   readonly capture?: 'environment';
   readonly variant: 'primary' | 'secondary' | 'ghost';
   readonly onFiles: (files: File[]) => void;
+  /** Right before the picker or camera opens (a camera can reload the page on low memory). */
+  readonly onOpen?: () => void;
+  readonly onCancel?: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = input.current;
+    if (!el || !onCancel) return;
+    el.addEventListener('cancel', onCancel);
+    return () => {
+      el.removeEventListener('cancel', onCancel);
+    };
+  }, [onCancel]);
   return (
     <>
-      <Button variant={variant} className="flex-1" onClick={() => input.current?.click()}>
+      <Button
+        variant={variant}
+        className="flex-1"
+        onClick={() => {
+          onOpen?.();
+          input.current?.click();
+        }}
+      >
         {label}
       </Button>
       <input
@@ -132,6 +152,9 @@ export function CardSideView({
   quarterTurns,
   aspect,
   onFiles,
+  onScan,
+  onScanOpen,
+  onScanCancel,
   onRemove,
   onEdit,
   onRotate,
@@ -143,6 +166,10 @@ export function CardSideView({
   readonly quarterTurns: number;
   readonly aspect: number;
   readonly onFiles: (files: File[]) => void;
+  /** A camera photo: the card is found in it and flattened (DOCSCAN). */
+  readonly onScan: (files: File[]) => void;
+  readonly onScanOpen: () => void;
+  readonly onScanCancel: () => void;
   readonly onRemove: () => void;
   readonly onEdit: () => void;
   readonly onRotate: () => void;
@@ -227,7 +254,9 @@ export function CardSideView({
           accept="image/*"
           capture="environment"
           variant="secondary"
-          onFiles={onFiles}
+          onFiles={onScan}
+          onOpen={onScanOpen}
+          onCancel={onScanCancel}
         />
         <FileButton
           label={hasImage ? t('picker.change') : t('picker.add')}
@@ -248,6 +277,9 @@ export function DuplexCard({
   cardCount,
   onDelete,
   onFiles,
+  onScan,
+  onScanOpen,
+  onScanCancel,
   onRemove,
   onEdit,
   onRotate,
@@ -261,6 +293,9 @@ export function DuplexCard({
   readonly cardCount: number;
   readonly onDelete: () => void;
   readonly onFiles: (side: Side, files: File[]) => void;
+  readonly onScan: (side: Side, files: File[]) => void;
+  readonly onScanOpen: (side: Side) => void;
+  readonly onScanCancel: () => void;
   readonly onRemove: (side: Side) => void;
   readonly onEdit: (side: Side) => void;
   readonly onRotate: (side: Side) => void;
@@ -358,6 +393,13 @@ export function DuplexCard({
         onFiles={(files) => {
           onFiles(side, files);
         }}
+        onScan={(files) => {
+          onScan(side, files);
+        }}
+        onScanOpen={() => {
+          onScanOpen(side);
+        }}
+        onScanCancel={onScanCancel}
         onRemove={() => {
           onRemove(side);
         }}
