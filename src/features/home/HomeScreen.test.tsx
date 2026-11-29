@@ -15,7 +15,8 @@ describe('HomeScreen', () => {
         </Router>
       </I18nProvider>,
     );
-    expect(screen.getAllByRole('link')).toHaveLength(6);
+    expect(screen.getAllByRole('link')).toHaveLength(5);
+    expect(screen.queryByText('مستندات ومستمسكات أخرى')).toBeNull();
     expect(screen.getByRole('link', { name: /البطاقة الموحدة/ })).toHaveAttribute(
       'href',
       '/mode/unifiedOnly',

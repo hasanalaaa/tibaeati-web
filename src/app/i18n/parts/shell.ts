@@ -1,7 +1,7 @@
 /** Onboarding, home dashboard, privacy lock (slice S10). Wording from docs/parity/S10-shell.md §5. */
 const ar = {
   'home.dashboard.subtitle':
-    'بطاقات وصور شخصية وجوازات ومستندات بقياساتها الفعلية. مشاريعك تُحفظ تلقائياً لتكملها بأي وقت.',
+    'بطاقات وصور شخصية وجوازات بقياساتها الفعلية. مشاريعك تُحفظ تلقائياً لتكملها بأي وقت.',
   'install.title': 'جارٍ تثبيت طباعتي على جهازك…',
   'install.body': 'يُحفظ التطبيق كاملاً على جهازك ليعمل بعدها دون إنترنت.',
   'install.ready': 'تم التثبيت',
@@ -60,7 +60,7 @@ const ar = {
 
 const en: Record<keyof typeof ar, string> = {
   'home.dashboard.subtitle':
-    'Cards, portraits, passports and documents at their actual print size. Projects save automatically so you can continue anytime.',
+    'Cards, portraits and passports at their actual print size. Projects save automatically so you can continue anytime.',
   'install.title': 'Installing Tibaeati on your device…',
   'install.body': 'The whole app is saved on your device so it works without internet afterwards.',
   'install.ready': 'Installed',

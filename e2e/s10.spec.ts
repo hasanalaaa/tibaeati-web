@@ -54,6 +54,13 @@ test.describe('@s10 shell', () => {
     expect(printers.activePrinterId).toBe(printers.savedPrinters[0]?.id);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'حالة الطابعة' })).toBeVisible();
+    await expect(
+      page
+        .getByRole('main')
+        .getByRole('link')
+        .filter({ has: page.getByRole('heading', { level: 2 }) }),
+    ).toHaveCount(5);
+    await expect(page.getByRole('heading', { name: 'مستندات ومستمسكات أخرى' })).toHaveCount(0);
     await shot(page, 's10', 'home-dashboard');
   });
 
