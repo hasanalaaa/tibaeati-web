@@ -16,7 +16,9 @@ export type SolveFailure =
   /** No usable 100×150 mm frame was detected in the image. */
   | { readonly kind: 'frameNotFound' }
   /** The measured size implies a correction outside the protected window (offset ±15 mm, scale 0.97...1.03). */
-  | { readonly kind: 'outOfRange'; readonly detail: string };
+  | { readonly kind: 'outOfRange'; readonly detail: string }
+  /** CAL-FIT: the sheet was printed scaled (Fit to page), so it cannot calibrate anything. */
+  | { readonly kind: 'scaledPrint' };
 
 export class SolveError extends Error {
   readonly failure: SolveFailure;
@@ -40,6 +42,17 @@ export interface Solution {
 }
 
 export const CONFIDENCE_THRESHOLD = 0.55;
+
+/**
+ * CAL-FIT: healthy printers feed within about ±1.5 %, while "Fit to page" shrinks a sheet by 3–7 %.
+ * A measured correction beyond ±2 % is therefore a scaled print and is refused, never calibrated in.
+ * Typed values keep the wider 0.97...1.03 window (stored calibrations already rely on it).
+ */
+export const MAX_MEASURED_SCALE_DEVIATION = 0.02;
+
+export const looksScaled = (...scales: readonly number[]): boolean =>
+  // The epsilon keeps a correction of exactly 1.02 (0.020000000000000018 in floats) acceptable.
+  scales.some((s) => Math.abs(s - 1) > MAX_MEASURED_SCALE_DEVIATION + 1e-9);
 
 /** Swift `Double.rounded()`: half away from zero (Math.round rounds negative halves up). */
 export function roundHalfAwayFromZero(x: number): number {

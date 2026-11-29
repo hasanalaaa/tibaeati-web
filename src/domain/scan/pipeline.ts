@@ -1,4 +1,4 @@
-import { SolveError, solve, validatedOverride } from '../calibration/solver';
+import { SolveError, looksScaled, solve, validatedOverride } from '../calibration/solver';
 import type { Solution, ValidatedOverride } from '../calibration/solver';
 import type { Rect, Size } from '../geometry';
 import type { DuplexBindingEdge, DuplexCalibrationTransform } from '../models/projectSettings';
@@ -43,7 +43,7 @@ export interface VerificationReport {
 
 /**
  * VerificationService.verify on two detected sheets. Throws `VerificationMathError` (missingFrame,
- * implausibleGeometry, lowConfidence). D16: the caller passes the project's binding edge.
+ * implausibleGeometry, lowConfidence, scaledPrint). D16: the caller passes the project's binding edge.
  */
 export function verifySheets(
   front: ScannedSheet,
@@ -59,6 +59,9 @@ export function verifySheets(
     detectorConfidence: 1,
   });
   const proposal = propose(active, measurement);
+  if (looksScaled(proposal.newScaleX, proposal.newScaleY)) {
+    throw new VerificationMathError({ kind: 'scaledPrint' });
+  }
   return {
     measurement,
     proposal,
@@ -70,7 +73,7 @@ export function verifySheets(
 
 /**
  * CalibrationWizardViewModel.processScan: solve the sheet and gate it with `validatedOverride`.
- * Throws `SolveError` (frameNotFound / outOfRange) instead of returning anything unsafe.
+ * Throws `SolveError` (frameNotFound / scaledPrint / outOfRange) instead of returning anything unsafe.
  */
 export function solveSheet(sheet: ScannedSheet): {
   readonly solution: Solution;
@@ -82,5 +85,6 @@ export function solveSheet(sheet: ScannedSheet): {
     pageWidthPx: sheet.width,
     pageHeightPx: sheet.height,
   });
+  if (looksScaled(solution.scaleX, solution.scaleY)) throw new SolveError({ kind: 'scaledPrint' });
   return { solution, accepted: validatedOverride(solution) };
 }

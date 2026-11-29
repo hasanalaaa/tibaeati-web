@@ -208,10 +208,11 @@ describe('CalibrationSolver frame detection + wizard gate (ported)', () => {
   });
 
   it('testFullPipelineFindsFrameAndRecoversDriftDirection', () => {
-    const { solution } = solveSheet(scanned(syntheticSheet(4, 1.03).img, WIZARD_MAX_SIDE));
+    // 1.5 %: the largest drift a healthy printer shows; 3 % and up is refused as a scaled print.
+    const { solution } = solveSheet(scanned(syntheticSheet(4, 1.015).img, WIZARD_MAX_SIDE));
     expect(solution.scaleX).toBeLessThan(1);
     expect(Math.abs(solution.scaleY - 1)).toBeLessThanOrEqual(0.02);
-    expect(Math.abs(solution.measuredFrameWidthMM - 103)).toBeLessThanOrEqual(3);
+    expect(Math.abs(solution.measuredFrameWidthMM - 101.5)).toBeLessThanOrEqual(1.5);
   });
 
   it('testDetectedFrameMatchesDrawnGeometryWithinOnePercent', () => {
@@ -233,15 +234,15 @@ describe('CalibrationSolver frame detection + wizard gate (ported)', () => {
     expect(accepted.scaleY).toBeCloseTo(solution.scaleY, 4);
   });
 
-  it('testWizardRefusesOutOfRangeDriftInsteadOfSilentSave', () => {
-    const run = () => solveSheet(scanned(syntheticSheet(4, 1.06).img, WIZARD_MAX_SIDE));
-    expect(run).toThrow(SolveError);
-    try {
-      run();
-    } catch (e) {
-      const failure = (e as SolveError).failure;
-      expect(failure.kind).toBe('outOfRange');
-      if (failure.kind === 'outOfRange') expect(failure.detail.toLowerCase()).toContain('scale');
+  it('refuses a scaled print (CAL-FIT) instead of saving it as a calibration', () => {
+    for (const factor of [1.06, 0.96]) {
+      const run = () => solveSheet(scanned(syntheticSheet(4, factor).img, WIZARD_MAX_SIDE));
+      expect(run).toThrow(SolveError);
+      try {
+        run();
+      } catch (e) {
+        expect((e as SolveError).failure.kind).toBe('scaledPrint');
+      }
     }
   });
 });
@@ -261,6 +262,23 @@ describe('VerificationServiceTests (ported)', () => {
     expect(Math.abs(m.residualScaleX - 1.005)).toBeLessThanOrEqual(0.003);
     expect(Math.abs(m.residualScaleY - 1814 / 1800)).toBeLessThanOrEqual(0.003);
     expect(m.confidence).toBeGreaterThanOrEqual(0.55);
+  });
+
+  it('refuses sheets printed with Fit to page (CAL-FIT)', () => {
+    const p = 12;
+    const run = () =>
+      verifySheets(
+        scanned(driftedSheet(p, 0.96, 0.96, 0, 0), 2400),
+        scanned(driftedSheet(p, 0.96, 0.96, 0, 0), 2400),
+        'longEdge',
+        IDENTITY_CALIBRATION,
+      );
+    expect(run).toThrow(VerificationMathError);
+    try {
+      run();
+    } catch (e) {
+      expect((e as VerificationMathError).failure.kind).toBe('scaledPrint');
+    }
   });
 
   it('testServiceThrowsMissingFrameOnBlankPage', () => {

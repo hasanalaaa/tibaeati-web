@@ -89,7 +89,8 @@ const ar = {
   'calibration.scale.measuredHeight': 'الطول العمودي المطبوع',
   'calibration.scale.calculate': 'حساب تصحيح التمدد تلقائياً',
   'calibration.scale.hint': 'قِس إطار الاختبار بالمسطرة. القياس المرجعي 100 × 150 مم.',
-  'calibration.scale.clamped': 'قُيّد المقياس ضمن الحد المسموح 0.97 إلى 1.03.',
+  'calibration.scaledPrint':
+    'يبدو أن الورقة طُبعت بحجم مُصغَّر أو مُكبَّر (ملاءمة للصفحة؟). اطبعها بالحجم الفعلي 100% ثم أعد المحاولة.',
   'calibration.input.invalid': 'أدخل رقماً صحيحاً.',
   'calibration.preview.heading': 'معاينة النتيجة',
   'calibration.preview.after': 'إزاحة الظهر بعد التطبيق: X {x} · Y {y} مم',
@@ -209,7 +210,8 @@ const en: Record<keyof typeof ar, string> = {
   'calibration.scale.measuredHeight': 'Measured printed height',
   'calibration.scale.calculate': 'Calculate scale correction',
   'calibration.scale.hint': 'Measure the test frame with a ruler. The reference is 100 × 150 mm.',
-  'calibration.scale.clamped': 'Scale was limited to the allowed range 0.97 to 1.03.',
+  'calibration.scaledPrint':
+    'The sheet looks scaled (Fit to page?). Print it at Actual size / 100 % and try again.',
   'calibration.input.invalid': 'Enter a valid number.',
   'calibration.preview.heading': 'Result preview',
   'calibration.preview.after': 'Back offset after applying: X {x} · Y {y} mm',

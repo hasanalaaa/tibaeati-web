@@ -22,6 +22,8 @@ export function verificationFailureText(t: Translate, error: unknown): string {
         return t('verify.err.lowConfidence', { percent: formatFixed(f.confidence * 100, 0) });
       case 'implausibleGeometry':
         return t('verify.err.implausible', { detail: f.detail });
+      case 'scaledPrint':
+        return t('calibration.scaledPrint');
     }
   }
   return t('verify.err.unexpected');
@@ -35,6 +37,9 @@ export function confirmationText(t: Translate, proposal: Proposal): string {
 
 /** CalibrationWizardView rejected-state message. */
 export function wizardFailureText(t: Translate, error: unknown): string {
+  if (error instanceof SolveError && error.failure.kind === 'scaledPrint') {
+    return t('calibration.scaledPrint');
+  }
   if (error instanceof SolveError && error.failure.kind === 'outOfRange') {
     return t('wizard.fail.outOfRange', { detail: error.failure.detail });
   }

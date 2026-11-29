@@ -2,7 +2,7 @@ import {
   CALIBRATION_HORIZONTAL_REFERENCE_MM,
   CALIBRATION_VERTICAL_REFERENCE_MM,
 } from '@/domain/calibration/sheet';
-import { SolveError, validatedOverride } from '@/domain/calibration/solver';
+import { SolveError, looksScaled, validatedOverride } from '@/domain/calibration/solver';
 import {
   OFFSET_LIMIT_MM,
   SCALE_MAX,
@@ -59,16 +59,18 @@ export function applyReading(current: { x: number; y: number }, reading: Reading
   return { x: round4(current.x - readingX), y: round4(current.y + readingY) };
 }
 
-/** DuplexCalibrationView.calculateScaleCorrection for one axis; `clamped` tells the UI to say so. */
+/**
+ * DuplexCalibrationView.calculateScaleCorrection for one axis. A correction beyond ±2 % means the
+ * sheet was printed scaled (CAL-FIT): `scaled` is set and `value` must not be used.
+ */
 export function scaleFromMeasured(
   currentScale: number,
   referenceMM: number,
   measuredMM: number,
-): { value: number; clamped: boolean } | undefined {
+): { value: number; scaled: boolean } | undefined {
   if (!(measuredMM > 0)) return undefined;
   const raw = (currentScale * referenceMM) / measuredMM;
-  const value = clampScale(raw);
-  return { value: round4(value), clamped: value !== raw };
+  return { value: round4(raw), scaled: looksScaled(raw) };
 }
 
 export const REFERENCE_WIDTH_MM = CALIBRATION_HORIZONTAL_REFERENCE_MM;

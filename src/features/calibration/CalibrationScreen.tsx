@@ -153,13 +153,13 @@ function CalibrationForm({
       setNotice({ kind: 'alert', text: t('calibration.input.invalid') });
       return;
     }
+    if (fromWidth.scaled || fromHeight.scaled) {
+      setNotice({ kind: 'alert', text: t('calibration.scaledPrint') });
+      return;
+    }
     setScaleX(scaleText(fromWidth.value));
     setScaleY(scaleText(fromHeight.value));
-    setNotice(
-      fromWidth.clamped || fromHeight.clamped
-        ? { kind: 'status', text: t('calibration.scale.clamped') }
-        : null,
-    );
+    setNotice(null);
   }
 
   async function createSheet(): Promise<void> {

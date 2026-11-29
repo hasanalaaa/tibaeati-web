@@ -47,6 +47,15 @@ test.describe('@s5 printers and calibration', () => {
       expect(await readDownloadedPdf(await download)).toHaveLength(2);
     }
 
+    // CAL-FIT: a 96 mm reading on the 100 mm line is a Fit-to-page print, refused with advice.
+    await page.getByLabel(/^الطول الأفقي المطبوع/).fill('96');
+    await page.getByRole('button', { name: 'حساب تصحيح التمدد تلقائياً' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'ملاءمة للصفحة' })).toBeVisible();
+    await expect(page.getByLabel(/^مقياس أفقي/)).toHaveValue(/^1(\.0+)?$/);
+    await page.getByLabel(/^الطول الأفقي المطبوع/).fill('100.5');
+    await page.getByRole('button', { name: 'حساب تصحيح التمدد تلقائياً' }).click();
+    await expect(page.getByLabel(/^مقياس أفقي/)).toHaveValue(/^0\.995/);
+
     await page.getByLabel(/^أفقي \(/).fill('0.5');
     await page.getByRole('button', { name: 'تطبيق المعايرة' }).click();
     await expect

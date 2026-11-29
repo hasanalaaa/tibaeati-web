@@ -20,7 +20,9 @@ export type VerificationMathFailure =
   /** Frames were found but imply impossible geometry (never guess). */
   | { readonly kind: 'implausibleGeometry'; readonly detail: string }
   /** Confidence below the acceptance threshold: NO proposal at all. */
-  | { readonly kind: 'lowConfidence'; readonly confidence: number };
+  | { readonly kind: 'lowConfidence'; readonly confidence: number }
+  /** CAL-FIT: the sheets were printed scaled (Fit to page); see `looksScaled`. */
+  | { readonly kind: 'scaledPrint' };
 
 export class VerificationMathError extends Error {
   readonly failure: VerificationMathFailure;

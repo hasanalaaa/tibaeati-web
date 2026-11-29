@@ -66,8 +66,11 @@ describe('scale', () => {
     expect(clampScale(1.01)).toBe(1.01);
   });
   it('derives the correction from a measured length and flags clamping', () => {
-    expect(scaleFromMeasured(1, 100, 100.5)).toEqual({ value: 0.995, clamped: false });
-    expect(scaleFromMeasured(1, 150, 140)).toEqual({ value: 1.03, clamped: true });
+    expect(scaleFromMeasured(1, 100, 100.5)).toEqual({ value: 0.995, scaled: false });
+    // CAL-FIT: a 96 % print (Fit to page) is refused, not turned into a +4 % correction.
+    expect(scaleFromMeasured(1, 150, 144)?.scaled).toBe(true);
+    expect(scaleFromMeasured(1, 150, 147.06)).toEqual({ value: 1.02, scaled: false });
+    expect(scaleFromMeasured(1.015, 150, 148.5)?.scaled).toBe(true);
     expect(scaleFromMeasured(1, 100, 0)).toBeUndefined();
     expect(scaleFromMeasured(1, 100, -5)).toBeUndefined();
   });
