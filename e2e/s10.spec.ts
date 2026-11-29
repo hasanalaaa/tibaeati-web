@@ -78,6 +78,24 @@ test.describe('@s10 shell', () => {
     await expect(page).toHaveURL(/#\/project\//);
   });
 
+  test('the library sorts by recent, oldest and name', async ({ page }) => {
+    await openApp(page, '/library');
+    for (const name of ['Beta', 'Alpha']) {
+      await seedCards(page, {
+        name,
+        mode: 'unifiedOnly',
+        cards: [{ kind: 'unified', front: '#1c898f', back: null }],
+      });
+    }
+    await openApp(page, '/library');
+    const names = page.getByRole('link', { name: /^(Alpha|Beta)/ });
+    await expect(names).toHaveText([/^Alpha/, /^Beta/]);
+    await page.getByRole('radio', { name: 'الأقدم' }).check();
+    await expect(names).toHaveText([/^Beta/, /^Alpha/]);
+    await page.getByRole('radio', { name: 'الاسم' }).check();
+    await expect(names).toHaveText([/^Alpha/, /^Beta/]);
+  });
+
   test('a PIN lock covers the app after leaving and opens only with the right PIN', async ({
     page,
   }) => {

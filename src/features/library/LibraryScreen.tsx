@@ -6,7 +6,17 @@ import { safeFileNameComponent } from '@/domain/fileName';
 import { saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
 import type { ProjectSummary } from '@/services/storage';
-import { Button, Card, ConfirmDialog, Dialog, EmptyState, Screen, TextField, useToast } from '@/ui';
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  Dialog,
+  EmptyState,
+  Screen,
+  SegmentedControl,
+  TextField,
+  useToast,
+} from '@/ui';
 import { ProjectItem } from './ProjectItem';
 import type { ProjectItemActions } from './ProjectItem';
 import { useProjects } from './useProjects';
@@ -18,6 +28,7 @@ export function LibraryScreen() {
   const state = useProjects();
   const [now] = useState(() => new Date());
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'recent' | 'oldest' | 'name'>('recent');
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [deleting, setDeleting] = useState<ProjectSummary | null>(null);
@@ -79,9 +90,16 @@ export function LibraryScreen() {
 
   const listing = state.status === 'ready' ? state.listing : undefined;
   const needle = query.trim().toLocaleLowerCase(language);
-  const visible = (listing?.projects ?? []).filter((p) =>
-    (p.name === '' ? untitledName : p.name).toLocaleLowerCase(language).includes(needle),
-  );
+  const displayName = (p: ProjectSummary) => (p.name === '' ? untitledName : p.name);
+  const visible = (listing?.projects ?? [])
+    .filter((p) => displayName(p).toLocaleLowerCase(language).includes(needle))
+    .sort((a, b) => {
+      // ISO timestamps compare correctly as strings.
+      if (sort === 'name')
+        return displayName(a).localeCompare(displayName(b), language, { numeric: true });
+      const byDate = a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0;
+      return sort === 'oldest' ? byDate : -byDate;
+    });
 
   return (
     <Screen title={t('library.title')}>
@@ -96,6 +114,16 @@ export function LibraryScreen() {
             setQuery(e.target.value);
           }}
           className="min-w-48 flex-1"
+        />
+        <SegmentedControl
+          label={t('library.sort')}
+          options={(['recent', 'oldest', 'name'] as const).map((value) => ({
+            value,
+            label: t(`library.sort.${value}`),
+          }))}
+          value={sort}
+          onChange={setSort}
+          className="w-full sm:w-auto"
         />
         <Button
           variant="secondary"
