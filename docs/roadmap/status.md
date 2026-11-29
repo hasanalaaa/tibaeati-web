@@ -2,18 +2,18 @@
 
 Source of truth for item state. Plan: [plan.md](plan.md) (v1.1). Triage: [review-log.md](review-log.md).
 States: `proposed → accepted → in-progress → done`, or `rejected` / `deferred` / `killed` (with reason).
-Only one item is `in-progress` at a time. All rows wait for the owner to accept v1.1.
+Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 ("start working now"); phase H shipped as 1.2.1.
 
 | ID | Title | Phase | State | Commits | Baseline → result | Notes |
 |---|---|---|---|---|---|---|
-| H1 | Restore inside a transaction (reproduce, then fix) | H | proposed | | | T15 |
-| H2 | Visible save status, no swallowed save errors | H | proposed | | | T13 |
-| H3 | Printer calibration reaches existing projects | H | proposed | | | T09 |
-| H4 | CSP as HTTP header; pdf.js `isEvalSupported: false` | H | proposed | | | T29 |
-| H5 | Page choice for 2-page scan PDFs | H | proposed | | | T08 |
-| H6 | Pixel cap for personal photos | H | proposed | | | T26 |
-| H7 | Storage-full error + roll back failed import | H | proposed | | | T20 |
-| H8 | Enforce (or delete) stored image dimension cap | H | proposed | | | T60 |
+| H1 | Restore inside a transaction (reproduce, then fix) | H | done | 80a0700 | Restore failed in both browsers (PrematureCommitError) → passes; e2e h1 | T15 |
+| H2 | Visible save status, no swallowed save errors | H | done | f8c3ca0 | One failed save stopped all later saves → retries; unit tests | T13 |
+| H3 | Printer calibration reaches existing projects | H | done | 71d9874 | New calibration ignored by saved projects → applied unless hand-edited; unit tests | T09 |
+| H4 | CSP as HTTP header; pdf.js `isEvalSupported: false` | H | done | 77eac98 | CSP only in meta → HTTP header; isEvalSupported not in pdfjs 6, dropped | T29 |
+| H5 | Page choice for 2-page scan PDFs | H | done | 6cf733b | Back tile read page 1 → page 2; e2e s9 | T08 |
+| H6 | Pixel cap for personal photos | H | done | 3cb828a | Unbounded portrait canvas → 12 MP cap; HEIC probe | T26 |
+| H7 | Storage-full error + roll back failed import | H | done | bb989f5 | Generic error, orphan blobs → storageFull + batch rollback; e2e h7 | T20 |
+| H8 | Enforce (or delete) stored image dimension cap | H | done | bb989f5 | Dead constant → enforced at import; e2e h7 | T60 |
 | F7 | kv migrations + backup version policy | P0 | proposed | | | T14, T19 |
 | DATA-2 | Eviction banner + backup reminder | P0 | proposed | | | T12, T21 |
 | DATA-3 | Safe blob GC (orphanedAt, Web Locks) | P0 | proposed | | | T18 |
