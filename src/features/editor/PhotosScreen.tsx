@@ -15,6 +15,7 @@ import {
   suggestedPhotoPlacement,
 } from '@/domain/photos/layout';
 import { a4PageSizePoints } from '@/domain/units';
+import { decodeImage } from '@/services/image';
 import { exportPersonalPhotosPdf } from '@/services/pdf';
 import { printPdf, saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
@@ -26,6 +27,8 @@ import { errorText } from './useProjectEditor';
 import type { ProjectEditor } from './useProjectEditor';
 
 const MAX_SIDE = 4096;
+/** Same per-canvas budget as card artwork: iOS kills tabs that hold larger canvases. */
+const MAX_PIXELS = 12_000_000;
 /** ImageImportService.maximumInputBytes. */
 const MAXIMUM_IMAGE_BYTES = 80 * 1024 * 1024;
 const NUDGE = 0.01;
@@ -35,7 +38,8 @@ interface FaceDetectorLike {
 }
 
 /**
- * PersonalPhotoService.prepare: decode with EXIF orientation, cap the long side at 4096 px,
+ * PersonalPhotoService.prepare: decode with EXIF orientation (downscaled above the decode cap),
+ * cap the long side at 4096 px and the area at 12 MP,
  * flatten onto white, and frame the face when exactly one is found (PLAN D12: only where the
  * browser has FaceDetector; elsewhere the user frames by hand).
  */
@@ -44,12 +48,17 @@ async function preparePortrait(
 ): Promise<{ blob: Blob; size: Size; placement: CardImagePlacement; faces: number }> {
   if (file.size === 0) throw new DomainError({ code: 'imageDecodingFailed' });
   if (file.size > MAXIMUM_IMAGE_BYTES) throw new DomainError({ code: 'fileTooLarge' });
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
-    throw new DomainError({ code: 'imageDecodingFailed' });
-  });
+  const bitmap = await decodeImage(file);
   try {
-    const k = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-    const size = { width: Math.round(bitmap.width * k), height: Math.round(bitmap.height * k) };
+    const k = Math.min(
+      1,
+      MAX_SIDE / Math.max(bitmap.width, bitmap.height),
+      Math.sqrt(MAX_PIXELS / (bitmap.width * bitmap.height)),
+    );
+    const size = {
+      width: Math.max(1, Math.floor(bitmap.width * k)),
+      height: Math.max(1, Math.floor(bitmap.height * k)),
+    };
     const canvas = new OffscreenCanvas(size.width, size.height);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new DomainError({ code: 'imageEncodingFailed' });

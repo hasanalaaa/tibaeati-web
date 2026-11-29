@@ -1,7 +1,7 @@
 import { DomainError } from '@/domain/errors';
 
 export interface ProbedImage {
-  readonly format: 'jpeg' | 'png' | 'webp' | 'gif';
+  readonly format: 'jpeg' | 'png' | 'webp' | 'gif' | 'heif';
   /** Display size, after the EXIF orientation is applied. */
   readonly width: number;
   readonly height: number;
@@ -47,13 +47,48 @@ const oriented = (
       : { format, width: w, height: h, orientation }
     : undefined;
 
+const HEIF_BRANDS = new Set(['heic', 'heix', 'hevc', 'heim', 'heis', 'mif1', 'msf1', 'avif']);
+const fourCC = (bytes: Uint8Array, at: number): string =>
+  String.fromCharCode(bytes[at] ?? 0, bytes[at + 1] ?? 0, bytes[at + 2] ?? 0, bytes[at + 3] ?? 0);
+
+/**
+ * HEIF/HEIC (iPhone photos): the largest `ispe` property is the primary image (tiles and the
+ * thumbnail are smaller); an `irot` with an odd quarter turn swaps width and height.
+ * ponytail: scans for box tags instead of walking the item graph; walk iprp/ipma if a file with a
+ * larger auxiliary image (depth map) ever shows up.
+ */
+function heifSize(bytes: Uint8Array, view: DataView): ProbedImage | undefined {
+  if (bytes.byteLength < 16 || fourCC(bytes, 4) !== 'ftyp' || !HEIF_BRANDS.has(fourCC(bytes, 8))) {
+    return undefined;
+  }
+  let width = 0;
+  let height = 0;
+  let quarterTurns = 0;
+  for (let i = 4; i + 5 <= bytes.byteLength; i += 1) {
+    const tag = fourCC(bytes, i);
+    if (tag === 'ispe' && i + 16 <= bytes.byteLength) {
+      const w = view.getUint32(i + 8);
+      const h = view.getUint32(i + 12);
+      if (w * h > width * height) {
+        width = w;
+        height = h;
+      }
+    } else if (tag === 'irot' && quarterTurns === 0) {
+      quarterTurns = (bytes[i + 4] ?? 0) & 3;
+    }
+  }
+  return oriented('heif', width, height, quarterTurns % 2 === 1 ? 6 : 1);
+}
+
 /**
  * Pixel size from the file header, without decoding. Undefined for unknown or truncated data.
- * Supports JPEG (with EXIF orientation), PNG, WebP and GIF.
+ * Supports JPEG (with EXIF orientation), PNG, WebP, GIF and HEIF/HEIC.
  */
 export function probeImageBytes(bytes: Uint8Array): ProbedImage | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const n = bytes.byteLength;
+  const heif = heifSize(bytes, view);
+  if (heif) return heif;
   if (n >= 24 && view.getUint32(0) === 0x89504e47 && view.getUint32(12) === 0x49484452) {
     return oriented('png', view.getUint32(16), view.getUint32(20), 1);
   }

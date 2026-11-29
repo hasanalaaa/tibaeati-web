@@ -87,4 +87,26 @@ describe('probeImageBytes', () => {
     expect(probeImageBytes(new TextEncoder().encode('not an image'))).toBeUndefined();
     expect(probeImageBytes(new Uint8Array([0xff, 0xd8, 0xff]))).toBeUndefined();
   });
+
+  it('reads the primary size and rotation of an iPhone HEIC', () => {
+    const box = (type: string, body: number[]) => {
+      const size = 8 + body.length;
+      return [
+        size >>> 24,
+        (size >>> 16) & 255,
+        (size >>> 8) & 255,
+        size & 255,
+        ...Array.from(type, (c) => c.charCodeAt(0)),
+        ...body,
+      ];
+    };
+    const u32 = (v: number) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+    const bytes = new Uint8Array([
+      ...box('ftyp', [...Array.from('heic', (c) => c.charCodeAt(0)), 0, 0, 0, 0]),
+      ...box('ispe', [0, 0, 0, 0, ...u32(512), ...u32(512)]),
+      ...box('ispe', [0, 0, 0, 0, ...u32(8064), ...u32(6048)]),
+      ...box('irot', [1]),
+    ]);
+    expect(probeImageBytes(bytes)).toMatchObject({ format: 'heif', width: 6048, height: 8064 });
+  });
 });
