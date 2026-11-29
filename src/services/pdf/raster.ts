@@ -8,14 +8,10 @@ export interface RenderedPdfPage {
 }
 
 /**
- * Rasterises one page of a PDF (on-screen preview by default; scans ask for more). pdf.js is
- * loaded on first use only, and its worker file is served from this origin (no CDN).
+ * Opens a PDF with pdf.js, loaded on first use only; its worker file is served from this origin
+ * (no CDN). The caller must `destroy()` the task when done.
  */
-export async function renderPdfPage(
-  pdf: Blob,
-  pageIndex: number,
-  { dpi = PREVIEW_DPI, maxPixels = PREVIEW_MAX_PIXELS } = {},
-): Promise<RenderedPdfPage> {
+export async function openPdf(pdf: Blob) {
   const [pdfjs, worker] = await Promise.all([
     import('pdfjs-dist'),
     import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
@@ -25,7 +21,16 @@ export async function renderPdfPage(
     data: new Uint8Array(await pdf.arrayBuffer()),
     useSystemFonts: true,
   });
-  const doc = await task.promise;
+  return { doc: await task.promise, destroy: () => task.destroy() };
+}
+
+/** Rasterises one page of a PDF (on-screen preview by default; scans ask for more). */
+export async function renderPdfPage(
+  pdf: Blob,
+  pageIndex: number,
+  { dpi = PREVIEW_DPI, maxPixels = PREVIEW_MAX_PIXELS } = {},
+): Promise<RenderedPdfPage> {
+  const { doc, destroy } = await openPdf(pdf);
   try {
     const page = await doc.getPage(Math.min(Math.max(1, pageIndex + 1), doc.numPages));
     const base = page.getViewport({ scale: 1 });
@@ -45,6 +50,6 @@ export async function renderPdfPage(
     canvas.height = 0;
     return { png, pageCount: doc.numPages };
   } finally {
-    await task.destroy();
+    await destroy();
   }
 }

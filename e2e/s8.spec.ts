@@ -14,7 +14,7 @@ test.describe('@s8 CSV batch', () => {
     await sheet.getByLabel('نص الوجه المتغير (اختياري)').fill('{name} · {seq:0004}');
     await sheet.getByLabel('رمز QR (اختياري)').fill('{qr:{name}|{id}}');
     await sheet
-      .locator('input[type=file][accept="image/*"]')
+      .locator('input[type=file][accept="image/*,application/pdf"]')
       .first()
       .setInputFiles(await imageFile(page, '#0f766e'));
     await sheet.getByRole('button', { name: /توليد مشروع الدفعة/ }).click();

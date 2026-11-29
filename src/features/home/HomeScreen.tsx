@@ -77,6 +77,17 @@ export function HomeScreen() {
             </Link>
           </li>
         ))}
+        <li>
+          <Link
+            href="/scanned"
+            className="focus-ring block h-full rounded-lg text-inherit no-underline"
+          >
+            <Card interactive className="h-full">
+              <h2 className="text-lg font-bold">{t('scanned.title')}</h2>
+              <p className="mt-1 text-sm text-fg-muted">{t('scanned.subtitle')}</p>
+            </Card>
+          </Link>
+        </li>
       </ul>
     </Screen>
   );

@@ -25,7 +25,7 @@ test.describe('@s7 document studio', () => {
       page.getByRole('heading', { name: 'مستندات ومستمسكات أخرى', level: 1 }),
     ).toBeVisible();
     await page
-      .locator('input[type=file][accept*="pdf"]')
+      .locator('input[type=file][accept="application/pdf,.pdf"]')
       .setInputFiles({ name: 'two.pdf', mimeType: 'application/pdf', buffer: await samplePdf() });
     await expect(page.getByText('المستند 2')).toBeVisible();
     await expect.poll(() => projectCount(page)).toBe(1);

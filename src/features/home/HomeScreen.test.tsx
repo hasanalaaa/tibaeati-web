@@ -5,7 +5,7 @@ import { I18nProvider } from '@/app/i18n';
 import { HomeScreen } from './HomeScreen';
 
 describe('HomeScreen', () => {
-  it('renders the six modes as links in Arabic by default', () => {
+  it('renders the five modes and the scanned-file section as links in Arabic by default', () => {
     localStorage.clear();
     const { hook } = memoryLocation({ path: '/' });
     render(
@@ -15,7 +15,11 @@ describe('HomeScreen', () => {
         </Router>
       </I18nProvider>,
     );
-    expect(screen.getAllByRole('link')).toHaveLength(5);
+    expect(screen.getAllByRole('link')).toHaveLength(6);
+    expect(screen.getByRole('link', { name: /ملف ممسوح ضوئياً/ })).toHaveAttribute(
+      'href',
+      '/scanned',
+    );
     expect(screen.queryByText('مستندات ومستمسكات أخرى')).toBeNull();
     expect(screen.getByRole('link', { name: /البطاقة الموحدة/ })).toHaveAttribute(
       'href',

@@ -59,7 +59,7 @@ test.describe('@s10 shell', () => {
         .getByRole('main')
         .getByRole('link')
         .filter({ has: page.getByRole('heading', { level: 2 }) }),
-    ).toHaveCount(5);
+    ).toHaveCount(6); // five modes plus the scanned-file section
     await expect(page.getByRole('heading', { name: 'مستندات ومستمسكات أخرى' })).toHaveCount(0);
     await shot(page, 's10', 'home-dashboard');
   });

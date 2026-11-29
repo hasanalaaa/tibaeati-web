@@ -280,7 +280,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     <FileButton
                       label={t('editor.bulk.importFronts')}
-                      accept="image/*"
+                      accept="image/*,application/pdf"
                       multiple
                       variant="secondary"
                       onFiles={(files) => {
@@ -289,7 +289,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
                     />
                     <FileButton
                       label={t('editor.bulk.importBacks')}
-                      accept="image/*"
+                      accept="image/*,application/pdf"
                       multiple
                       variant="secondary"
                       onFiles={(files) => {
@@ -298,7 +298,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
                     />
                     <FileButton
                       label={t('editor.bulk.sameBack')}
-                      accept="image/*"
+                      accept="image/*,application/pdf"
                       variant="secondary"
                       onFiles={(files) => {
                         void sameBack(kind, files);

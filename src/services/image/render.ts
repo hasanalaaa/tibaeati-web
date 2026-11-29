@@ -11,6 +11,7 @@ import {
 } from './canvasOps';
 import { EXPORT_JPEG_QUALITY } from './placement';
 import { executeScan, type ScanJob, type ScanResult } from './scanOps';
+import type { DetectedCard } from '@/domain/scan/cards';
 import type { ScannedSheet } from '@/domain/scan/pipeline';
 import { warrantsPreflightWarning, type ScanQualityReport } from '@/domain/scan/quality';
 
@@ -181,6 +182,14 @@ export function scanQuality(blob: Blob): Promise<ScanQualityReport> {
 /** The enhancement filter as a new JPEG; the original is never touched. */
 export function enhanceImage(blob: Blob): Promise<Blob> {
   return enqueue<Blob>({ kind: 'scan', job: { kind: 'enhance', blob } });
+}
+
+/** Cards lying on a scanned page (`pxPerMM` = the overview's resolution), in reading order. */
+export function findCards(overview: Blob, pxPerMM: number): Promise<readonly DetectedCard[]> {
+  return enqueue<readonly DetectedCard[]>({
+    kind: 'scan',
+    job: { kind: 'cards', blob: overview, pxPerMM },
+  });
 }
 
 /** Stored images are immutable, so the grade is cached per file name (Swift caps 400 entries). */

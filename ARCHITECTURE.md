@@ -57,7 +57,16 @@ file name against the allow-list (no separators, `..` or absolute paths), and bo
 ## Feature folders (planned)
 
 home, library, editor, preview, printers, calibration, verification, photos, documents, batch,
-onboarding, settings, backup.
+onboarding, settings, backup, scanned.
+
+Scanned file (`src/features/scanned`): many cards on one scan, one file per card.
+`domain/scan/cards.ts` finds cards on an RGBA page (border background, colour difference + Sobel edge,
+closing, hole fill, components, convex hull, minimum-area rectangle, split of touching standard cards)
+and pairs fronts with backs by mirrored position. `services/scan/cardScan.ts` renders a 200 dpi overview,
+detects in the render worker (`findCards`), then cuts each card from the source at its native dpi
+(`services/pdf/nativeDpi.ts`; vector pages 600 dpi; capped at 1200 dpi and 16 MP per canvas for iOS),
+deskewing once (a pure crop below 0.1°). PNG output carries pHYs, JPEG carries JFIF density
+(`lib/dpi.ts`). The same service turns PDFs picked in card and passport pickers into page images.
 
 ## Tests
 

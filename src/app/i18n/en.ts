@@ -6,6 +6,7 @@ import { en as photosEn } from './parts/photos';
 import { en as documentsEn } from './parts/documents';
 import { en as batchEn } from './parts/batch';
 import { en as scanEn } from './parts/scan';
+import { en as scannedEn } from './parts/scanned';
 import { en as shellEn } from './parts/shell';
 
 export const en: Record<keyof typeof ar, string> = {
@@ -268,5 +269,6 @@ export const en: Record<keyof typeof ar, string> = {
   ...documentsEn,
   ...batchEn,
   ...scanEn,
+  ...scannedEn,
   ...shellEn,
 };

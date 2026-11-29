@@ -1,0 +1,1 @@
+export { ScannedScreen } from './ScannedScreen';

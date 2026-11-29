@@ -151,7 +151,10 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
       if (result.images.length > 0) {
         setPages([
           ...job.pages,
-          ...result.images.map((img) => newPage({ kind: 'image', fileName: img.fileName })),
+          // A PDF can expand into more pages than the files counted against `room`.
+          ...result.images
+            .slice(0, room)
+            .map((img) => newPage({ kind: 'image', fileName: img.fileName })),
         ]);
       }
     } finally {
@@ -389,7 +392,7 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
             <div className="grid grid-cols-3 gap-2">
               <FileButton
                 label={t('docs.addImages')}
-                accept="image/*"
+                accept="image/*,application/pdf"
                 multiple
                 variant="primary"
                 onFiles={(f) => {

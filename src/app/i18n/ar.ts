@@ -5,6 +5,7 @@ import { ar as photosAr } from './parts/photos';
 import { ar as documentsAr } from './parts/documents';
 import { ar as batchAr } from './parts/batch';
 import { ar as scanAr } from './parts/scan';
+import { ar as scannedAr } from './parts/scanned';
 import { ar as shellAr } from './parts/shell';
 
 export const ar = {
@@ -259,5 +260,6 @@ export const ar = {
   ...documentsAr,
   ...batchAr,
   ...scanAr,
+  ...scannedAr,
   ...shellAr,
 } as const;

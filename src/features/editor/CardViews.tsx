@@ -101,8 +101,11 @@ export function FileButton({
   );
 }
 
+/** Images, plus PDFs (scans), which the import expands into one image per page. */
 export const imageFiles = (list: FileList | null | undefined): File[] =>
-  Array.from(list ?? []).filter((f) => f.type === '' || f.type.startsWith('image/'));
+  Array.from(list ?? []).filter(
+    (f) => f.type === '' || f.type.startsWith('image/') || f.type === 'application/pdf',
+  );
 
 /** ImagePickerCardView: preview, remove, edit, camera, add/change. Accepts dropped files too. */
 export function CardSideView({
@@ -202,7 +205,7 @@ export function CardSideView({
         />
         <FileButton
           label={hasImage ? t('picker.change') : t('picker.add')}
-          accept="image/*"
+          accept="image/*,application/pdf"
           variant="primary"
           onFiles={onFiles}
         />

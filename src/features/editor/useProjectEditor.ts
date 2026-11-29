@@ -18,6 +18,7 @@ import type { PrintProject } from '@/domain/models/printProject';
 import { inspectPreflight } from '@/domain/preflight/preflight';
 import type { ImageFacts } from '@/domain/preflight/preflight';
 import { decodeImage, isLowGrade, probeImage } from '@/services/image';
+import { isPdfFile, pdfPagesAsImages } from '@/services/scan';
 import { AUTOSAVE_DELAY_MS, createAutosaver, flushOnPageHide, storage } from '@/services/storage';
 import { visibleCards } from './model/bulk';
 import type { ImportedImage } from './model/bulk';
@@ -232,7 +233,21 @@ export function useProjectEditor(source: EditorSource) {
     let failed = 0;
     let duplicates = 0;
     const added = new Map<string, ImageDims>();
-    for (const file of files.slice(0, MAX_PICKED_IMAGES)) {
+    // A scanned PDF stands in for its pages: each becomes a lossless PNG at the scan's dpi.
+    const expanded: File[] = [];
+    for (const file of files) {
+      if (expanded.length >= MAX_PICKED_IMAGES) break;
+      if (!isPdfFile(file)) {
+        expanded.push(file);
+        continue;
+      }
+      try {
+        expanded.push(...(await pdfPagesAsImages(file, MAX_PICKED_IMAGES - expanded.length)));
+      } catch {
+        failed += 1;
+      }
+    }
+    for (const file of expanded.slice(0, MAX_PICKED_IMAGES)) {
       try {
         const hash = await fileHash(file);
         if (seen.has(hash)) {

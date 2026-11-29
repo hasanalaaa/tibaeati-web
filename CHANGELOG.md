@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 — 2026-11-29
+
+- New section "Scanned file": pick a scanned PDF (or images) with any number of cards on the glass; every
+  card is found, straightened and cut out at the scan's own resolution (native dpi read from the PDF).
+  Standard cards are cut at their exact size. Fronts and backs scanned on alternating pages are paired by
+  position (turned sideways or top over bottom). Each card saves as PNG (lossless, dpi written in), JPEG or
+  an actual-size PDF; "Save all" zips them; "Create a print project" builds a unified, housing or mixed
+  project from them. Everything runs on the device.
+- Card and passport pickers accept PDFs: each page becomes a lossless image at its native resolution.
+
 ## 1.1.0 — 2026-11-29
 
 - Verification and auto-calibration accept a scan saved as PDF by the printer's own app (rendered on the

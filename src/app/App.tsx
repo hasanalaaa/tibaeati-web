@@ -26,6 +26,9 @@ const CalibrationScreen = lazy(() =>
 const VerifyScreen = lazy(() =>
   import('@/features/scan').then((m) => ({ default: m.VerifyScreen })),
 );
+const ScannedScreen = lazy(() =>
+  import('@/features/scanned').then((m) => ({ default: m.ScannedScreen })),
+);
 const WizardScreen = lazy(() =>
   import('@/features/scan').then((m) => ({ default: m.WizardScreen })),
 );
@@ -76,6 +79,7 @@ function Routes() {
               }
             </Route>
             <Route path="/library" component={LibraryScreen} />
+            <Route path="/scanned" component={ScannedScreen} />
             <Route path="/project/:id/preview">
               {(params) => <PreviewScreen projectId={params.id} />}
             </Route>

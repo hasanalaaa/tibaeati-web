@@ -75,7 +75,12 @@ function ArtPicker({
       <div className="flex h-21 w-16 items-center justify-center overflow-hidden rounded-lg bg-input">
         {url ? <img src={url} alt="" className="size-full object-cover" /> : null}
       </div>
-      <FileButton label={label} accept="image/*" variant="secondary" onFiles={onFiles} />
+      <FileButton
+        label={label}
+        accept="image/*,application/pdf"
+        variant="secondary"
+        onFiles={onFiles}
+      />
       <span className="sr-only">{hint}</span>
     </div>
   );

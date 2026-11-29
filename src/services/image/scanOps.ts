@@ -1,4 +1,5 @@
 import { DomainError } from '@/domain/errors';
+import { detectCards, type DetectedCard } from '@/domain/scan/cards';
 import { enhanceRgba } from '@/domain/scan/enhance';
 import { detectFrame } from '@/domain/scan/frame';
 import { lumaGrid } from '@/domain/scan/luma';
@@ -12,9 +13,10 @@ import { MAX_DECODE_PIXELS, probeImage } from './decode';
 export type ScanJob =
   | { readonly kind: 'sheet'; readonly blob: Blob; readonly maxSide: number }
   | { readonly kind: 'quality'; readonly blob: Blob }
-  | { readonly kind: 'enhance'; readonly blob: Blob };
+  | { readonly kind: 'enhance'; readonly blob: Blob }
+  | { readonly kind: 'cards'; readonly blob: Blob; readonly pxPerMM: number };
 
-export type ScanResult = ScannedSheet | ScanQualityReport | Blob;
+export type ScanResult = ScannedSheet | ScanQualityReport | Blob | readonly DetectedCard[];
 
 /**
  * ponytail: enhancement keeps 16 bytes per pixel of float planes; 12 MP bounds that to ~200 MB.
@@ -77,6 +79,11 @@ export async function executeScan(job: ScanJob): Promise<ScanResult> {
     case 'quality': {
       const img = await rgba(job.blob, QUALITY_MAX_SIDE * 4, MAX_DECODE_PIXELS);
       return analyzeQuality(lumaGrid(img.data, img.width, img.height, QUALITY_MAX_SIDE));
+    }
+    case 'cards': {
+      // The overview is rendered at the size detection wants; decode it 1:1.
+      const img = await rgba(job.blob, Number.POSITIVE_INFINITY, MAX_DECODE_PIXELS);
+      return detectCards(img.data, img.width, img.height, job.pxPerMM);
     }
     case 'enhance': {
       const img = await rgba(job.blob, Number.POSITIVE_INFINITY, ENHANCE_MAX_PIXELS);

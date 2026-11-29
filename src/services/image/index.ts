@@ -12,6 +12,7 @@ export {
 } from './placement';
 export {
   enhanceImage,
+  findCards,
   isLowGrade,
   scanQuality,
   scanSheet,
