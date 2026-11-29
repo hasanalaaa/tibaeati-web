@@ -8,7 +8,7 @@ import {
 } from '@/domain/scan/cards';
 import { setJpegDpi, setPngDpi } from '@/lib/dpi';
 import { context2d, createCanvas, encode, release } from '@/services/image/canvasOps';
-import { findCards, probeImage } from '@/services/image';
+import { CANVAS_PIXEL_BUDGET, findCards, probeImage } from '@/services/image';
 import { openPdf, validatePdf } from '@/services/pdf';
 import { pdfNativeDpi } from '@/services/pdf/nativeDpi';
 import type { ExportFile } from '@/services/print';
@@ -24,8 +24,6 @@ const OVERVIEW_MAX_PIXELS = 4_500_000;
 /** Pages with no embedded image (born-digital PDFs) are rendered this sharp. */
 const VECTOR_DPI = 600;
 const MAX_DPI = 1200;
-/** iOS Safari refuses canvases above ~16.7 MP. */
-const MAX_CANVAS_PIXELS = 16_000_000;
 /** Below this the rotation is noise from detection; a pure crop keeps pixels bit-exact. */
 const STRAIGHT_RADIANS = (0.1 * Math.PI) / 180;
 const JPEG_QUALITY = 0.95;
@@ -246,7 +244,7 @@ async function extract(
   const x1 = Math.min(source.widthMM, Math.max(...xs) + margin);
   const y1 = Math.min(source.heightMM, Math.max(...ys) + margin);
   const regionIn2 = ((x1 - x0) / MM_PER_INCH) * ((y1 - y0) / MM_PER_INCH);
-  const dpi = Math.min(source.nativeDpi, MAX_DPI, Math.sqrt(MAX_CANVAS_PIXELS / regionIn2));
+  const dpi = Math.min(source.nativeDpi, MAX_DPI, Math.sqrt(CANVAS_PIXEL_BUDGET / regionIn2));
 
   const left = Math.floor(px(x0, dpi));
   const top = Math.floor(px(y0, dpi));
@@ -419,7 +417,7 @@ export async function pdfPagesAsImages(file: File, maxPages: number): Promise<Fi
   try {
     for (const [i, page] of pages.slice(0, maxPages).entries()) {
       const areaIn2 = (page.widthMM / MM_PER_INCH) * (page.heightMM / MM_PER_INCH);
-      const dpi = Math.min(page.nativeDpi, MAX_DPI, Math.sqrt(MAX_CANVAS_PIXELS / areaIn2));
+      const dpi = Math.min(page.nativeDpi, MAX_DPI, Math.sqrt(CANVAS_PIXEL_BUDGET / areaIn2));
       const rendered = await page.render(fullRegion(page, dpi), dpi);
       const png = await onWhite(rendered, async (canvas) =>
         setPngDpi(await bytesOf(await encode(canvas, 'image/png')), dpi),
