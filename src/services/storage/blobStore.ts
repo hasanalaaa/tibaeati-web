@@ -8,7 +8,7 @@ import {
   MIME_BY_EXTENSION,
 } from './blobFileName';
 import type { BlobExtension } from './blobFileName';
-import type { TibaeatiDb } from './db';
+import type { BlobRow, TibaeatiDb } from './db';
 
 /** ImageImportService.maximumInputBytes (ImageImportService.swift:5). */
 export const MAX_IMAGE_BYTES = 80 * 1_024 * 1_024;
@@ -39,14 +39,14 @@ export function createBlobStore(db: TibaeatiDb, deps: BlobStoreDeps = {}) {
     return extension;
   }
 
-  async function write(fileName: string, blob: Blob, extension: BlobExtension): Promise<void> {
-    await db.blobs.put({
+  async function rowOf(fileName: string, blob: Blob, extension: BlobExtension): Promise<BlobRow> {
+    return {
       fileName,
       bytes: await blob.arrayBuffer(),
       mimeType: MIME_BY_EXTENSION[extension],
       byteLength: blob.size,
       createdAt: now().toISOString(),
-    });
+    };
   }
 
   return {
@@ -54,14 +54,18 @@ export function createBlobStore(db: TibaeatiDb, deps: BlobStoreDeps = {}) {
     async put(blob: Blob, options: { mimeType: string }): Promise<string> {
       const extension = check(blob, extensionForMime(options.mimeType));
       const fileName = `${newId()}.${extension}`;
-      await write(fileName, blob, extension);
+      await db.blobs.put(await rowOf(fileName, blob, extension));
       return fileName;
     },
 
-    /** Stores under a caller-chosen name (backup import). The name must already be safe. */
-    async restore(fileName: string, blob: Blob): Promise<void> {
+    /**
+     * A validated row for a caller-chosen name (backup import), with its bytes already read.
+     * Read rows before opening a transaction: awaiting Blob bytes inside one lets IndexedDB
+     * commit it early (PrematureCommitError / TransactionInactiveError).
+     */
+    async restoreRow(fileName: string, blob: Blob): Promise<BlobRow> {
       if (!isSafeBlobFileName(fileName)) throw new DomainError({ code: 'invalidFileName' });
-      await write(fileName, blob, check(blob, blobExtension(fileName)));
+      return rowOf(fileName, blob, check(blob, blobExtension(fileName)));
     },
 
     async get(fileName: string): Promise<Blob | undefined> {

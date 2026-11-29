@@ -9,7 +9,7 @@ import { PrinterStateSchema } from '@/domain/models/printerState';
 import type { PrintProject } from '@/domain/models/printProject';
 import { isSafeBlobFileName } from './blobFileName';
 import type { BlobStore } from './blobStore';
-import type { ProjectRow, TibaeatiDb } from './db';
+import type { BlobRow, ProjectRow, TibaeatiDb } from './db';
 import { parseProjectRecord, projectFileNames } from './projectRepo';
 
 export const BACKUP_FORMAT = 'tibaeati-backup';
@@ -256,8 +256,9 @@ export function createBackup(deps: BackupDeps) {
   const { db, blobs } = deps;
   const newId = deps.newId ?? randomId;
 
-  async function writeBlobs(archive: ParsedArchive): Promise<void> {
-    for (const [name, blob] of archive.blobs) await blobs.restore(name, blob);
+  /** Validates every file and reads its bytes; runs before the transaction opens. */
+  function blobRows(archive: ParsedArchive): Promise<BlobRow[]> {
+    return Promise.all([...archive.blobs].map(([name, blob]) => blobs.restoreRow(name, blob)));
   }
 
   return {
@@ -279,7 +280,8 @@ export function createBackup(deps: BackupDeps) {
     async importAll(file: Blob, options: { mode: 'merge' | 'replace' }): Promise<ImportResult> {
       const archive = await parseArchive(file);
       if (archive.scope !== 'all') throw invalidBackup();
-      // Size and type limits are enforced per file inside the transaction: one failure rolls back.
+      // Size and type limits are checked before the first write: one bad file changes nothing.
+      const rows = await blobRows(archive);
       let imported = 0;
       await db.transaction('rw', db.projects, db.projectVersions, db.blobs, db.kv, async () => {
         const deviceSettings = (await db.kv.get('settings'))?.value;
@@ -291,7 +293,7 @@ export function createBackup(deps: BackupDeps) {
             db.kv.bulkDelete(Object.keys(KV_SCHEMAS).flatMap((k) => [k, `${k}.corrupt`])),
           ]);
         }
-        await writeBlobs(archive);
+        await db.blobs.bulkPut(rows);
         for (const project of archive.projects) {
           const existing = await db.projects.get(project.id);
           const existingParsed = existing ? parseProjectRecord(existing) : undefined;
@@ -334,8 +336,9 @@ export function createBackup(deps: BackupDeps) {
         throw invalidBackup();
       }
       let finalId = project.id;
+      const rows = await blobRows(archive);
       await db.transaction('rw', db.projects, db.blobs, async () => {
-        await writeBlobs(archive);
+        await db.blobs.bulkPut(rows);
         if (await db.projects.get(project.id)) finalId = newId();
         await db.projects.put({ ...project, id: finalId });
       });

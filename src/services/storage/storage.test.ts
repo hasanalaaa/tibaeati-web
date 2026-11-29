@@ -349,8 +349,8 @@ describe('backup', () => {
   it('restore enforces the size limit and the file-name allow-list', async () => {
     const { s } = await seeded();
     const tooBig = { size: MAX_IMAGE_BYTES + 1 } as Blob;
-    expect(await codeOf(s.blobs.restore('abc.jpg', tooBig))).toBe('fileTooLarge');
-    expect(await codeOf(s.blobs.restore('../x.jpg', jpeg()))).toBe('invalidFileName');
+    expect(await codeOf(s.blobs.restoreRow('abc.jpg', tooBig))).toBe('fileTooLarge');
+    expect(await codeOf(s.blobs.restoreRow('../x.jpg', jpeg()))).toBe('invalidFileName');
   });
 });
 
