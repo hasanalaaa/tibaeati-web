@@ -4,7 +4,7 @@ export const AUTOSAVE_DELAY_MS = 500;
 export interface Autosaver<T> {
   /** Replaces any pending value and restarts the delay. */
   schedule(value: T): void;
-  /** Saves the pending value now, if any. Resolves when the save has finished. */
+  /** Saves the pending value now, if any. Rejects with the save's error; the value stays pending. */
   flush(): Promise<void>;
   /** Drops the pending value without saving. */
   cancel(): void;
@@ -24,7 +24,17 @@ export function createAutosaver<T>(
     timer = undefined;
     const job = pending;
     pending = undefined;
-    if (job) chain = chain.then(() => save(job.value));
+    if (job) {
+      // A failed save must not poison the chain: the next job still runs. The failed value
+      // stays pending so the next flush retries it, unless a newer value replaced it.
+      chain = chain
+        .catch(() => undefined)
+        .then(() => save(job.value))
+        .catch((error: unknown) => {
+          pending ??= job;
+          throw error;
+        });
+    }
     return chain;
   }
 

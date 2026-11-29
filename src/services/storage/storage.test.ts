@@ -376,4 +376,38 @@ describe('autosaver', () => {
     expect(saved).toEqual([2, 3]);
     vi.useRealTimers();
   });
+
+  it('keeps saving after a failed save and retries the failed value on flush', async () => {
+    const saved: number[] = [];
+    let fail = true;
+    const saver = createAutosaver<number>((v) => {
+      if (fail) return Promise.reject(new Error('quota'));
+      saved.push(v);
+      return Promise.resolve();
+    }, 500);
+    saver.schedule(1);
+    await expect(saver.flush()).rejects.toThrow('quota');
+    fail = false;
+    await saver.flush();
+    expect(saved).toEqual([1]);
+    saver.schedule(2);
+    await saver.flush();
+    expect(saved).toEqual([1, 2]);
+  });
+
+  it('drops a failed value once a newer one is scheduled', async () => {
+    const saved: number[] = [];
+    let fail = true;
+    const saver = createAutosaver<number>((v) => {
+      if (fail) return Promise.reject(new Error('quota'));
+      saved.push(v);
+      return Promise.resolve();
+    }, 500);
+    saver.schedule(1);
+    await expect(saver.flush()).rejects.toThrow('quota');
+    fail = false;
+    saver.schedule(2);
+    await saver.flush();
+    expect(saved).toEqual([2]);
+  });
 });

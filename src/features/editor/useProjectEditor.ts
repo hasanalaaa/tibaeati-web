@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { Autosaver } from '@/services/storage';
 import { useT } from '@/app/i18n';
+import { useToast } from '@/ui';
 import type { Translate } from '@/app/i18n';
 import { DomainError, appErrorMessage } from '@/domain/errors';
 import { randomId } from '@/domain/ids';
@@ -96,6 +97,7 @@ const mimeOf = (file: File): string => {
 
 export function useProjectEditor(source: EditorSource) {
   const t = useT();
+  const toast = useToast();
   const [editor, dispatch] = useReducer(reduce, undefined);
   const [status, setStatus] = useState<'loading' | 'ready' | 'notFound'>('loading');
   const [profileId, setProfileId] = useState<PrinterProfileId>(DEFAULT_PRINTER_PROFILE_ID);
@@ -207,13 +209,29 @@ export function useProjectEditor(source: EditorSource) {
     const detach = flushOnPageHide(saver);
     return () => {
       detach();
-      void saver.flush().catch(() => undefined);
+      // The editor is gone, so its status line is too: say it where the user now is.
+      void saver.flush().catch(() => {
+        toast.show(t('editor.save.lostOnLeave'));
+      });
       if (saverRef.current === saver) saverRef.current = undefined;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one saver per source
   }, [sourceKey]);
 
   const hasAnyImage = editor ? projectHasContent(editor.project) : false;
+
+  // Closing the tab mid-save or after a failed save would lose the edits: ask first.
+  const unsaved = saveStatus === 'pending' || saveStatus === 'saving' || saveStatus === 'error';
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent): void => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [unsaved]);
 
   // ProjectEditorViewModel.scheduleAutosave: an untouched draft never reaches the library.
   useEffect(() => {
