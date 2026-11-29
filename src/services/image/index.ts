@@ -6,6 +6,7 @@ export {
   EXPORT_JPEG_QUALITY,
   budgetedDpi,
   canvasGeometry,
+  cardContentPlacement,
   cardImageDrawRect,
   contentPlacement,
   effectiveExportDPI,

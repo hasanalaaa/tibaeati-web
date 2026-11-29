@@ -49,16 +49,35 @@ export interface ContentPlacement {
   readonly drawRect: Rect;
 }
 
+/**
+ * A card side's image turned by `quarterTurns` (clockwise): it fills the turned frame, while the
+ * offsets stay in the card's own axes so a drag moves the image the way it looks on screen.
+ */
+export function cardContentPlacement(
+  image: Size,
+  slot: Size,
+  placement: CardImagePlacement,
+  quarterTurns: number,
+): ContentPlacement {
+  const turns = ((Math.round(quarterTurns) % 4) + 4) % 4;
+  const frame = turns % 2 === 0 ? slot : { width: slot.height, height: slot.width };
+  const p = normalizePlacement(placement);
+  const r = cardImageDrawRect(image, frame, { scale: p.scale, offsetX: 0, offsetY: 0 });
+  // A canvas turned clockwise by 90° shows frame point (x, y) at slot point (−y, x); undo that.
+  let ox = p.offsetX * slot.width;
+  let oy = p.offsetY * slot.height;
+  for (let i = 0; i < turns; i += 1) [ox, oy] = [oy, -ox];
+  return {
+    quarterTurns: turns,
+    drawRect: { ...r, x: r.x - frame.width / 2 + ox, y: r.y - frame.height / 2 + oy },
+  };
+}
+
 /** One dispatcher for every fit rule, so PDF and canvas output use identical maths. */
 export function contentPlacement(fit: ImageFit, image: Size, slot: Size): ContentPlacement {
   switch (fit.kind) {
-    case 'card': {
-      const r = cardImageDrawRect(image, slot, fit.placement);
-      return {
-        quarterTurns: 0,
-        drawRect: { ...r, x: r.x - slot.width / 2, y: r.y - slot.height / 2 },
-      };
-    }
+    case 'card':
+      return cardContentPlacement(image, slot, fit.placement, fit.quarterTurns);
     case 'photo': {
       // The photo maths are defined on the nominal 30 x 40 mm rect; scale to the slot if it differs.
       const r = photoImageRect(image, fit.placement);

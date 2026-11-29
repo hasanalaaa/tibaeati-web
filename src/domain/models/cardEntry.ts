@@ -9,6 +9,12 @@ import {
   type CardImagePlacement,
 } from './cardImagePlacement';
 
+/** EDIT-TURNS: clockwise quarter turns of a side's image, always 0–3. */
+export const normalizeQuarterTurns = (turns: number): number =>
+  Number.isFinite(turns) ? ((Math.round(turns) % 4) + 4) % 4 : 0;
+
+const QuarterTurnsSchema = z.number().default(0).transform(normalizeQuarterTurns);
+
 export const CardEntrySchema = z.object({
   id: z.uuid(),
   kind: z.enum(CARD_KINDS).default('unified'),
@@ -21,6 +27,8 @@ export const CardEntrySchema = z.object({
   backImageFileName: z.string().optional(),
   frontPlacement: CardImagePlacementSchema.default(DEFAULT_PLACEMENT),
   backPlacement: CardImagePlacementSchema.default(DEFAULT_PLACEMENT),
+  frontQuarterTurns: QuarterTurnsSchema,
+  backQuarterTurns: QuarterTurnsSchema,
   /** Batch overlay plan keys ("t:<text>\u0001q:<payload>"); absent for regular cards. */
   batchFrontPlanKey: z.string().optional(),
   batchBackPlanKey: z.string().optional(),
@@ -45,6 +53,8 @@ export function createCardEntry(input: CardEntryInput, newId: NewId = randomId):
     order: Math.max(0, input.order),
     frontPlacement: normalizePlacement(input.frontPlacement ?? DEFAULT_PLACEMENT),
     backPlacement: normalizePlacement(input.backPlacement ?? DEFAULT_PLACEMENT),
+    frontQuarterTurns: 0,
+    backQuarterTurns: 0,
   };
   if (input.frontImageFileName !== undefined) card.frontImageFileName = input.frontImageFileName;
   if (input.backImageFileName !== undefined) card.backImageFileName = input.backImageFileName;

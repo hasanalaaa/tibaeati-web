@@ -36,7 +36,12 @@ export type TextContent =
 
 export type ImageFit =
   /** Card artwork: aspect fill of the slot, then `CardImagePlacement` (PDFExportService.draw). */
-  | { readonly kind: 'card'; readonly placement: CardImagePlacement }
+  | {
+      readonly kind: 'card';
+      readonly placement: CardImagePlacement;
+      /** Clockwise quarter turns of the image inside the card (EDIT-TURNS). */
+      readonly quarterTurns: number;
+    }
   /** Personal photo: aspect fill with offsets clamped so no edge is uncovered. */
   | { readonly kind: 'photo'; readonly placement: CardImagePlacement }
   /** Document image: fit (or fill) inside the slot after `quarterTurns` clockwise turns. */

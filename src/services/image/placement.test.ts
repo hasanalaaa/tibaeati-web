@@ -40,7 +40,7 @@ describe('card image placement (PDFExportService.draw)', () => {
   it('expresses every fit relative to the slot centre', () => {
     const image = { width: 600, height: 800 };
     const c = contentPlacement(
-      { kind: 'card', placement: { scale: 1, offsetX: 0, offsetY: 0 } },
+      { kind: 'card', placement: { scale: 1, offsetX: 0, offsetY: 0 }, quarterTurns: 0 },
       image,
       card,
     );
@@ -54,6 +54,32 @@ describe('card image placement (PDFExportService.draw)', () => {
     const swift = photoImageRect(image, { scale: 1.3, offsetX: 0.1, offsetY: 0 });
     expect(p.drawRect.x).toBeCloseTo(swift.x - PERSONAL_PHOTO_RECT.width / 2, 12);
     expect(p.drawRect.y).toBeCloseTo(swift.y - PERSONAL_PHOTO_RECT.height / 2, 12);
+  });
+
+  it('turns a card image a quarter and keeps drags in the card axes (EDIT-TURNS)', () => {
+    const slot = { width: 100, height: 60 };
+    const portrait = { width: 60, height: 100 };
+    const turned = (offsetX: number, offsetY: number, quarterTurns: number) =>
+      contentPlacement(
+        { kind: 'card', placement: { scale: 1, offsetX, offsetY }, quarterTurns },
+        portrait,
+        slot,
+      );
+    // A portrait photo turned once fills the landscape card exactly.
+    expect(turned(0, 0, 1)).toEqual({
+      quarterTurns: 1,
+      drawRect: { x: -30, y: -50, width: 60, height: 100 },
+    });
+    // Canvas rotate(+90°) shows frame (x, y) at slot (−y, x): the image centre must land 10 right.
+    const right = turned(0.1, 0, 1).drawRect;
+    const cx = right.x + right.width / 2;
+    const cy = right.y + right.height / 2;
+    expect([-cy, cx]).toEqual([10, 0]);
+    // Same for a downward drag after three turns (rotate 270°: frame (x, y) at slot (y, −x)).
+    const down = turned(0, 0.1, 3).drawRect;
+    expect([down.y + down.height / 2, -(down.x + down.width / 2)]).toEqual([0, 6]);
+    expect(turned(0, 0, 4).quarterTurns).toBe(0);
+    expect(turned(0, 0, -1).quarterTurns).toBe(3);
   });
 
   it('fits or fills documents inside the turned frame', () => {

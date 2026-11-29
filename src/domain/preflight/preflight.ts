@@ -145,20 +145,35 @@ export function inspectPreflight(project: PrintProject, input: PreflightInput): 
     fileName: string | undefined,
     kind: CardKind,
     placement: CardImagePlacement,
+    quarterTurns: number,
   ): boolean => {
     const facts = fileName === undefined ? undefined : input.images.get(fileName);
     if (!facts) return false;
+    // A quarter-turned image covers the card with its other side.
+    const [pixelWidth, pixelHeight] =
+      quarterTurns % 2 === 0
+        ? [facts.pixelWidth, facts.pixelHeight]
+        : [facts.pixelHeight, facts.pixelWidth];
     const size = exactSizeMM(LOCKED_TEMPLATES[kind]);
     const scale = normalizePlacement(placement).scale;
     const requiredWidth = millimetresToPixels(size.width + settings.bleedMM * 2, dpi) * scale;
     const requiredHeight = millimetresToPixels(size.height + settings.bleedMM * 2, dpi) * scale;
-    return facts.pixelWidth + 8 < requiredWidth || facts.pixelHeight + 8 < requiredHeight;
+    return pixelWidth + 8 < requiredWidth || pixelHeight + 8 < requiredHeight;
   };
   let lowResolutionCount = 0;
   for (const card of activeCards) {
-    if (isLowResolution(card.frontImageFileName, card.kind, card.frontPlacement))
+    if (
+      isLowResolution(
+        card.frontImageFileName,
+        card.kind,
+        card.frontPlacement,
+        card.frontQuarterTurns,
+      )
+    )
       lowResolutionCount++;
-    if (isLowResolution(card.backImageFileName, card.kind, card.backPlacement))
+    if (
+      isLowResolution(card.backImageFileName, card.kind, card.backPlacement, card.backQuarterTurns)
+    )
       lowResolutionCount++;
   }
   if (lowResolutionCount > 0) {

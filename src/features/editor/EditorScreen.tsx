@@ -333,8 +333,18 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
                         card={card}
                         dims={dims}
                         canDelete={ofKind.length > 1}
+                        cardCount={project.cards.length}
                         onDelete={() => {
                           dispatch({ type: 'removeCard', cardId: card.id });
+                        }}
+                        onRotate={(side) => {
+                          dispatch({ type: 'rotateSide', cardId: card.id, side });
+                        }}
+                        onSwap={() => {
+                          dispatch({ type: 'swapSides', cardId: card.id });
+                        }}
+                        onDuplicate={() => {
+                          dispatch({ type: 'duplicateCard', cardId: card.id, newId: randomId() });
                         }}
                         onFiles={(side, files) => {
                           void setSide(card.id, side, files);
@@ -430,6 +440,13 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
               ? adjustCard.frontPlacement
               : adjustCard.backPlacement
             : { scale: 1, offsetX: 0, offsetY: 0 }
+        }
+        quarterTurns={
+          adjustCard
+            ? adjusting.side === 'front'
+              ? adjustCard.frontQuarterTurns
+              : adjustCard.backQuarterTurns
+            : 0
         }
         onChange={(placement) => {
           if (adjusting)

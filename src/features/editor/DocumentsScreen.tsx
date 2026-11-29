@@ -557,6 +557,8 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
         dims={editingFile === undefined ? undefined : editor.dims.get(editingFile)}
         aspect={turnsOdd ? size.height / size.width : size.width / size.height}
         placement={editingPage?.placement ?? DEFAULT_PLACEMENT}
+        // Documents turn the frame itself (the aspect above), so the image is shown unturned in it.
+        quarterTurns={0}
         onChange={(placement) => {
           setJob(
             { pages: job.pages.map((p) => (p.id === editing ? { ...p, placement } : p)) },

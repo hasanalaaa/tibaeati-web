@@ -6,8 +6,9 @@ import { cardBackTitle, cardFrontTitle, cardTitle } from '@/domain/models/cardEn
 import type { CardEntry } from '@/domain/models/cardEntry';
 import type { CardImagePlacement } from '@/domain/models/cardImagePlacement';
 import { LOCKED_TEMPLATES, exactSizeMM } from '@/domain/templates';
-import { cardImageDrawRect } from '@/services/image';
-import { Button, SegmentedControl } from '@/ui';
+import { cardContentPlacement } from '@/services/image';
+import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
+import { Button, Menu, SegmentedControl } from '@/ui';
 import type { Side } from './model/bulk';
 import type { ImageDims } from './model/placementMath';
 import { cardAspect } from './model/placementMath';
@@ -24,6 +25,7 @@ export function CardPreview({
   fileName,
   dims,
   placement,
+  quarterTurns = 0,
   aspect,
   children,
   className = '',
@@ -31,31 +33,45 @@ export function CardPreview({
   readonly fileName: string | undefined;
   readonly dims: ImageDims | undefined;
   readonly placement: CardImagePlacement;
+  readonly quarterTurns?: number;
   readonly aspect: number;
   readonly children?: ReactNode;
   readonly className?: string;
 }) {
   const url = useBlobUrl(fileName);
   const card = { width: UNIT * aspect, height: UNIT };
-  const rect = dims ? cardImageDrawRect(dims, card, placement) : undefined;
+  const content = dims ? cardContentPlacement(dims, card, placement, quarterTurns) : undefined;
+  // The image sits in the turned frame, which is rotated about the card centre (as in the PDF).
+  const frame =
+    content && content.quarterTurns % 2 === 1 ? { width: card.height, height: card.width } : card;
   return (
     <div
       className={`relative overflow-hidden rounded-2xl bg-input ${className}`}
       style={{ aspectRatio: `${aspect}` }}
     >
-      {url && rect ? (
-        <img
-          src={url}
-          alt=""
-          draggable={false}
-          className="pointer-events-none absolute max-w-none select-none"
+      {url && content ? (
+        <div
+          className="pointer-events-none absolute top-1/2"
           style={{
-            left: `${(rect.x / card.width) * 100}%`,
-            top: `${(rect.y / card.height) * 100}%`,
-            width: `${(rect.width / card.width) * 100}%`,
-            height: `${(rect.height / card.height) * 100}%`,
+            left: '50%',
+            width: `${(frame.width / card.width) * 100}%`,
+            height: `${(frame.height / card.height) * 100}%`,
+            transform: `translate(-50%, -50%) rotate(${String(content.quarterTurns * 90)}deg)`,
           }}
-        />
+        >
+          <img
+            src={url}
+            alt=""
+            draggable={false}
+            className="absolute max-w-none select-none"
+            style={{
+              left: `${((content.drawRect.x + frame.width / 2) / frame.width) * 100}%`,
+              top: `${((content.drawRect.y + frame.height / 2) / frame.height) * 100}%`,
+              width: `${(content.drawRect.width / frame.width) * 100}%`,
+              height: `${(content.drawRect.height / frame.height) * 100}%`,
+            }}
+          />
+        </div>
       ) : null}
       {children}
     </div>
@@ -113,19 +129,23 @@ export function CardSideView({
   fileName,
   dims,
   placement,
+  quarterTurns,
   aspect,
   onFiles,
   onRemove,
   onEdit,
+  onRotate,
 }: {
   readonly title: string;
   readonly fileName: string | undefined;
   readonly dims: ImageDims | undefined;
   readonly placement: CardImagePlacement;
+  readonly quarterTurns: number;
   readonly aspect: number;
   readonly onFiles: (files: File[]) => void;
   readonly onRemove: () => void;
   readonly onEdit: () => void;
+  readonly onRotate: () => void;
 }) {
   const t = useT();
   const [over, setOver] = useState(false);
@@ -164,6 +184,7 @@ export function CardSideView({
         fileName={fileName}
         dims={dims}
         placement={placement}
+        quarterTurns={quarterTurns}
         aspect={aspect}
         className={over ? 'ring-2 ring-accent' : ''}
       >
@@ -194,6 +215,11 @@ export function CardSideView({
         <Button variant="secondary" className="flex-1" disabled={!hasImage} onClick={onEdit}>
           {t('picker.edit')}
         </Button>
+        {hasImage ? (
+          <Button variant="secondary" className="flex-1" onClick={onRotate}>
+            {t('picker.rotate')}
+          </Button>
+        ) : null}
       </div>
       <div className="flex gap-2">
         <FileButton
@@ -219,18 +245,27 @@ export function DuplexCard({
   card,
   dims,
   canDelete,
+  cardCount,
   onDelete,
   onFiles,
   onRemove,
   onEdit,
+  onRotate,
+  onSwap,
+  onDuplicate,
 }: {
   readonly card: CardEntry;
   readonly dims: ReadonlyMap<string, ImageDims>;
   readonly canDelete: boolean;
+  /** Cards in the whole project, so "Duplicate" stops at the project limit. */
+  readonly cardCount: number;
   readonly onDelete: () => void;
   readonly onFiles: (side: Side, files: File[]) => void;
   readonly onRemove: (side: Side) => void;
   readonly onEdit: (side: Side) => void;
+  readonly onRotate: (side: Side) => void;
+  readonly onSwap: () => void;
+  readonly onDuplicate: () => void;
 }) {
   const t = useT();
   const [side, setSide] = useState<Side>('front');
@@ -261,6 +296,29 @@ export function DuplexCard({
             {t(`editor.side.${s}`)}
           </span>
         ))}
+        <Menu
+          label={t('editor.card.menu', { card: t(cardTitle(card)) })}
+          items={[
+            {
+              key: 'swap',
+              label: t('editor.card.swap'),
+              onSelect: onSwap,
+              disabled: !done('front') && !done('back'),
+            },
+            {
+              key: 'duplicate',
+              label: t('editor.card.duplicate'),
+              onSelect: onDuplicate,
+              disabled: cardCount >= MAXIMUM_CARDS_PER_PROJECT,
+            },
+          ]}
+        >
+          <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="19" cy="12" r="1.8" />
+          </svg>
+        </Menu>
         {canDelete ? (
           <button
             type="button"
@@ -295,6 +353,7 @@ export function DuplexCard({
         fileName={file}
         dims={file === undefined ? undefined : dims.get(file)}
         placement={side === 'front' ? card.frontPlacement : card.backPlacement}
+        quarterTurns={side === 'front' ? card.frontQuarterTurns : card.backQuarterTurns}
         aspect={cardAspect(card.kind)}
         onFiles={(files) => {
           onFiles(side, files);
@@ -304,6 +363,9 @@ export function DuplexCard({
         }}
         onEdit={() => {
           onEdit(side);
+        }}
+        onRotate={() => {
+          onRotate(side);
         }}
       />
     </article>

@@ -64,6 +64,7 @@ export function AdjustSheet({
   dims,
   aspect,
   placement,
+  quarterTurns,
   onChange,
   onEnhance,
   onClose,
@@ -74,6 +75,7 @@ export function AdjustSheet({
   readonly dims: ImageDims | undefined;
   readonly aspect: number;
   readonly placement: CardImagePlacement;
+  readonly quarterTurns: number;
   readonly onChange: (placement: CardImagePlacement) => void;
   /** Opens the enhancement sheet for this side (S3 §1.10). */
   readonly onEnhance?: () => void;
@@ -283,7 +285,13 @@ export function AdjustSheet({
             onKeyDown={keys}
             className="focus-ring cursor-grab touch-none select-none active:cursor-grabbing"
           >
-            <CardPreview fileName={fileName} dims={dims} placement={shown} aspect={aspect}>
+            <CardPreview
+              fileName={fileName}
+              dims={dims}
+              placement={shown}
+              quarterTurns={quarterTurns}
+              aspect={aspect}
+            >
               {showGrid ? (
                 <svg
                   className="pointer-events-none absolute inset-0 size-full"

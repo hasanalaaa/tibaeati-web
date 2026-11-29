@@ -29,8 +29,8 @@ export interface BulkResult {
 }
 
 const sideKeys = {
-  front: { file: 'frontImageFileName', placement: 'frontPlacement' },
-  back: { file: 'backImageFileName', placement: 'backPlacement' },
+  front: { file: 'frontImageFileName', placement: 'frontPlacement', turns: 'frontQuarterTurns' },
+  back: { file: 'backImageFileName', placement: 'backPlacement', turns: 'backQuarterTurns' },
 } as const;
 
 export const imageOf = (card: CardEntry, side: Side): string | undefined =>
@@ -41,6 +41,8 @@ export function withImage(card: CardEntry, side: Side, image: ImportedImage): Ca
     ...card,
     [sideKeys[side].file]: image.fileName,
     [sideKeys[side].placement]: suggestedPlacement(image, card.kind),
+    // A new image starts upright; a turn belongs to the image it was made for.
+    [sideKeys[side].turns]: 0,
   };
 }
 

@@ -99,7 +99,11 @@ export function cardPageOps(
       kind: 'image',
       source: fileName,
       rect: slot.rect,
-      fit: { kind: 'card', placement: slot.isFront ? card.frontPlacement : card.backPlacement },
+      fit: {
+        kind: 'card',
+        placement: slot.isFront ? card.frontPlacement : card.backPlacement,
+        quarterTurns: slot.isFront ? card.frontQuarterTurns : card.backQuarterTurns,
+      },
       mirrorX: !slot.isFront && settings.flipBackHorizontally,
       mirrorY: !slot.isFront && settings.flipBackVertically,
     });

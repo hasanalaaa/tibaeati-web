@@ -1,5 +1,5 @@
 import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
-import { createCardEntry } from '@/domain/models/cardEntry';
+import { createCardEntry, normalizeQuarterTurns } from '@/domain/models/cardEntry';
 import type { CardEntry } from '@/domain/models/cardEntry';
 import { DEFAULT_PLACEMENT, normalizePlacement } from '@/domain/models/cardImagePlacement';
 import type { CardImagePlacement } from '@/domain/models/cardImagePlacement';
@@ -59,6 +59,8 @@ export type EditorAction =
       readonly fileName: string;
     }
   | { readonly type: 'swapSides'; readonly cardId: string }
+  /** EDIT-TURNS: one clockwise quarter turn of a side's image. */
+  | { readonly type: 'rotateSide'; readonly cardId: string; readonly side: Side }
   | { readonly type: 'setCardKind'; readonly cardId: string; readonly kind: CardKind }
   | { readonly type: 'clearCard'; readonly cardId: string }
   | {
@@ -155,8 +157,8 @@ const cleared = (card: CardEntry, side: Side): CardEntry => {
       ? {}
       : { frontImageFileName: keep.frontImageFileName }),
     ...(side === 'front'
-      ? { frontPlacement: DEFAULT_PLACEMENT }
-      : { backPlacement: DEFAULT_PLACEMENT }),
+      ? { frontPlacement: DEFAULT_PLACEMENT, frontQuarterTurns: 0 }
+      : { backPlacement: DEFAULT_PLACEMENT, backQuarterTurns: 0 }),
   };
 };
 
@@ -168,6 +170,8 @@ function swapped(card: CardEntry): CardEntry {
     ...(front === undefined ? {} : { backImageFileName: front }),
     frontPlacement: card.backPlacement,
     backPlacement: card.frontPlacement,
+    frontQuarterTurns: card.backQuarterTurns,
+    backQuarterTurns: card.frontQuarterTurns,
   };
 }
 
@@ -188,7 +192,13 @@ function moved(cards: readonly CardEntry[], cardId: string, delta: -1 | 1): read
 
 const stripped = (card: CardEntry): CardEntry => {
   const { frontImageFileName: _front, backImageFileName: _back, ...rest } = card;
-  return { ...rest, frontPlacement: DEFAULT_PLACEMENT, backPlacement: DEFAULT_PLACEMENT };
+  return {
+    ...rest,
+    frontPlacement: DEFAULT_PLACEMENT,
+    backPlacement: DEFAULT_PLACEMENT,
+    frontQuarterTurns: 0,
+    backQuarterTurns: 0,
+  };
 };
 
 function reduceProject(project: PrintProject, action: EditorAction): PrintProject {
@@ -237,6 +247,14 @@ function reduceProject(project: PrintProject, action: EditorAction): PrintProjec
       );
     case 'swapSides':
       return mapCard(project, action.cardId, swapped);
+    case 'rotateSide':
+      return mapCard(project, action.cardId, (c) =>
+        imageOf(c, action.side) === undefined
+          ? c
+          : action.side === 'front'
+            ? { ...c, frontQuarterTurns: normalizeQuarterTurns(c.frontQuarterTurns + 1) }
+            : { ...c, backQuarterTurns: normalizeQuarterTurns(c.backQuarterTurns + 1) },
+      );
     case 'setCardKind':
       // A card only changes kind inside a mode that lists both.
       return modeCardKinds(project.mode).includes(action.kind)

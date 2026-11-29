@@ -2,7 +2,7 @@ import { MAXIMUM_CARDS_PER_PROJECT } from '../constants';
 import { prefixGraphemes } from '../format';
 import { randomId, type NewId } from '../ids';
 import { normalizePlacement } from '../models/cardImagePlacement';
-import { reidentifiedCard, type CardEntry } from '../models/cardEntry';
+import { normalizeQuarterTurns, reidentifiedCard, type CardEntry } from '../models/cardEntry';
 import { PRINT_PROJECT_SCHEMA_VERSION, type PrintProject } from '../models/printProject';
 import { normalizeSettings } from '../models/projectSettings';
 import { CARD_KINDS } from '../templates';
@@ -51,6 +51,8 @@ export function normalizeCards(cards: readonly CardEntry[], newId: NewId = rando
       ...card,
       frontPlacement: normalizePlacement(card.frontPlacement),
       backPlacement: normalizePlacement(card.backPlacement),
+      frontQuarterTurns: normalizeQuarterTurns(card.frontQuarterTurns),
+      backQuarterTurns: normalizeQuarterTurns(card.backQuarterTurns),
     });
   }
   for (const kind of CARD_KINDS) {
