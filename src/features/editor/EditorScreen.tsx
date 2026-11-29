@@ -371,7 +371,11 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
               profileId={editor.profileId}
               dispatch={dispatch}
             />
-            <CalibrationPanel project={project} dispatch={dispatch} />
+            <CalibrationPanel
+              project={project}
+              dispatch={dispatch}
+              update={editor.calibrationUpdate}
+            />
             <ExportPanel
               settings={project.settings}
               profileId={editor.profileId}

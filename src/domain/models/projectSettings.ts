@@ -106,6 +106,10 @@ const RawProjectSettingsSchema = z.object({
   lockCardTemplate: z.boolean().default(true),
   appliedPrinterProfileID: z.string().optional(),
   printerNickname: z.string().optional(),
+  /** The duplex values the printer profile last wrote; back* differ from it once edited by hand. */
+  appliedCalibration: z
+    .object({ x: z.number(), y: z.number(), scaleX: z.number(), scaleY: z.number() })
+    .optional(),
   layoutPreferencesVersion: z.literal(1).optional(),
 });
 

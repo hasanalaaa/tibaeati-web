@@ -49,6 +49,9 @@ const ar = {
   'editor.margin.safeArea': 'المساحة الآمنة',
   'unit.mm': 'مم',
   'editor.calibration.title': 'معايرة الطباعة',
+  'editor.calibration.newerAvailable':
+    'للطابعة معايرة أحدث، لكن قيم هذا المشروع معدّلة يدوياً فبقيت كما هي.',
+  'editor.calibration.useNewer': 'استخدم معايرة الطابعة الجديدة',
   'editor.duplexEdge': 'حافة قلب الورقة',
   'editor.backOffsetX': 'إزاحة ظهر أفقي',
   'editor.backOffsetY': 'إزاحة ظهر عمودي',
@@ -177,6 +180,9 @@ const en: Record<keyof typeof ar, string> = {
   'editor.margin.safeArea': 'Safe Area',
   'unit.mm': 'mm',
   'editor.calibration.title': 'Printer calibration',
+  'editor.calibration.newerAvailable':
+    'The printer has a newer calibration. This project’s values were edited by hand, so they were kept.',
+  'editor.calibration.useNewer': 'Use the printer’s new calibration',
   'editor.duplexEdge': 'Duplex binding edge',
   'editor.backOffsetX': 'Back X Offset',
   'editor.backOffsetY': 'Back Y Offset',

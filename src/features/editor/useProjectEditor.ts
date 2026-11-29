@@ -22,7 +22,13 @@ import { isPdfFile, pdfPagesAsImages } from '@/services/scan';
 import { AUTOSAVE_DELAY_MS, createAutosaver, flushOnPageHide, storage } from '@/services/storage';
 import { visibleCards } from './model/bulk';
 import type { ImportedImage } from './model/bulk';
-import { applyStoredPrinter, createDraft, selectedProfileId } from './model/draft';
+import {
+  applyStoredPrinter,
+  createDraft,
+  pendingCalibration,
+  selectedProfileId,
+} from './model/draft';
+import type { PrinterState } from '@/domain/models/printerState';
 import type { ProjectMode } from '@/domain/modes';
 import { editorReducer, initialEditorState } from './model/editorState';
 import type { EditorAction, EditorState } from './model/editorState';
@@ -93,6 +99,7 @@ export function useProjectEditor(source: EditorSource) {
   const [editor, dispatch] = useReducer(reduce, undefined);
   const [status, setStatus] = useState<'loading' | 'ready' | 'notFound'>('loading');
   const [profileId, setProfileId] = useState<PrinterProfileId>(DEFAULT_PRINTER_PROFILE_ID);
+  const [printers, setPrinters] = useState<PrinterState | undefined>(undefined);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [lastSavedAt, setLastSavedAt] = useState<Date | undefined>(undefined);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
@@ -120,6 +127,7 @@ export function useProjectEditor(source: EditorSource) {
       const store = storage();
       const printers = await store.printers.current();
       setProfileId(selectedProfileId(printers));
+      setPrinters(printers);
       let project: PrintProject | undefined;
       if (source.kind === 'project') {
         const stored = await store.projects.get(source.id).catch(() => undefined);
@@ -312,6 +320,8 @@ export function useProjectEditor(source: EditorSource) {
     setErrorMessage,
     dims,
     preflight,
+    calibrationUpdate:
+      editor && printers ? pendingCalibration(editor.project, printers) : undefined,
     importFiles,
     saveNow,
     rememberDims: (fileName: string, size: ImageDims) => {

@@ -139,6 +139,24 @@ export interface MeasuredCalibration {
 }
 
 const clampScale = (value: number): number => Math.min(Math.max(value, 0.97), 1.03);
+const clampOffset = (value: number): number => Math.min(Math.max(value, -15), 15);
+
+/**
+ * The duplex values `applyPrinterProfile` writes, clamped like `normalizeSettings` so a stored
+ * project compares equal to them. The Swift override store clamps scale on read.
+ */
+export function printerCalibrationValues(
+  id: PrinterProfileId,
+  measured?: MeasuredCalibration,
+): MeasuredCalibration {
+  const c = PRINTER_PROFILES[id].calibration;
+  return {
+    x: clampOffset(measured ? measured.x : c.backOffsetXMM),
+    y: clampOffset(measured ? measured.y : c.backOffsetYMM),
+    scaleX: clampScale(measured ? measured.scaleX : c.backScaleX),
+    scaleY: clampScale(measured ? measured.scaleY : c.backScaleY),
+  };
+}
 
 export function applyPrinterProfile(
   settings: ProjectSettings,
@@ -146,14 +164,14 @@ export function applyPrinterProfile(
   options: { readonly nickname?: string; readonly measured?: MeasuredCalibration } = {},
 ): ProjectSettings {
   const calibration = PRINTER_PROFILES[id].calibration;
-  const { measured } = options;
+  const values = printerCalibrationValues(id, options.measured);
   const next: ProjectSettings = {
     ...applyMarginPreset(settings, calibration.recommendedPreset),
-    backOffsetXMM: measured ? measured.x : calibration.backOffsetXMM,
-    backOffsetYMM: measured ? measured.y : calibration.backOffsetYMM,
-    // The Swift override store clamps scale on read; clamping here keeps that guarantee.
-    backScaleX: measured ? clampScale(measured.scaleX) : calibration.backScaleX,
-    backScaleY: measured ? clampScale(measured.scaleY) : calibration.backScaleY,
+    backOffsetXMM: values.x,
+    backOffsetYMM: values.y,
+    backScaleX: values.scaleX,
+    backScaleY: values.scaleY,
+    appliedCalibration: values,
     bleedMM: 0,
     safeAreaMM: calibration.safeAreaMM,
     flipBackHorizontally: calibration.flipBackHorizontally,

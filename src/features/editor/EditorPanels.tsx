@@ -5,6 +5,7 @@ import { formatFixed, formatTrimmed } from '@/domain/format';
 import { buildLayout } from '@/domain/layout/engine';
 import { registrationStatus } from '@/domain/layout/types';
 import type { PrintProject } from '@/domain/models/printProject';
+import type { ActivePrinterSelection } from '@/domain/models/printerState';
 import {
   DUPLEX_BINDING_EDGES,
   PAPER_SIZES,
@@ -326,15 +327,32 @@ export function SetupPanel({
 export function CalibrationPanel({
   project,
   dispatch,
+  update,
 }: {
   readonly project: PrintProject;
   readonly dispatch: Dispatch<EditorAction>;
+  /** The printer's newer calibration, held back because this project's values were edited. */
+  readonly update: ActivePrinterSelection | undefined;
 }) {
   const t = useT();
   const { settings } = project;
   const status = registrationStatus(buildLayout(project).registrationReport);
   return (
     <Panel title={t('editor.calibration.title')}>
+      {update ? (
+        <div className="rounded-2xl bg-warning-soft p-3 text-sm" role="status">
+          <p>{t('editor.calibration.newerAvailable')}</p>
+          <Button
+            variant="secondary"
+            className="mt-2 w-full"
+            onClick={() => {
+              dispatch({ type: 'applyPrinter', ...update });
+            }}
+          >
+            {t('editor.calibration.useNewer')}
+          </Button>
+        </div>
+      ) : null}
       <SegmentedControl
         label={t('editor.duplexEdge')}
         options={DUPLEX_BINDING_EDGES.map((edge) => ({
