@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.4.0 — 2026-11-29
+
+Daily friction (plan v1.1, phase P1).
+
+- Printers without automatic two-sided printing: the preview gives a fronts PDF and a backs PDF (backs
+  optionally in reverse order) with step-by-step instructions to flip the stack.
+- On iPhone and iPad as a Home Screen app the preview shows one "Save / Print / Share" button that opens the
+  share sheet (Print is in it); a guide explains how to print at actual size on each system. Mac Safari is no
+  longer mistaken for an iPad.
+- Calibration refuses a sheet printed scaled (for example "fit to page") instead of building the error into
+  the printer, and asks which paper is in the printer, so Letter users calibrate and verify correctly.
+- Each card side can be turned a quarter at a time; front and back can be swapped and a card duplicated from
+  its menu.
+- Scanned file: tap a page to fix detection by hand: move a corner (tap it, then tap its new spot, drag it
+  with a magnifier, or nudge it with the arrows), add a box for a card that was missed or overlaps another,
+  delete a piece that is not a card. A box you drew is cut exactly as drawn.
+- Card detection (cards@2) finds cards on grainy scans and under uneven lamp light, ignores dust stuck to a
+  card's edge and places edges about three times more precisely (synthetic test set: 72 of 72 cards, up from
+  65; corner error p95 0.65 mm, down from 2.3 mm).
+- A scanned image that states its resolution is measured by it; when it does not, the page is taken as A4
+  wide and the app says so, with a choice of A4 or Letter.
+- Tilted cards are straightened with a sharper filter (Lanczos-3), the same in every browser; each scanned
+  image is decoded once, upright, before cutting.
+
 ## 1.3.0 — 2026-11-29
 
 Safety and a measuring stick (plan v1.1, phase P0).

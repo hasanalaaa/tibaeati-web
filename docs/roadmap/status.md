@@ -23,13 +23,13 @@ Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 
 | F4 | Byte budget per job | P0 | done | 44d0a43, f0cadf0 | Canvases up to 24–48 MP (over the iOS limit) → one 12 MP / 256 MiB budget; unit tests | T23, T24 |
 | F3 | Scheduler: priority lanes, cancel = terminate | P0 | done | fe43ef4 | Cancel only dropped results → bulk/interactive lanes, cancel terminates the worker job; unit + e2e f3 | T25, T30 |
 | F1 | Playwright eval runner, corpora, `/dev/label`, cards@1 baseline | P0 | done | eb3abe7 | No measurement → synthetic recall 65/72 (Chromium), 64/72 (WebKit), 0 false pieces on negatives; see eval-baseline.md | T32–T39 |
-| OUT-DUPLEX | Fronts PDF + Backs PDF + flip guide | P1 | proposed | | | T57 |
-| OUT-READY | Ready sheet (iOS-aware) + per-OS print guides + iPadOS check | P1 | proposed | | | T64–T66 |
-| CAL-FIT | Refuse scale beyond ±2 % (fit to page) | P1 | proposed | | | T05 |
-| CAL-PAPER | Thread paper size into solver and pipeline | P1 | proposed | | | T08 |
-| EDIT-TURNS | Quarter-turn rotation + swap/duplicate UI | P1 | proposed | | | T60 |
-| SCAN-EDITOR | Full-screen quad editor (shared with DOCSCAN) | P1 | proposed | | | T40, T43 |
-| SCAN-2 | cards@2: Stage A, Stage B, scale state, decode once, Lanczos | P1 | proposed | | | T41, T42, T46, T47 |
+| OUT-DUPLEX | Fronts PDF + Backs PDF + flip guide | P1 | done | 02efa61 | Printers without duplex had no path → fronts PDF + backs PDF (optional reverse order) with steps; unit + e2e p1-out | T57 |
+| OUT-READY | Ready sheet (iOS-aware) + per-OS print guides + iPadOS check | P1 | done | 02efa61 | Print button that cannot work in the iOS Home Screen app; Mac Safari counted as iOS → one Save/Print/Share button there, touch required for iOS; per-OS actual-size guide; e2e p1-out | T64–T66 |
+| CAL-FIT | Refuse scale beyond ±2 % (fit to page) | P1 | done | 17adc70 | A fit-to-page print was calibrated in as +3 % → refused with "print at 100 %"; unit + e2e s5 | T05 |
+| CAL-PAPER | Thread paper size into solver and pipeline | P1 | done | 2fc2385 | A4 hard-coded → the chosen paper reaches the sheet PDF, solver and verification; Letter e2e s5 | T08 |
+| EDIT-TURNS | Quarter-turn rotation + swap/duplicate UI | P1 | done | dbc42f0 | No rotation → quarter turns per side (schema field, default 0) + swap and duplicate in the card menu; unit + e2e p1-turns | T60 |
+| SCAN-EDITOR | Full-screen quad editor (shared with DOCSCAN) | P1 | done | 71429b4 | No manual correction → tap-only editor (select, tap corner then spot, arrows), drag with loupe, add/delete box, cut as drawn; e2e p1-scan-editor | T40, T43 |
+| SCAN-2 | cards@2: Stage A, Stage B, scale state, decode once, Lanczos | P1 | done | 3e2ac60, f952d59 | Synthetic recall 65/72 → 72/72 (both browsers), false pieces 3 → 0, corner p95 2.32 → 0.65 mm; density read, assumed scale shown; one decode per page; Lanczos-3 deskew. Stage B at overview resolution only (laminate pouch still measured with the pouch); owner holdout pending | T41, T42, T46, T47 |
 | DOCSCAN | Camera document scanner | P2 | proposed | | | T48–T50 |
 | IMP-2 | HEIC probe, density, PDF page storage | P2 | proposed | | | T27 |
 | QUAL-2 | quality@2 metrics contract | P2 | proposed | | | T52 |
