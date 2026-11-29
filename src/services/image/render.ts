@@ -276,6 +276,11 @@ export function findCards(overview: Blob, pxPerMM: number): Promise<readonly Det
   });
 }
 
+/** A deskewed card as a lossless PNG, resampled once with Lanczos-3 (plan §5.1-6). */
+export function warpCard(job: Omit<Extract<ScanJob, { kind: 'warp' }>, 'kind'>): Promise<Blob> {
+  return enqueue<Blob>({ kind: 'scan', job: { kind: 'warp', ...job } });
+}
+
 /** Stored images are immutable, so the grade is cached per file name (Swift caps 400 entries). */
 const lowGradeCache = new Map<string, Promise<boolean>>();
 const LOW_GRADE_CACHE_LIMIT = 400;

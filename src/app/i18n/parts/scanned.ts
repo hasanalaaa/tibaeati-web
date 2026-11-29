@@ -51,6 +51,11 @@ const ar = {
   'scanned.createProject.none': 'لا توجد بطاقة موحدة أو بطاقة سكن بين القطع المختارة.',
   'scanned.projectName': 'بطاقات ممسوحة',
   'scanned.manual': 'صندوق يدوي',
+  'scanned.scale.title': 'عرض صفحة المسح',
+  'scanned.scale.assumed':
+    'هذه الصورة لا تحمل مقاسها الحقيقي، فافترضنا أن عرض الصفحة {mm} مم (ورقة A4). إن كان ماسحك يمسح بعرض آخر فاختره هنا، أو احفظ المسح بصيغة PDF ليُعرف المقاس بدقة.',
+  'scanned.scale.tag': 'مقاس مفترض',
+  'scanned.size.one': '{mm} مم',
   'scanned.edit.hint': 'اضغط صفحة لتصحيح صندوق، أو لإضافة بطاقة لم نجدها، أو لحذف قطعة ليست بطاقة.',
   'scanned.edit.open': 'تعديل الصناديق في صفحة {n}',
   'scanned.edit.title': 'تعديل صفحة {n}',
@@ -129,6 +134,11 @@ const en: Record<keyof typeof ar, string> = {
   'scanned.createProject.none': 'None of the chosen pieces is a unified or housing card.',
   'scanned.projectName': 'Scanned cards',
   'scanned.manual': 'Manual box',
+  'scanned.scale.title': 'Scan page width',
+  'scanned.scale.assumed':
+    'This image does not carry its real size, so the page is taken as {mm} mm wide (A4). If your scanner scans another width, pick it here, or save the scan as PDF so the size is exact.',
+  'scanned.scale.tag': 'assumed size',
+  'scanned.size.one': '{mm} mm',
   'scanned.edit.hint':
     'Tap a page to fix a box, add a card we missed, or remove a piece that is not a card.',
   'scanned.edit.open': 'Edit the boxes on page {n}',

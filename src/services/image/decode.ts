@@ -8,6 +8,8 @@ export interface ProbedImage {
   readonly height: number;
   /** EXIF orientation 1...8 (1 when absent). */
   readonly orientation: number;
+  /** Declared print density (PNG pHYs in metres, JPEG JFIF in inches or cm), when present. */
+  readonly dpi?: number;
 }
 
 /** Bytes read from the front of a file for probing; covers EXIF blocks and large APP segments. */
@@ -89,7 +91,17 @@ export function probeImageBytes(bytes: Uint8Array): ProbedImage | undefined {
   const heif = heifSize(bytes, view);
   if (heif) return heif;
   if (n >= 24 && view.getUint32(0) === 0x89504e47 && view.getUint32(12) === 0x49484452) {
-    return oriented('png', view.getUint32(16), view.getUint32(20), 1);
+    const png = oriented('png', view.getUint32(16), view.getUint32(20), 1);
+    // pHYs must come before the image data; unit 1 is pixels per metre.
+    for (let at = 8; png && at + 12 <= n; at += 12 + view.getUint32(at)) {
+      const type = fourCC(bytes, at + 4);
+      if (type === 'IDAT') break;
+      if (type === 'pHYs' && at + 17 <= n && bytes[at + 16] === 1) {
+        const ppm = view.getUint32(at + 8);
+        if (ppm > 0 && ppm === view.getUint32(at + 12)) return { ...png, dpi: ppm * 0.0254 };
+      }
+    }
+    return png;
   }
   if (n >= 10 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
     return oriented('gif', view.getUint16(6, true), view.getUint16(8, true), 1);
@@ -117,6 +129,7 @@ export function probeImageBytes(bytes: Uint8Array): ProbedImage | undefined {
   }
   if (n >= 4 && view.getUint16(0) === 0xffd8) {
     let orientation = 1;
+    let dpi: number | undefined;
     let offset = 2;
     while (offset + 4 <= n) {
       if (bytes[offset] !== 0xff) return undefined;
@@ -131,15 +144,23 @@ export function probeImageBytes(bytes: Uint8Array): ProbedImage | undefined {
       }
       const length = view.getUint16(offset + 2);
       if (marker === 0xe1) orientation = exifOrientation(view, offset + 4, length - 2);
+      // JFIF: units (1 = per inch, 2 = per cm), then equal X and Y densities.
+      if (marker === 0xe0 && offset + 16 <= n && fourCC(bytes, offset + 4) === 'JFIF') {
+        const unit = bytes[offset + 11];
+        const x = view.getUint16(offset + 12);
+        if (x > 0 && x === view.getUint16(offset + 14) && (unit === 1 || unit === 2))
+          dpi = unit === 1 ? x : x * 2.54;
+      }
       const isSOF =
         marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
       if (isSOF && offset + 9 <= n) {
-        return oriented(
+        const jpeg = oriented(
           'jpeg',
           view.getUint16(offset + 7),
           view.getUint16(offset + 5),
           orientation,
         );
+        return jpeg && dpi !== undefined ? { ...jpeg, dpi } : jpeg;
       }
       if (marker === 0xda || marker === 0xd9) return undefined;
       offset += 2 + length;

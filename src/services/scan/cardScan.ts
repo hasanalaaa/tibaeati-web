@@ -8,7 +8,14 @@ import {
 } from '@/domain/scan/cards';
 import { setJpegDpi, setPngDpi } from '@/lib/dpi';
 import { context2d, createCanvas, encode, release } from '@/services/image/canvasOps';
-import { CANVAS_PIXEL_BUDGET, findCards, probeImage } from '@/services/image';
+import {
+  CANVAS_PIXEL_BUDGET,
+  decodeImage,
+  findCards,
+  probeImage,
+  warpCard,
+} from '@/services/image';
+import { MAX_DECODE_PIXELS, fitScale } from '@/services/image/budget';
 import { openPdf, validatePdf } from '@/services/pdf';
 import { pdfNativeDpi } from '@/services/pdf/nativeDpi';
 import type { ExportFile } from '@/services/print';
@@ -45,11 +52,23 @@ interface Rendered {
   dispose(): void;
 }
 
+/**
+ * Where a page's millimetres come from: `known` from a PDF page size or a plausible density in
+ * the image file; `assumed` when an image says nothing, and its short side is taken as a paper
+ * width (plan §5.1-4). The user sees which, and can change the assumed width.
+ */
+export type ScaleState = 'known' | 'assumed';
+
+/** Flatbed glass and paper short sides fall in this range; outside it a declared density is junk. */
+const PLAUSIBLE_SHORT_SIDE_MM = { min: 50, max: 330 };
+export const DEFAULT_ASSUMED_SHORT_SIDE_MM = 210;
+
 /** One scanned page, whatever file it came from. Regions are in whole pixels at `dpi`. */
 interface PageSource {
   readonly widthMM: number;
   readonly heightMM: number;
   readonly nativeDpi: number;
+  readonly scale: ScaleState;
   render(region: Region, dpi: number): Promise<Rendered>;
 }
 
@@ -61,6 +80,7 @@ export interface ScanPage {
   readonly overview: Blob;
   readonly overviewPxPerMM: number;
   readonly cards: readonly DetectedCard[];
+  readonly scale: ScaleState;
 }
 
 export interface ExtractedCard {
@@ -94,6 +114,7 @@ async function pdfPages(file: File): Promise<{ pages: PageSource[]; close: () =>
       widthMM: (base.width / 72) * MM_PER_INCH,
       heightMM: (base.height / 72) * MM_PER_INCH,
       nativeDpi: native > 0 ? native : VECTOR_DPI,
+      scale: 'known',
       async render(region, dpi) {
         const viewport = page.getViewport({
           scale: dpi / 72,
@@ -124,54 +145,107 @@ async function pdfPages(file: File): Promise<{ pages: PageSource[]; close: () =>
 }
 
 /**
- * ponytail: a loose image carries no reliable physical size, so its short side is taken as the
- * short side of A4 (what a flatbed scans). Read JFIF/pHYs density if scans from odd glass sizes
- * come out mis-measured.
+ * The one decoded image kept in memory (plan §5.1-5, decode once per page): pages are analysed
+ * and cut one after another, so a single slot holds each page once per pass while bounding memory
+ * to one bitmap. Decoding the whole file applies EXIF orientation first; cropping a sub-rectangle
+ * inside createImageBitmap is not used, as browsers disagree on whether that crop is taken before
+ * or after the rotation.
  */
-async function imagePage(file: File): Promise<PageSource> {
+interface DecodeSlot {
+  file?: File | undefined;
+  bitmap?: Promise<ImageBitmap> | undefined;
+}
+
+function decodedIn(slot: DecodeSlot, file: File): Promise<ImageBitmap> {
+  if (slot.file !== file || !slot.bitmap) {
+    releaseSlot(slot);
+    slot.file = file;
+    slot.bitmap = decodeImage(file);
+  }
+  return slot.bitmap;
+}
+
+function releaseSlot(slot: DecodeSlot): void {
+  const old = slot.bitmap;
+  slot.file = undefined;
+  slot.bitmap = undefined;
+  void old?.then(
+    (b) => {
+      b.close();
+    },
+    () => undefined,
+  );
+}
+
+/**
+ * A loose image is measured by its declared density when that gives a plausible page; otherwise
+ * its short side is taken as `assumedShortSideMM` (A4 by default: what a flatbed scans).
+ * ponytail: EXIF XResolution is not read; scanner apps write JFIF or pHYs, cameras write 72 dpi.
+ */
+async function imagePage(
+  file: File,
+  assumedShortSideMM: number,
+  slot: DecodeSlot,
+): Promise<PageSource> {
   const probe = await probeImage(file).catch(() => undefined);
   let width = probe?.width ?? 0;
   let height = probe?.height ?? 0;
   if (!width || !height) {
-    const bitmap = await createImageBitmap(file).catch(() => {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
       throw new DomainError({ code: 'imageDecodingFailed' });
     });
     ({ width, height } = bitmap);
     bitmap.close();
   }
-  const nativeDpi = Math.min(width, height) / (210 / MM_PER_INCH);
+  const declared = probe?.dpi;
+  const declaredShortMM = declared ? (Math.min(width, height) / declared) * MM_PER_INCH : 0;
+  const known =
+    declaredShortMM >= PLAUSIBLE_SHORT_SIDE_MM.min &&
+    declaredShortMM <= PLAUSIBLE_SHORT_SIDE_MM.max;
+  const fileDpi =
+    known && declared ? declared : Math.min(width, height) / (assumedShortSideMM / MM_PER_INCH);
+  const widthMM = (width / fileDpi) * MM_PER_INCH;
+  // A very large image is decoded downscaled (decodeImage); its usable resolution drops with it.
+  const nativeDpi = fileDpi * fitScale(width, height, MAX_DECODE_PIXELS);
   return {
-    widthMM: (width / nativeDpi) * MM_PER_INCH,
-    heightMM: (height / nativeDpi) * MM_PER_INCH,
+    widthMM,
+    heightMM: (height / fileDpi) * MM_PER_INCH,
     nativeDpi,
+    scale: known ? 'known' : 'assumed',
     async render(region, dpi) {
-      const k = nativeDpi / dpi;
-      const options: ImageBitmapOptions = { imageOrientation: 'from-image' };
-      if (Math.abs(k - 1) > 1e-6) {
-        options.resizeWidth = region.width;
-        options.resizeHeight = region.height;
-        options.resizeQuality = 'high';
-      }
+      const bitmap = await decodedIn(slot, file);
+      // Source pixels per output pixel, from the bitmap actually decoded.
+      const k = bitmap.width / (widthMM / MM_PER_INCH) / dpi;
+      const canvas = createCanvas(region.width, region.height);
       try {
-        const bitmap = await createImageBitmap(
-          file,
-          Math.round(region.x * k),
-          Math.round(region.y * k),
-          Math.max(1, Math.round(region.width * k)),
-          Math.max(1, Math.round(region.height * k)),
-          options,
+        const ctx = context2d(canvas);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, region.width, region.height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(
+          bitmap,
+          region.x * k,
+          region.y * k,
+          region.width * k,
+          region.height * k,
+          0,
+          0,
+          region.width,
+          region.height,
         );
-        return {
-          image: bitmap,
-          width: bitmap.width,
-          height: bitmap.height,
-          dispose: () => {
-            bitmap.close();
-          },
-        };
-      } catch {
-        throw new DomainError({ code: 'imageDecodingFailed' });
+      } catch (error) {
+        release(canvas);
+        throw error;
       }
+      return {
+        image: canvas,
+        width: canvas.width,
+        height: canvas.height,
+        dispose: () => {
+          release(canvas);
+        },
+      };
     },
   };
 }
@@ -215,6 +289,7 @@ async function analyze(page: PageSource, index: number): Promise<ScanPage> {
     overview,
     overviewPxPerMM,
     cards,
+    scale: page.scale,
   };
 }
 
@@ -262,23 +337,34 @@ async function extract(
   const cy = px(mm.cy, dpi) - region.y;
 
   const rendered = await source.render(region, dpi);
-  const canvas = createCanvas(width, height);
+  const canvas = createCanvas(
+    mm.angle === 0 ? width : region.width,
+    mm.angle === 0 ? height : region.height,
+  );
   try {
     const ctx = context2d(canvas);
     ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    let png: Blob;
     if (mm.angle === 0) {
       // Whole-pixel offset: a straight copy, no resampling.
       ctx.drawImage(rendered.image, Math.round(width / 2 - cx), Math.round(height / 2 - cy));
+      png = await encode(canvas, 'image/png');
     } else {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.translate(width / 2, height / 2);
-      ctx.rotate(-mm.angle);
-      ctx.drawImage(rendered.image, -cx, -cy);
+      // The one resampling a tilted card goes through: Lanczos-3 in the render worker.
+      ctx.drawImage(rendered.image, 0, 0);
+      png = await warpCard({
+        rgba: ctx.getImageData(0, 0, region.width, region.height).data,
+        width: region.width,
+        height: region.height,
+        out: { width, height },
+        cx,
+        cy,
+        angle: mm.angle,
+      });
     }
     return {
-      png: await encode(canvas, 'image/png'),
+      png,
       dpi,
       widthMM: (width / dpi) * MM_PER_INCH,
       heightMM: (height / dpi) * MM_PER_INCH,
@@ -289,10 +375,22 @@ async function extract(
   }
 }
 
-/** PDFs (every page) and images (one page each), in the order picked. */
-export async function openScanSource(files: readonly File[]): Promise<ScanSource> {
+/**
+ * PDFs (every page) and images (one page each), in the order picked. `assumedShortSideMM` sizes
+ * images that declare no usable density.
+ */
+export async function openScanSource(
+  files: readonly File[],
+  assumedShortSideMM: number = DEFAULT_ASSUMED_SHORT_SIDE_MM,
+): Promise<ScanSource> {
   const pages: PageSource[] = [];
-  const closers: (() => Promise<void>)[] = [];
+  const slot: DecodeSlot = {};
+  const closers: (() => Promise<void>)[] = [
+    () => {
+      releaseSlot(slot);
+      return Promise.resolve();
+    },
+  ];
   const closeAll = async () => {
     await Promise.all(closers.map((close) => close()));
   };
@@ -303,7 +401,7 @@ export async function openScanSource(files: readonly File[]): Promise<ScanSource
         closers.push(pdf.close);
         pages.push(...pdf.pages);
       } else if (file.type.startsWith('image/')) {
-        pages.push(await imagePage(file));
+        pages.push(await imagePage(file, assumedShortSideMM, slot));
       } else {
         throw new DomainError({ code: 'unsupportedFileType' });
       }

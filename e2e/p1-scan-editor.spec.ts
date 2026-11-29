@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+import { setPngDpi } from '../src/lib/dpi';
 import { expect, openApp, shot, test } from './fixtures';
 
 const MM = { width: 210, height: 297 };
@@ -27,6 +29,9 @@ test.describe('@p1 SCAN-EDITOR', () => {
       buffer: Buffer.from(png, 'base64'),
     });
     await expect(page.getByText('وُجدت 1 قطعة في 1 صفحة.')).toBeVisible({ timeout: 30_000 });
+    // A canvas PNG declares no density: the A4 width is assumed, and said so.
+    await expect(page.getByRole('heading', { name: 'عرض صفحة المسح' })).toBeVisible();
+    await expect(page.getByText(/مقاس مفترض/).first()).toBeVisible();
 
     await page.getByRole('button', { name: 'تعديل الصناديق في صفحة 1' }).click();
     const dialog = page.getByRole('dialog', { name: 'تعديل صفحة 1' });
@@ -71,5 +76,48 @@ test.describe('@p1 SCAN-EDITOR', () => {
     await expect(
       page.locator('li', { hasText: 'البطاقة الموحدة' }).getByText(/85\.[56] × 54\.0 مم/),
     ).toBeVisible();
+  });
+});
+
+/** A `wMM` × `hMM` scan at `dpi` with one unified card in the middle, as PNG bytes. */
+async function cropScan(page: Page, wMM: number, hMM: number, dpi: number): Promise<Uint8Array> {
+  const base64 = await page.evaluate(
+    async ({ wMM, hMM, dpi }) => {
+      const p = dpi / 25.4;
+      const canvas = new OffscreenCanvas(Math.round(wMM * p), Math.round(hMM * p));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('2d context unavailable');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#8f1c4f';
+      ctx.fillRect(((wMM - 85.6) / 2) * p, ((hMM - 53.98) / 2) * p, 85.6 * p, 53.98 * p);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+      let binary = '';
+      for (const b of bytes) binary += String.fromCharCode(b);
+      return btoa(binary);
+    },
+    { wMM, hMM, dpi },
+  );
+  return new Uint8Array(Buffer.from(base64, 'base64'));
+}
+
+test.describe('@p1 SCAN-2 scale state', () => {
+  test('a cropped scan that declares its density is measured by it, not by A4', async ({
+    page,
+  }) => {
+    await openApp(page, '/');
+    const png = setPngDpi(await cropScan(page, 120, 80, 300), 300);
+    await page.getByRole('link', { name: /ملف ممسوح ضوئياً/ }).click();
+    await page.getByLabel('اختيار ملف PDF أو صور').setInputFiles({
+      name: 'crop.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(png),
+    });
+    await expect(page.getByText('وُجدت 1 قطعة في 1 صفحة.')).toBeVisible({ timeout: 30_000 });
+    // Taken as A4 width, this card would measure about 150 mm and match no card size.
+    await expect(page.locator('li', { hasText: 'البطاقة الموحدة' })).toHaveCount(1);
+    await expect(page.getByText('300 نقطة/إنش', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'عرض صفحة المسح' })).toHaveCount(0);
+    await expect(page.getByText(/مقاس مفترض/)).toHaveCount(0);
   });
 });

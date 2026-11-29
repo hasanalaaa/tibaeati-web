@@ -22,6 +22,7 @@ export {
   renderImageContent,
   renderRaster,
   textToPng,
+  warpCard,
   type ImageContentRequest,
   type RasterJob,
   type RasterResult,

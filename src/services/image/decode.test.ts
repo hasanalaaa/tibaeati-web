@@ -1,3 +1,4 @@
+import { setJpegDpi, setPngDpi } from '@/lib/dpi';
 import { probeImageBytes } from './decode';
 
 const be16 = (n: number) => [(n >> 8) & 0xff, n & 0xff];
@@ -70,6 +71,21 @@ describe('probeImageBytes', () => {
       orientation: 6,
     });
     expect(probeImageBytes(jpeg(4032, 3024, 3))?.width).toBe(4032);
+  });
+
+  it('reads the declared density of PNG (pHYs) and JPEG (JFIF), and none when absent', () => {
+    // Signature + a complete IHDR chunk (length, type, 13 data bytes, CRC).
+    const png = new Uint8Array(33);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    new DataView(png.buffer).setUint32(16, 2480);
+    new DataView(png.buffer).setUint32(20, 3508);
+    expect(probeImageBytes(png)?.dpi).toBeUndefined();
+    expect(probeImageBytes(setPngDpi(png, 300))?.dpi).toBeCloseTo(300, 1);
+    expect(probeImageBytes(jpeg(1654, 2339))?.dpi).toBeUndefined();
+    expect(probeImageBytes(setJpegDpi(jpeg(1654, 2339), 200))).toMatchObject({
+      width: 1654,
+      dpi: 200,
+    });
   });
 
   it('reads PNG, GIF and WebP headers and rejects garbage', () => {

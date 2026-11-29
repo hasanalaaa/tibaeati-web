@@ -5,6 +5,7 @@ import { detectFrame } from '@/domain/scan/frame';
 import { lumaGrid } from '@/domain/scan/luma';
 import type { ScannedSheet } from '@/domain/scan/pipeline';
 import { QUALITY_MAX_SIDE, analyzeQuality } from '@/domain/scan/quality';
+import { lanczosRotate } from '@/domain/scan/resample';
 import type { ScanQualityReport } from '@/domain/scan/quality';
 import { context2d, createCanvas, encode, release } from './canvasOps';
 import { fitScale, maxJobPixels } from './budget';
@@ -15,7 +16,19 @@ export type ScanJob =
   | { readonly kind: 'sheet'; readonly blob: Blob; readonly maxSide: number }
   | { readonly kind: 'quality'; readonly blob: Blob }
   | { readonly kind: 'enhance'; readonly blob: Blob }
-  | { readonly kind: 'cards'; readonly blob: Blob; readonly pxPerMM: number };
+  | { readonly kind: 'cards'; readonly blob: Blob; readonly pxPerMM: number }
+  | {
+      readonly kind: 'warp';
+      /** Opaque RGBA of the source region. */
+      readonly rgba: Uint8ClampedArray;
+      readonly width: number;
+      readonly height: number;
+      /** The upright card: its size, and its centre and angle in the source. */
+      readonly out: { readonly width: number; readonly height: number };
+      readonly cx: number;
+      readonly cy: number;
+      readonly angle: number;
+    };
 
 export type ScanResult = ScannedSheet | ScanQualityReport | Blob | readonly DetectedCard[];
 
@@ -75,6 +88,18 @@ export async function executeScan(job: ScanJob): Promise<ScanResult> {
       // The overview is rendered at the size detection wants; decode it 1:1.
       const img = await rgba(job.blob, Number.POSITIVE_INFINITY, maxJobPixels('analysis'));
       return detectCards(img.data, img.width, img.height, job.pxPerMM);
+    }
+    case 'warp': {
+      const src = { data: job.rgba, width: job.width, height: job.height };
+      const card = lanczosRotate(src, job.out.width, job.out.height, job.cx, job.cy, job.angle);
+      const canvas = createCanvas(card.width, card.height);
+      try {
+        const pixels = new ImageData(new Uint8ClampedArray(card.data), card.width, card.height);
+        context2d(canvas).putImageData(pixels, 0, 0);
+        return await encode(canvas, 'image/png');
+      } finally {
+        release(canvas);
+      }
     }
     case 'enhance': {
       // Card artwork never needs more than the budget allows (85.6 mm at 600 dpi is ~2000 px).

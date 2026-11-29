@@ -15,6 +15,7 @@ import {
 import type { CardKind } from '@/domain/templates';
 import { saveFiles, type ExportFile } from '@/services/print';
 import {
+  DEFAULT_ASSUMED_SHORT_SIDE_MM,
   cardFiles,
   cardPng,
   openScanSource,
@@ -50,7 +51,15 @@ interface PageView {
 interface Result {
   readonly pages: readonly PageView[];
   readonly pieces: ReadonlyMap<string, Piece>;
+  /** Short side given to images without a usable density; edits must cut with the same. */
+  readonly assumedShortSideMM: number;
 }
+
+/** Paper widths a flatbed scans; the choice for images that do not say their size. */
+const ASSUMED_SIDES = [
+  { value: '210', label: 'A4', mm: 210 },
+  { value: '215.9', label: 'Letter', mm: 215.9 },
+] as const;
 
 type Phase =
   | { readonly kind: 'idle' }
@@ -282,7 +291,10 @@ export function ScannedScreen() {
     return url;
   };
 
-  async function process(picked: readonly File[]): Promise<void> {
+  async function process(
+    picked: readonly File[],
+    assumedShortSideMM: number = DEFAULT_ASSUMED_SHORT_SIDE_MM,
+  ): Promise<void> {
     if (picked.length === 0) return;
     files.current = picked;
     const id = (run.current += 1);
@@ -295,7 +307,7 @@ export function ScannedScreen() {
     setPending(undefined);
     setPhase({ kind: 'working', text: t('scanned.analyzing', { page: 1, total: 1 }) });
     try {
-      const source = await openScanSource(picked);
+      const source = await openScanSource(picked, assumedShortSideMM);
       const pages: PageView[] = [];
       const pieces = new Map<string, Piece>();
       try {
@@ -324,7 +336,7 @@ export function ScannedScreen() {
       if (!live()) return;
       setTurns(new Map(defaultTurns(pieces.values())));
       setPairing(pages.length >= 2 && pages.length % 2 === 0 ? 'sideways' : 'none');
-      setPhase({ kind: 'done', result: { pages, pieces } });
+      setPhase({ kind: 'done', result: { pages, pieces, assumedShortSideMM } });
     } catch (error) {
       if (live())
         setPhase({ kind: 'failed', text: t('scanned.failed', { reason: errorText(error) }) });
@@ -359,7 +371,7 @@ export function ScannedScreen() {
     const onPage = (key: string) =>
       key.split('+').some((part) => part.startsWith(`${String(index)}-`));
     void task(async () => {
-      const source = await openScanSource(files.current);
+      const source = await openScanSource(files.current, result.assumedShortSideMM);
       let cut: Piece[];
       try {
         cut = await cutPage(source, next, keep, () => undefined);
@@ -375,7 +387,11 @@ export function ScannedScreen() {
       setSwapped((prev) => new Set(without(prev, onPage)));
       setPhase({
         kind: 'done',
-        result: { pages: result.pages.map((p, i) => (i === index ? next : p)), pieces },
+        result: {
+          ...result,
+          pages: result.pages.map((p, i) => (i === index ? next : p)),
+          pieces,
+        },
       });
     });
   };
@@ -563,6 +579,27 @@ export function ScannedScreen() {
           </p>
 
           <Card className="mb-4 space-y-4">
+            {result.pages.some((p) => p.page.scale === 'assumed') ? (
+              <div className="space-y-1">
+                <h2 className="text-base font-bold">{t('scanned.scale.title')}</h2>
+                <p className="text-sm text-fg-muted">
+                  {t('scanned.scale.assumed', { mm: formatFixed(result.assumedShortSideMM, 1) })}
+                </p>
+                <SegmentedControl<string>
+                  label={t('scanned.scale.title')}
+                  value={String(result.assumedShortSideMM)}
+                  onChange={(value) => {
+                    const side = ASSUMED_SIDES.find((o) => o.value === value)?.mm;
+                    if (side !== undefined) void process(files.current, side);
+                  }}
+                  options={ASSUMED_SIDES.map((o) => ({
+                    value: o.value,
+                    label: o.label,
+                    hint: t('scanned.size.one', { mm: formatFixed(o.mm, 1) }),
+                  }))}
+                />
+              </div>
+            ) : null}
             {result.pages.length >= 2 ? (
               <div className="space-y-1">
                 <h2 className="text-base font-bold">{t('scanned.pairing')}</h2>
@@ -670,6 +707,9 @@ export function ScannedScreen() {
                           {t('scanned.dpi', { dpi: Math.round(first.card.dpi) })}
                         </span>
                         {first.manual ? ` · ${t('scanned.manual')}` : null}
+                        {result.pages[first.page]?.page.scale === 'assumed'
+                          ? ` · ${t('scanned.scale.tag')}`
+                          : null}
                       </span>
                     </div>
                     <div className="flex gap-3">
