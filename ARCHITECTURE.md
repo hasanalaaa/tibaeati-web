@@ -8,8 +8,7 @@ Offline-first static PWA. No server. See `SPEC.md` and `docs/adr/0001-stack.md`.
 src/app/        shell: entry, router, providers, PWA registration, i18n setup
 src/features/   one folder per feature (ui + hooks); may import ui, services, domain, lib
 src/ui/         design-system components and tokens; imports lib only
-src/services/   I/O: storage (Dexie), pdf export, image pipeline, print/share, backup, printer scanner
-                (relay client); imports domain, lib
+src/services/   I/O: storage (Dexie), pdf export, image pipeline, print/share, backup; imports domain, lib
 src/domain/     pure logic and types: units, templates, models, layout engine, duplex math,
                 preflight rules, calibration solver, verification math, CSV parser. No DOM, no I/O.
 src/lib/        tiny generic helpers (no app knowledge)
@@ -65,18 +64,7 @@ onboarding, settings, backup.
 - `src/domain/**/*.test.ts`: golden tests ported from the Swift XCTest suite (numbers identical).
 - `e2e/`: Playwright smoke (install shell, create project, export PDF).
 
-## Printer scanner (outside the offline app)
-
-Browsers cannot reach a network scanner, so scanning from the printer uses two extra pieces:
-
-- `public/helper/tibaeati-scan.mjs`: a Node script (no packages) the user runs on a computer on the
-  printer's network. It finds the eSCL scanner over Bonjour, prints a 16-character pairing code
-  (saved in `~/.tibaeati-scan.json`) and keeps a WebSocket open to the relay.
-- `relay/index.ts`: the Cloudflare Worker for `/relay/*` (everything else is static assets). One
-  Durable Object per pairing-code hash forwards a scan request to the helper and streams the JPEG
-  back. Nothing is stored. The app keeps the code in settings (`scannerCode`, never exported).
-
 ## Deploy
 
-`npm run deploy`: builds and runs `wrangler deploy` (static assets in `dist/` + the relay Worker).
-CI (`.github/workflows/deploy.yml`) runs checks and e2e only.
+`npm run deploy`: builds and runs `wrangler deploy` (Cloudflare static assets from `dist/`, no Worker
+code). CI (`.github/workflows/deploy.yml`) runs checks and e2e only.

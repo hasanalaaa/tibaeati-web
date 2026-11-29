@@ -220,6 +220,7 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
       {step === 2 ? (
         <Step title={t('wizard.s3.title')}>
           <p className="text-sm text-fg-muted">{t('wizard.s3.body')}</p>
+          <p className="text-sm text-fg-muted">{t('scan.pick.scannerHint')}</p>
           <div className="flex">
             <PhotoPick
               label={solving ? t('wizard.s3.analyzing') : t('wizard.s3.choose')}

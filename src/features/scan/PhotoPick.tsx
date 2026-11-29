@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@/app/i18n';
-import { ScannerError, scanFromPrinter } from '@/services/scanner';
-import { liveQuery, storage } from '@/services/storage';
-import { Button } from '@/ui';
+import { renderPdfPage } from '@/services/pdf';
 
 export interface PickedPhoto {
   readonly file: File;
@@ -28,7 +26,19 @@ export function usePickedPhoto(): [PickedPhoto | undefined, (file: File | undefi
   return [photo, pick];
 }
 
-/** Photo picker tile (MatchVerificationView capture card / wizard step 3). */
+const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+
+/**
+ * A printer app's scan usually arrives as a PDF: its first page becomes the sheet image, at
+ * 300 dpi (an A4 page is ~8.7 MP, under the 12 MP cap) so measurements keep full precision.
+ */
+async function sheetImage(file: File): Promise<File> {
+  if (!isPdf(file)) return file;
+  const { png } = await renderPdfPage(file, 0, { dpi: 300, maxPixels: 12_000_000 });
+  return new File([png], `${file.name.replace(/\.pdf$/i, '')}.png`, { type: 'image/png' });
+}
+
+/** Photo or scan picker tile (MatchVerificationView capture card / wizard step 3). */
 export function PhotoPick({
   label,
   a11yLabel,
@@ -42,23 +52,36 @@ export function PhotoPick({
   readonly disabled?: boolean;
   readonly onFile: (file: File) => void;
 }) {
+  const t = useT();
+  const [converting, setConverting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const busy = disabled || converting;
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       <label
         className={`focus-within:focus-ring flex cursor-pointer flex-col items-center gap-2 rounded-2xl border p-3 ${
           photo ? 'border-accent' : 'border-border'
-        } ${disabled ? 'pointer-events-none opacity-60' : ''}`}
+        } ${busy ? 'pointer-events-none opacity-60' : ''}`}
       >
         <input
           type="file"
-          accept="image/*"
+          accept="image/*,application/pdf"
           className="sr-only"
           aria-label={a11yLabel}
-          disabled={disabled}
+          disabled={busy}
           onChange={(e) => {
             const file = e.currentTarget.files?.[0];
             e.currentTarget.value = '';
-            if (file) onFile(file);
+            if (!file) return;
+            setFailed(false);
+            setConverting(isPdf(file));
+            sheetImage(file)
+              .then(onFile, () => {
+                setFailed(true);
+              })
+              .finally(() => {
+                setConverting(false);
+              });
           }}
         />
         <span className="flex h-22 w-16 items-center justify-center overflow-hidden rounded-lg bg-input">
@@ -79,71 +102,11 @@ export function PhotoPick({
         </span>
         <span className="text-sm font-semibold">{label}</span>
       </label>
-      <PrinterScan disabled={disabled} onFile={onFile} />
-    </div>
-  );
-}
-
-/** Scan through the paired printer scanner; hidden until a scanner is linked in Settings. */
-function PrinterScan({
-  disabled,
-  onFile,
-}: {
-  readonly disabled: boolean;
-  readonly onFile: (file: File) => void;
-}) {
-  const t = useT();
-  const [code, setCode] = useState<string | undefined>(undefined);
-  const [scanning, setScanning] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
-  const abort = useRef<AbortController | undefined>(undefined);
-
-  useEffect(() => {
-    const subscription = liveQuery(() => storage().settings.current()).subscribe({
-      next: (s) => {
-        setCode(s.scannerCode);
-      },
-      error: () => {
-        setCode(undefined);
-      },
-    });
-    return () => {
-      subscription.unsubscribe();
-      abort.current?.abort();
-    };
-  }, []);
-
-  if (!code) return null;
-
-  async function scan(paired: string): Promise<void> {
-    abort.current = new AbortController();
-    setScanning(true);
-    setError(undefined);
-    try {
-      onFile(await scanFromPrinter(paired, abort.current.signal));
-    } catch (failure) {
-      if (abort.current.signal.aborted) return;
-      setError(t(`scanner.error.${failure instanceof ScannerError ? failure.code : 'network'}`));
-    } finally {
-      if (!abort.current.signal.aborted) setScanning(false);
-    }
-  }
-
-  return (
-    <>
-      <Button
-        variant="secondary"
-        disabled={disabled || scanning}
-        aria-busy={scanning}
-        onClick={() => void scan(code)}
-      >
-        {scanning ? t('scanner.scanning') : t('scanner.scan')}
-      </Button>
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
+      {failed ? (
+        <p role="alert" className="text-sm text-warning">
+          {t('scan.pick.pdfFailed')}
         </p>
       ) : null}
-    </>
+    </div>
   );
 }

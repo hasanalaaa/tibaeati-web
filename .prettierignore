@@ -11,4 +11,3 @@ playwright-report
 e2e/__screens__
 PLAN.md
 docs
-relay/worker-configuration.d.ts

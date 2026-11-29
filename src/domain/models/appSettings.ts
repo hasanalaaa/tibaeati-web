@@ -18,8 +18,6 @@ export const AppSettingsSchema = z.object({
   lockCredentialId: z.string().optional(),
   lockPinHash: z.string().optional(),
   lockPinSalt: z.string().optional(),
-  /** Pairing code of the scanner helper on a home computer (16 Crockford base32 chars). */
-  scannerCode: z.string().optional(),
 });
 export type AppSettings = z.output<typeof AppSettingsSchema>;
 

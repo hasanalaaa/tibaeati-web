@@ -24,6 +24,9 @@ const ar = {
     'اطبع ورقة الاختبار، ثم صوّر الوجه والظهر كلٌّ على حدة من الأعلى على سطح مستوٍ، واختر الصورتين هنا.',
   'verify.pick.front': 'اختيار صورة الوجه المطبوع',
   'verify.pick.back': 'اختيار صورة الظهر المطبوع',
+  'scan.pick.scannerHint':
+    'عندك ماسح؟ امسح الورقة بتطبيق طابعتك (Canon PRINT أو Brother iPrint&Scan أو HP Smart…) واختر الملف هنا، صورة أو PDF.',
+  'scan.pick.pdfFailed': 'تعذر فتح ملف PDF. جرّب ملفاً آخر أو صورة.',
   'verify.running': 'جارٍ قياس الانحراف…',
   'verify.run': 'قياس الانحراف واستخراج التصحيح',
   'verify.run.hint': 'يقارن الوجه بالظهر ويستخرج تصحيح الدوبلكس',
@@ -144,6 +147,9 @@ const en: Record<keyof typeof ar, string> = {
     'Print the test sheet, photograph the front and back from above on a flat surface, then pick both photos here.',
   'verify.pick.front': 'Choose printed front photo',
   'verify.pick.back': 'Choose printed back photo',
+  'scan.pick.scannerHint':
+    "Have a scanner? Scan the sheet with your printer's app (Canon PRINT, Brother iPrint&Scan, HP Smart…) and pick the file here, image or PDF.",
+  'scan.pick.pdfFailed': 'Could not open that PDF. Try another file or an image.',
   'verify.running': 'Measuring deviation…',
   'verify.run': 'Measure & derive correction',
   'verify.run.hint': 'Compares front and back and derives the duplex correction',

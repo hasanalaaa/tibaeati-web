@@ -233,28 +233,21 @@ async function parseArchive(file: Blob): Promise<ParsedArchive> {
 }
 
 /**
- * Device secrets stay on the device: a WebAuthn credential only works where it was made, and the
- * scanner pairing code opens the user's scanner. A backup never carries them and a restore keeps
- * this device's own values (or none).
+ * The app lock belongs to the device: a WebAuthn credential only works where it was made, so a
+ * backup never carries it and a restore keeps this device's own lock (or none).
  */
-const DEVICE_KEYS = [
-  'privacyLockEnabled',
-  'lockCredentialId',
-  'lockPinHash',
-  'lockPinSalt',
-  'scannerCode',
-];
+const LOCK_KEYS = ['privacyLockEnabled', 'lockCredentialId', 'lockPinHash', 'lockPinSalt'];
 
 function withLockFrom(value: unknown, device: unknown): unknown {
   if (typeof value !== 'object' || value === null) return value;
   const next: Record<string, unknown> = Object.fromEntries(
-    Object.entries(value).filter(([key]) => !DEVICE_KEYS.includes(key)),
+    Object.entries(value).filter(([key]) => !LOCK_KEYS.includes(key)),
   );
   const local = (typeof device === 'object' && device !== null ? device : {}) as Record<
     string,
     unknown
   >;
-  for (const key of DEVICE_KEYS) if (local[key] !== undefined) next[key] = local[key];
+  for (const key of LOCK_KEYS) if (local[key] !== undefined) next[key] = local[key];
   next.privacyLockEnabled = local.privacyLockEnabled === true;
   return next;
 }

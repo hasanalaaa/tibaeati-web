@@ -2,9 +2,8 @@
 
 ## 1.1.0 — 2026-11-29
 
-- Scan from the printer: link the printer's network scanner once in Settings (a small helper runs on a
-  computer at home), then "Scan from printer" fills the verification and auto-calibration photos.
-  Scans pass through a Cloudflare relay in memory only. Only this feature needs internet.
+- Verification and auto-calibration accept a scan saved as PDF by the printer's own app (rendered on the
+  device at 300 dpi). Everything stays on the device; no helper, relay or account.
 - Library: sort projects by newest, oldest or name.
 - Home shows the five core modes; saved document projects still open from the library.
 

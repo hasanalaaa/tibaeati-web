@@ -8,10 +8,14 @@ export interface RenderedPdfPage {
 }
 
 /**
- * Rasterises one page of a PDF for on-screen preview. pdf.js is loaded on first use only, and
- * its worker file is served from this origin (no CDN; CSP worker-src 'self').
+ * Rasterises one page of a PDF (on-screen preview by default; scans ask for more). pdf.js is
+ * loaded on first use only, and its worker file is served from this origin (no CDN).
  */
-export async function renderPdfPage(pdf: Blob, pageIndex: number): Promise<RenderedPdfPage> {
+export async function renderPdfPage(
+  pdf: Blob,
+  pageIndex: number,
+  { dpi = PREVIEW_DPI, maxPixels = PREVIEW_MAX_PIXELS } = {},
+): Promise<RenderedPdfPage> {
   const [pdfjs, worker] = await Promise.all([
     import('pdfjs-dist'),
     import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
@@ -25,10 +29,7 @@ export async function renderPdfPage(pdf: Blob, pageIndex: number): Promise<Rende
   try {
     const page = await doc.getPage(Math.min(Math.max(1, pageIndex + 1), doc.numPages));
     const base = page.getViewport({ scale: 1 });
-    const scale = Math.min(
-      PREVIEW_DPI / 72,
-      Math.sqrt(PREVIEW_MAX_PIXELS / Math.max(1, base.width * base.height)),
-    );
+    const scale = Math.min(dpi / 72, Math.sqrt(maxPixels / Math.max(1, base.width * base.height)));
     const viewport = page.getViewport({ scale });
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.floor(viewport.width));

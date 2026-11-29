@@ -174,6 +174,7 @@ export function VerifyScreen({ projectId }: { projectId: string }) {
         <>
           <Section title={t('verify.capture.title')}>
             <p className="text-sm text-fg-muted">{t('verify.capture.body')}</p>
+            <p className="text-sm text-fg-muted">{t('scan.pick.scannerHint')}</p>
             <div className="flex gap-3">
               <PhotoPick
                 label={t('editor.side.front')}
