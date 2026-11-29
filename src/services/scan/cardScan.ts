@@ -6,6 +6,7 @@ import {
   type DetectedCard,
   type RotatedRect,
 } from '@/domain/scan/cards';
+import { isPhotographic } from '@/domain/scan/photographic';
 import { setJpegDpi, setPngDpi } from '@/lib/dpi';
 import { context2d, createCanvas, encode, release } from '@/services/image/canvasOps';
 import {
@@ -506,9 +507,30 @@ export async function cardFiles(
 
 // ---- PDFs where the app expects photos ----
 
+/** Rows and columns sampled to tell a photographic page from flat art. */
+const CONTENT_SAMPLE_SIDE = 256;
+const PHOTO_JPEG_QUALITY = 0.95;
+
+function sampleRgba(canvas: AnyCanvas): Uint8ClampedArray {
+  const ctx = context2d(canvas);
+  const rows = Math.min(canvas.height, CONTENT_SAMPLE_SIDE);
+  const cols = Math.min(canvas.width, CONTENT_SAMPLE_SIDE);
+  const out = new Uint8ClampedArray(rows * cols * 4);
+  for (let r = 0; r < rows; r += 1) {
+    const y = Math.floor(((r + 0.5) * canvas.height) / rows);
+    const row = ctx.getImageData(0, y, canvas.width, 1).data;
+    for (let c = 0; c < cols; c += 1) {
+      const x = Math.floor(((c + 0.5) * canvas.width) / cols);
+      out.set(row.subarray(x * 4, x * 4 + 4), (r * cols + c) * 4);
+    }
+  }
+  return out;
+}
+
 /**
- * Every page of a PDF as a lossless PNG at the page's native resolution (vector pages at
- * 600 dpi), for pickers that take card photos. At most `maxPages` pages.
+ * Every page of a PDF as an image at the page's native resolution (vector pages at 600 dpi), for
+ * pickers that take card photos, with that dpi written in: lossless PNG for flat art, JPEG q 0.95
+ * for scanned or photographic pages (IMP-2). At most `maxPages` pages.
  */
 export async function pdfPagesAsImages(file: File, maxPages: number): Promise<File[]> {
   const { pages, close } = await pdfPages(file);
@@ -519,11 +541,18 @@ export async function pdfPagesAsImages(file: File, maxPages: number): Promise<Fi
       const areaIn2 = (page.widthMM / MM_PER_INCH) * (page.heightMM / MM_PER_INCH);
       const dpi = Math.min(page.nativeDpi, MAX_DPI, Math.sqrt(CANVAS_PIXEL_BUDGET / areaIn2));
       const rendered = await page.render(fullRegion(page, dpi), dpi);
-      const png = await onWhite(rendered, async (canvas) =>
-        setPngDpi(await bytesOf(await encode(canvas, 'image/png')), dpi),
-      );
+      const { bytes, jpeg } = await onWhite(rendered, async (canvas) => {
+        const photo = isPhotographic(sampleRgba(canvas));
+        const blob = photo
+          ? await encode(canvas, 'image/jpeg', PHOTO_JPEG_QUALITY)
+          : await encode(canvas, 'image/png');
+        const raw = await bytesOf(blob);
+        return { bytes: photo ? setJpegDpi(raw, dpi) : setPngDpi(raw, dpi), jpeg: photo };
+      });
       out.push(
-        new File([png.slice().buffer], `${stem}-${String(i + 1)}.png`, { type: 'image/png' }),
+        new File([bytes.slice().buffer], `${stem}-${String(i + 1)}.${jpeg ? 'jpg' : 'png'}`, {
+          type: jpeg ? 'image/jpeg' : 'image/png',
+        }),
       );
     }
   } finally {
