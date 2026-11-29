@@ -1,34 +1,53 @@
 # Roadmap status
 
-Source of truth for item state. Plan: [plan.md](plan.md) (v1.0). Triage: [review-log.md](review-log.md).
-States: `proposed → accepted → in-progress → done`, or `rejected` / `deferred` (with reason).
-Only one item is `in-progress` at a time.
+Source of truth for item state. Plan: [plan.md](plan.md) (v1.1). Triage: [review-log.md](review-log.md).
+States: `proposed → accepted → in-progress → done`, or `rejected` / `deferred` / `killed` (with reason).
+Only one item is `in-progress` at a time. All rows wait for the owner to accept v1.1.
 
-| ID | Title | Phase | State | Commits | Metric before → after | Notes |
+| ID | Title | Phase | State | Commits | Baseline → result | Notes |
 |---|---|---|---|---|---|---|
-| F1 | Evaluation harness + corpora + labelling page | P0 | proposed | | | waits for red-team review |
-| F2 | Vision core `src/domain/vision/` | P0 | proposed | | | |
-| F3 | Worker scheduler (cancel, progress, priority) | P0 | proposed | | | |
-| F4 | One pixel budget (12 vs 16 MP fix) | P0 | proposed | | | |
-| F5 | ADR-0003 on-device ML runtime gate | P0 | proposed | | | |
-| F6 | Engine versions + one-release fallback | P0 | proposed | | | |
-| F7 | Contracts / ADR hygiene | P0 | proposed | | | |
-| CAL-2 | Fiducial sheet v2 + frame@2 | P1 | proposed | | | |
-| VER-2 | Verification on fiducials + history | P1 | proposed | | | |
-| SCAN-2 | cards@2 sub-pixel quad, Lanczos, density, decode-once | P1 | proposed | | | |
-| DUPLEX-2 | Full affine per printer (migration) | P1 | proposed | | | |
-| DOCSCAN | Camera document scanner | P2 | proposed | | | |
-| IMP-2 | Import: dHash, format choice, HEIC message, progress | P2 | proposed | | | |
-| QUAL-2 | quality@2 tile map, glare, blur width | P2 | proposed | | | |
-| ENH-2 | enhance@2 adaptive steps | P2 | proposed | | | |
-| SCAN-3 | Manual box edit, smarter split, text-piece filter | P2 | proposed | | | |
-| FACE-2 | Face detection + framing + hints | P3 | proposed | | | |
-| COLOR | Tone curve per printer | P4 | proposed | | | |
-| LAYOUT-2 | Capacity optimiser, card-printer mode, bleed | P4 | proposed | | | |
-| PRE-2 | New preflight rules | P4 | proposed | | | |
-| EXP-2 | Lossless/pass-through, streaming, report | P4 | proposed | | | |
-| OUT-2 | Unified "Ready" sheet | P4 | proposed | | | |
-| PRN-2 | Custom printer + measured printable area | P4 | proposed | | | |
-| DATA-1..4 | Encrypted backup, eviction banner, blob GC, usage | P5 | proposed | | | |
-| DATA-5 | At-rest encryption | P5 | proposed | | | needs ADR-0006 + owner yes |
-| P6 | DOCS crop, BATCH xlsx, HOME, UX audit, SEC fuzz, visual regression | P6 | proposed | | | |
+| H1 | Restore inside a transaction (reproduce, then fix) | H | proposed | | | T15 |
+| H2 | Visible save status, no swallowed save errors | H | proposed | | | T13 |
+| H3 | Printer calibration reaches existing projects | H | proposed | | | T09 |
+| H4 | CSP as HTTP header; pdf.js `isEvalSupported: false` | H | proposed | | | T29 |
+| H5 | Page choice for 2-page scan PDFs | H | proposed | | | T08 |
+| H6 | Pixel cap for personal photos | H | proposed | | | T26 |
+| H7 | Storage-full error + roll back failed import | H | proposed | | | T20 |
+| H8 | Enforce (or delete) stored image dimension cap | H | proposed | | | T60 |
+| F7 | kv migrations + backup version policy | P0 | proposed | | | T14, T19 |
+| DATA-2 | Eviction banner + backup reminder | P0 | proposed | | | T12, T21 |
+| DATA-3 | Safe blob GC (orphanedAt, Web Locks) | P0 | proposed | | | T18 |
+| DATA-4 | Storage usage per project | P0 | proposed | | | |
+| PWA-UPD | Update waits for idle clients | P0 | proposed | | | T22 |
+| DIAG | PII-free diagnostic report | P0 | proposed | | | T73 |
+| F4 | Byte budget per job | P0 | proposed | | | T23, T24 |
+| F3 | Scheduler: priority lanes, cancel = terminate | P0 | proposed | | | T25, T30 |
+| F1 | Playwright eval runner, corpora, `/dev/label`, cards@1 baseline | P0 | proposed | | | T32–T39 |
+| OUT-DUPLEX | Fronts PDF + Backs PDF + flip guide | P1 | proposed | | | T57 |
+| OUT-READY | Ready sheet (iOS-aware) + per-OS print guides + iPadOS check | P1 | proposed | | | T64–T66 |
+| CAL-FIT | Refuse scale beyond ±2 % (fit to page) | P1 | proposed | | | T05 |
+| CAL-PAPER | Thread paper size into solver and pipeline | P1 | proposed | | | T08 |
+| EDIT-TURNS | Quarter-turn rotation + swap/duplicate UI | P1 | proposed | | | T60 |
+| SCAN-EDITOR | Full-screen quad editor (shared with DOCSCAN) | P1 | proposed | | | T40, T43 |
+| SCAN-2 | cards@2: Stage A, Stage B, scale state, decode once, Lanczos | P1 | proposed | | | T41, T42, T46, T47 |
+| DOCSCAN | Camera document scanner | P2 | proposed | | | T48–T50 |
+| IMP-2 | HEIC probe, density, PDF page storage | P2 | proposed | | | T27 |
+| QUAL-2 | quality@2 metrics contract | P2 | proposed | | | T52 |
+| ENH-2 | enhance@2 toggles + B&W preset | P2 | proposed | | | T51, T54 |
+| EDIT-CROP | Crop to the card on import | P2 | proposed | | | |
+| PRN-2 | Custom profile + manual-duplex flag | P2 | proposed | | | T68 |
+| CAL-2 | Calibration measurement model (paper frame + ruler) | P3 | proposed | | | T01, T03, T04 |
+| VER-2 | Drift in paper frame, multi-sheet, deadband | P3 | proposed | | | T02, T06, T07 |
+| PRN-AREA | Measured printable area | P3 | proposed | | | |
+| FACE-2 | Classical face hints | P3 | proposed | | | T53 |
+| EXP-2 | Measure memory; multi-part; lossless; format contract | P4 | proposed | | | T58, T59 |
+| COLOR | Visual print-and-pick strip | P4 | proposed | | | T69 |
+| PRE-2 | Overlay-based preflight rules | P4 | proposed | | | T67 |
+| BATCH-2 | Paste from Excel/Sheets | P4 | proposed | | | T70 |
+| DATA-1 | Chunked encrypted backup + streaming restore | P4 | proposed | | | T16, T80 |
+| DOCS-2 | Documents preview + crop (if mode kept) | P4 | proposed | | | T79 |
+| LOCK-2 | Synchronous privacy cover, idle lock | P4 | proposed | | | T78 |
+| UX-2 | Arabic text bounds, Latin digits, axe audit | P4 | proposed | | | T77 |
+| SEC-2 | Fuzzing, PDF bounds, journal ids | P4 | proposed | | | T75 |
+| DATA-5 | At-rest encryption | — | rejected | | | T17 |
+| CUTS | PVC mode, bleed, rotation packing, U8, dHash, XLSX, scanner colour curve, 6-DOF affine, F2 upfront, 16 MP probe, 2 workers, engine switch, edge-density rule | — | rejected | | | see review-log |
