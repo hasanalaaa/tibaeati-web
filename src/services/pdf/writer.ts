@@ -43,6 +43,7 @@ import type {
 import { DomainError } from '@/domain/errors';
 import type { Rect, Size } from '@/domain/geometry';
 import { renderImageContent, renderRaster, textToPng } from '../image/render';
+import type { JobOptions } from '../image/render';
 import { imageMatrix, pdfPageMatrix, toPdfPoint, toPdfRect, type Matrix } from './coords';
 
 export interface ExportDeps {
@@ -124,6 +125,11 @@ export class PdfWriter {
     return page;
   }
 
+  /** Cancelling the export also stops the render job in flight (F3). */
+  private jobOptions(): JobOptions {
+    return this.deps.signal ? { signal: this.deps.signal } : {};
+  }
+
   private async write(out: PageOps, ops: readonly DrawOp[]): Promise<void> {
     for (const op of ops) {
       switch (op.kind) {
@@ -152,14 +158,17 @@ export class PdfWriter {
             ...op,
             rect: { x: 0, y: 0, width: op.rect.width, height: op.rect.height },
           };
-          const raster = await renderRaster({
-            widthPt: op.rect.width,
-            heightPt: op.rect.height,
-            dpi: TEXT_DPI,
-            ops: [local],
-            sources: {},
-            format: 'image/png',
-          });
+          const raster = await renderRaster(
+            {
+              widthPt: op.rect.width,
+              heightPt: op.rect.height,
+              dpi: TEXT_DPI,
+              ops: [local],
+              sources: {},
+              format: 'image/png',
+            },
+            this.jobOptions(),
+          );
           const embedded = await this.doc.embedPng(await bytesOf(raster.blob));
           out.drawXObject(embedded.ref, imageMatrix(op.rect, out.pageHeight, false, false));
           break;
@@ -205,12 +214,15 @@ export class PdfWriter {
     this.deps.signal?.throwIfAborted();
     const blob = await this.deps.loadBlob(source);
     if (!blob) throw new DomainError({ code: 'missingImage', fileName: source });
-    const rendered = await renderImageContent({
-      source: blob,
-      fit,
-      sizePt: { width: rect.width, height: rect.height },
-      dpi: this.options.dpi,
-    });
+    const rendered = await renderImageContent(
+      {
+        source: blob,
+        fit,
+        sizePt: { width: rect.width, height: rect.height },
+        dpi: this.options.dpi,
+      },
+      this.jobOptions(),
+    );
     const bytes = await bytesOf(rendered.blob);
     const embedded = isPng(bytes) ? await this.doc.embedPng(bytes) : await this.doc.embedJpg(bytes);
     this.images.set(key, embedded.ref);
@@ -309,12 +321,16 @@ export class PdfWriter {
     const key = JSON.stringify([text, op.size, op.weight, op.color]);
     const cached = this.texts.get(key);
     if (cached) return cached;
-    const png = await textToPng(text, {
-      size: op.size,
-      weight: op.weight,
-      color: op.color,
-      dpi: TEXT_DPI,
-    });
+    const png = await textToPng(
+      text,
+      {
+        size: op.size,
+        weight: op.weight,
+        color: op.color,
+        dpi: TEXT_DPI,
+      },
+      this.jobOptions(),
+    );
     const embedded = await this.doc.embedPng(await bytesOf(png.blob));
     const value = { ref: embedded.ref, width: png.widthPt, height: png.heightPt };
     this.texts.set(key, value);

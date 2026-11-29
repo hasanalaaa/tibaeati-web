@@ -53,15 +53,18 @@ export function createPageRenderer(
       sources[op.source] = blob;
     }
     signal?.throwIfAborted();
-    const result = await renderRaster({
-      widthPt: layout.pageSize.width,
-      heightPt: layout.pageSize.height,
-      dpi,
-      ops,
-      sources,
-      format,
-      ...(format === 'image/jpeg' ? { quality: 0.92 } : {}),
-    });
+    const result = await renderRaster(
+      {
+        widthPt: layout.pageSize.width,
+        heightPt: layout.pageSize.height,
+        dpi,
+        ops,
+        sources,
+        format,
+        ...(format === 'image/jpeg' ? { quality: 0.92 } : {}),
+      },
+      signal ? { signal } : {},
+    );
     signal?.throwIfAborted();
     return createImageBitmap(result.blob);
   };

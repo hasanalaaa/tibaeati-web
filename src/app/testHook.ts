@@ -3,6 +3,7 @@ import { createCardEntry } from '@/domain/models/cardEntry';
 import { createPrintProject } from '@/domain/models/printProject';
 import type { CardKind } from '@/domain/templates';
 import type { ProjectMode } from '@/domain/modes';
+import { enhanceImage, scanQuality } from '@/services/image';
 import { storage } from '@/services/storage';
 
 export interface SeedCard {
@@ -50,5 +51,7 @@ async function seedCards(input: {
 }
 
 export function installTestHook(): void {
-  Object.assign(window, { __tibaeatiTest: { storage, seedCards, syntheticImage } });
+  Object.assign(window, {
+    __tibaeatiTest: { storage, seedCards, syntheticImage, render: { enhanceImage, scanQuality } },
+  });
 }

@@ -59,7 +59,6 @@ const execute = (body: Body): Promise<Result> =>
 let worker: Worker | null | undefined;
 let nextId = 1;
 const pending = new Map<number, (response: WorkerResponse | 'fallback') => void>();
-let queue: Promise<unknown> = Promise.resolve();
 let peakCanvasPixels = 0;
 let jobCount = 0;
 
@@ -112,16 +111,84 @@ async function run(body: Body): Promise<Result> {
   throw response.error ? new DomainError(response.error) : new Error(response.message);
 }
 
+/** `interactive` (what the user waits for) always runs before `bulk` (background grading). */
+export type Lane = 'interactive' | 'bulk';
+
+export interface JobOptions {
+  readonly lane?: Lane;
+  /** Aborting drops a queued job; a running one is stopped by replacing the worker. */
+  readonly signal?: AbortSignal;
+}
+
+interface QueuedJob {
+  readonly body: Body;
+  readonly signal: AbortSignal | undefined;
+  readonly resolve: (result: Result) => void;
+  readonly reject: (error: unknown) => void;
+}
+
+const lanes: Record<Lane, QueuedJob[]> = { interactive: [], bulk: [] };
+let running: QueuedJob | undefined;
+
+const aborted = (signal: AbortSignal): Error =>
+  signal.reason instanceof Error
+    ? signal.reason
+    : new DOMException('The job was cancelled.', 'AbortError');
+
+function cancel(job: QueuedJob, lane: Lane): void {
+  const index = lanes[lane].indexOf(job);
+  if (index >= 0) {
+    lanes[lane].splice(index, 1);
+  } else if (running === job && worker instanceof Worker) {
+    // A synchronous loop in the worker cannot be interrupted: replace the worker instead.
+    worker.terminate();
+    worker = undefined;
+    pending.clear();
+    running = undefined;
+    queueMicrotask(pump);
+  } else if (running !== job) {
+    return; // already finished
+  }
+  // On the main-thread fallback the job runs to its end; only its result is dropped.
+  if (job.signal) job.reject(aborted(job.signal));
+}
+
 /** Jobs run one at a time, so at most one decoded image and one canvas are alive. */
-function enqueue<T extends Result>(body: Body): Promise<T> {
-  const result = queue.then(() => run(body)) as Promise<T>;
-  queue = result.catch(() => undefined);
+function pump(): void {
+  if (running) return;
+  const job = lanes.interactive.shift() ?? lanes.bulk.shift();
+  if (!job) return;
+  running = job;
+  void run(job.body)
+    .then(job.resolve, job.reject)
+    .finally(() => {
+      if (running !== job) return; // cancelled: the next job already started
+      running = undefined;
+      pump();
+    });
+}
+
+function enqueue<T extends Result>(body: Body, options: JobOptions = {}): Promise<T> {
+  const { lane = 'interactive', signal } = options;
+  if (signal?.aborted) return Promise.reject(aborted(signal));
+  const result = new Promise<Result>((resolve, reject) => {
+    const job: QueuedJob = { body, signal, resolve, reject };
+    lanes[lane].push(job);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        cancel(job, lane);
+      },
+      { once: true },
+    );
+    pump();
+  });
   return result.then((value) => {
     jobCount += 1;
-    if ('pixelWidth' in value) {
+    if (typeof value === 'object' && 'pixelWidth' in value) {
       peakCanvasPixels = Math.max(peakCanvasPixels, value.pixelWidth * value.pixelHeight);
     }
-    return value;
+    return value as T;
   });
 }
 
@@ -129,8 +196,8 @@ function enqueue<T extends Result>(body: Body): Promise<T> {
  * Renders primitives to an image. Uses a Worker with OffscreenCanvas when available and falls back
  * to a main-thread canvas otherwise; callers cannot tell which ran.
  */
-export function renderRaster(job: RasterJob): Promise<RasterResult> {
-  return enqueue<RasterResult>({ kind: 'raster', job });
+export function renderRaster(job: RasterJob, options?: JobOptions): Promise<RasterResult> {
+  return enqueue<RasterResult>({ kind: 'raster', job }, options);
 }
 
 export interface ImageContentRequest {
@@ -144,24 +211,41 @@ export interface ImageContentRequest {
 }
 
 /** One slot's artwork (placement, rotation and clipping applied) on a white background. */
-export function renderImageContent(request: ImageContentRequest): Promise<RasterResult> {
+export function renderImageContent(
+  request: ImageContentRequest,
+  options?: JobOptions,
+): Promise<RasterResult> {
   const rect = { x: 0, y: 0, width: request.sizePt.width, height: request.sizePt.height };
-  return renderRaster({
-    widthPt: rect.width,
-    heightPt: rect.height,
-    dpi: request.dpi,
-    ops: [
-      { kind: 'image', source: 'content', rect, fit: request.fit, mirrorX: false, mirrorY: false },
-    ],
-    sources: { content: request.source },
-    format: request.lossless ? 'image/png' : 'image/jpeg',
-    quality: EXPORT_JPEG_QUALITY,
-  });
+  return renderRaster(
+    {
+      widthPt: rect.width,
+      heightPt: rect.height,
+      dpi: request.dpi,
+      ops: [
+        {
+          kind: 'image',
+          source: 'content',
+          rect,
+          fit: request.fit,
+          mirrorX: false,
+          mirrorY: false,
+        },
+      ],
+      sources: { content: request.source },
+      format: request.lossless ? 'image/png' : 'image/jpeg',
+      quality: EXPORT_JPEG_QUALITY,
+    },
+    options,
+  );
 }
 
 /** Shaped text as a transparent PNG with its box size in points. */
-export function textToPng(text: string, style: TextStyle): Promise<TextRaster> {
-  return enqueue<TextRaster>({ kind: 'text', text, style });
+export function textToPng(
+  text: string,
+  style: TextStyle,
+  options?: JobOptions,
+): Promise<TextRaster> {
+  return enqueue<TextRaster>({ kind: 'text', text, style }, options);
 }
 
 /** Diagnostics for the verification script: largest canvas used so far and job count. */
@@ -175,13 +259,13 @@ export function scanSheet(blob: Blob, maxSide: number): Promise<ScannedSheet> {
 }
 
 /** Sharpness / exposure / edge grade of an image (ScanAnalysisService.analyze). */
-export function scanQuality(blob: Blob): Promise<ScanQualityReport> {
-  return enqueue<ScanQualityReport>({ kind: 'scan', job: { kind: 'quality', blob } });
+export function scanQuality(blob: Blob, options?: JobOptions): Promise<ScanQualityReport> {
+  return enqueue<ScanQualityReport>({ kind: 'scan', job: { kind: 'quality', blob } }, options);
 }
 
 /** The enhancement filter as a new JPEG; the original is never touched. */
-export function enhanceImage(blob: Blob): Promise<Blob> {
-  return enqueue<Blob>({ kind: 'scan', job: { kind: 'enhance', blob } });
+export function enhanceImage(blob: Blob, options?: JobOptions): Promise<Blob> {
+  return enqueue<Blob>({ kind: 'scan', job: { kind: 'enhance', blob } }, options);
 }
 
 /** Cards lying on a scanned page (`pxPerMM` = the overview's resolution), in reading order. */
@@ -204,7 +288,8 @@ export function isLowGrade(fileName: string, blob: Blob): Promise<boolean> {
     const oldest = lowGradeCache.keys().next().value;
     if (oldest !== undefined) lowGradeCache.delete(oldest);
   }
-  const grade = scanQuality(blob).then(warrantsPreflightWarning, () => false);
+  // Background grading must never delay an export or a preview the user is waiting for.
+  const grade = scanQuality(blob, { lane: 'bulk' }).then(warrantsPreflightWarning, () => false);
   lowGradeCache.set(fileName, grade);
   return grade;
 }

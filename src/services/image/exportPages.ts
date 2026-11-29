@@ -49,15 +49,18 @@ export async function exportPagesPng(
         if (!blob) throw new DomainError({ code: 'missingImage', fileName: op.source });
         sources[op.source] = blob;
       }
-      const result = await renderRaster({
-        widthPt: layout.pageSize.width,
-        heightPt: layout.pageSize.height,
-        dpi: geometry.dpi,
-        ops,
-        sources,
-        format,
-        quality: EXPORT_JPEG_QUALITY,
-      });
+      const result = await renderRaster(
+        {
+          widthPt: layout.pageSize.width,
+          heightPt: layout.pageSize.height,
+          dpi: geometry.dpi,
+          ops,
+          sources,
+          format,
+          quality: EXPORT_JPEG_QUALITY,
+        },
+        deps.signal ? { signal: deps.signal } : {},
+      );
       pages.push(result.blob);
       deps.onProgress?.(pages.length, total);
     }
