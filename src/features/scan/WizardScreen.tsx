@@ -7,7 +7,12 @@ import type { Solution } from '@/domain/calibration/solver';
 import { safeFileNameComponent } from '@/domain/fileName';
 import { formatFixed } from '@/domain/format';
 import type { CalibrationOverride, SavedPrinter } from '@/domain/models/printerState';
-import { defaultProjectSettings } from '@/domain/models/projectSettings';
+import {
+  PAPER_SIZES,
+  PAPER_SIZE_IDS,
+  defaultProjectSettings,
+} from '@/domain/models/projectSettings';
+import type { PaperSizeOption } from '@/domain/models/projectSettings';
 import {
   PRINTER_PROFILES,
   applyPrinterProfile,
@@ -21,7 +26,7 @@ import { solveSheet } from '@/domain/scan/pipeline';
 import { scanSheet } from '@/services/image';
 import { saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
-import { Button, Card, Screen } from '@/ui';
+import { Button, Card, Screen, SelectField } from '@/ui';
 import { PhotoPick, usePickedPhoto } from './PhotoPick';
 import { trim, wizardFailureText } from './scanText';
 
@@ -80,6 +85,8 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
   const [sheetError, setSheetError] = useState<string | undefined>(undefined);
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
   const [creating, setCreating] = useState(false);
+  // CAL-PAPER: the sheet is laid out for, and solved against, the paper actually in the printer.
+  const [paper, setPaper] = useState<PaperSizeOption>('a4');
   const modelName = t(printerTitleKey(profileId));
   const override = printer.calibration;
   const defaults = PRINTER_PROFILES[profileId].calibration;
@@ -103,7 +110,7 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
           : {},
       );
       const { exportCalibrationSheetPdf } = await import('@/services/pdf');
-      const blob = await exportCalibrationSheetPdf(settings, modelName, {
+      const blob = await exportCalibrationSheetPdf({ ...settings, paperSize: paper }, modelName, {
         translate: (key) => t(key as MessageKey),
       });
       await saveFile(
@@ -125,7 +132,9 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
     setSaved(undefined);
     setSaveError(undefined);
     try {
-      setSolution(solveSheet(await scanSheet(file, WIZARD_MAX_SIDE)).solution);
+      setSolution(
+        solveSheet(await scanSheet(file, WIZARD_MAX_SIDE), PAPER_SIZES[paper].sizeMM).solution,
+      );
     } catch (error) {
       setFailure(wizardFailureText(t, error));
     } finally {
@@ -202,6 +211,17 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
               {sheetError}
             </p>
           ) : null}
+          <SelectField
+            label={t('calibration.paper')}
+            value={paper}
+            options={PAPER_SIZE_IDS.map((id) => ({
+              value: id,
+              label: `${PAPER_SIZES[id].displayName} · ${t(`paper.${id}.subtitle`)}`,
+            }))}
+            onChange={(value) => {
+              setPaper(value as PaperSizeOption);
+            }}
+          />
           <Button className="w-full" disabled={creating} onClick={() => void createSheet()}>
             {t('wizard.s2.create')}
           </Button>

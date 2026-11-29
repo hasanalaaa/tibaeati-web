@@ -45,6 +45,15 @@ test.describe('@s5 printers and calibration', () => {
       const download = page.waitForEvent('download');
       await page.getByRole('button', { name: 'إنشاء وطباعة ورقة الاختبار' }).click();
       expect(await readDownloadedPdf(await download)).toHaveLength(2);
+      // CAL-PAPER: a sheet for Letter paper is laid out on Letter (612 × 792 pt), not A4.
+      await page.getByLabel('الورق الموجود في الطابعة').selectOption('letter');
+      const letter = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'إنشاء وطباعة ورقة الاختبار' }).click();
+      const sizes = await readDownloadedPdf(await letter);
+      expect(sizes.map((s) => [Math.round(s.width), Math.round(s.height)])).toEqual([
+        [612, 792],
+        [612, 792],
+      ]);
     }
 
     // CAL-FIT: a 96 mm reading on the 100 mm line is a Fit-to-page print, refused with advice.

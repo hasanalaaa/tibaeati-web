@@ -6,7 +6,12 @@ import { DomainError } from '@/domain/errors';
 import { formatFixed } from '@/domain/format';
 import { activePrinter, activePrinterSelection } from '@/domain/models/printerState';
 import type { SavedPrinter } from '@/domain/models/printerState';
-import { defaultProjectSettings, duplexCalibration } from '@/domain/models/projectSettings';
+import type { Size } from '@/domain/geometry';
+import {
+  PAPER_SIZES,
+  defaultProjectSettings,
+  duplexCalibration,
+} from '@/domain/models/projectSettings';
 import type {
   DuplexBindingEdge,
   DuplexCalibrationTransform,
@@ -28,6 +33,8 @@ interface Context {
   readonly active: DuplexCalibrationTransform;
   readonly profileId: PrinterProfileId;
   readonly printer: SavedPrinter | undefined;
+  /** CAL-PAPER: the project's paper, which the photographed sheets were printed on. */
+  readonly paperMM: Size;
 }
 
 type Load = { status: 'loading' } | { status: 'notFound' } | { status: 'ready'; ctx: Context };
@@ -98,6 +105,7 @@ export function VerifyScreen({ projectId }: { projectId: string }) {
         ctx: {
           // D16: the project's binding edge, not always the long edge.
           bindingEdge: stored.settings.duplexBindingEdge,
+          paperMM: PAPER_SIZES[stored.settings.paperSize].sizeMM,
           active: duplexCalibration(settings),
           profileId: selection.profileId,
           printer: activePrinter(printers),
@@ -126,7 +134,7 @@ export function VerifyScreen({ projectId }: { projectId: string }) {
       const frontSheet = await scanSheet(front.file, VERIFICATION_MAX_SIDE);
       side = 'back';
       const backSheet = await scanSheet(back.file, VERIFICATION_MAX_SIDE);
-      setReport(verifySheets(frontSheet, backSheet, ctx.bindingEdge, ctx.active));
+      setReport(verifySheets(frontSheet, backSheet, ctx.bindingEdge, ctx.active, ctx.paperMM));
     } catch (error) {
       if (error instanceof DomainError && error.error.code === 'imageDecodingFailed') {
         setImportError(t('verify.err.import', { side: t(`verify.side.${side}`) }));

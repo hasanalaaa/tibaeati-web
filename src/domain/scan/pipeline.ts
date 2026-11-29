@@ -23,12 +23,13 @@ export interface ScannedSheet {
   readonly height: number;
 }
 
-const A4: Size = { width: 210, height: 297 };
-
-/** VerificationService.detectFrameMM: the whole photo is treated as an A4 page ruler. */
-export function frameToPageMM(sheet: ScannedSheet & { readonly frame: Rect }): Rect {
-  const kx = sheet.width / A4.width;
-  const ky = sheet.height / A4.height;
+/**
+ * VerificationService.detectFrameMM: the whole photo is the page, so its edges are the ruler.
+ * CAL-PAPER: `paperMM` is the paper the sheet was printed on, never an assumed A4.
+ */
+export function frameToPageMM(sheet: ScannedSheet & { readonly frame: Rect }, paperMM: Size): Rect {
+  const kx = sheet.width / paperMM.width;
+  const ky = sheet.height / paperMM.height;
   const { frame } = sheet;
   return { x: frame.x / kx, y: frame.y / ky, width: frame.width / kx, height: frame.height / ky };
 }
@@ -50,12 +51,14 @@ export function verifySheets(
   back: ScannedSheet,
   bindingEdge: DuplexBindingEdge,
   active: DuplexCalibrationTransform,
+  paperMM: Size,
 ): VerificationReport {
   if (!front.frame || !back.frame) throw new VerificationMathError({ kind: 'missingFrame' });
   const measurement = measure({
-    frontFrameMM: frameToPageMM({ ...front, frame: front.frame }),
-    backFrameMM: frameToPageMM({ ...back, frame: back.frame }),
+    frontFrameMM: frameToPageMM({ ...front, frame: front.frame }, paperMM),
+    backFrameMM: frameToPageMM({ ...back, frame: back.frame }, paperMM),
     bindingEdge,
+    pageSizeMM: paperMM,
     detectorConfidence: 1,
   });
   const proposal = propose(active, measurement);
@@ -67,7 +70,7 @@ export function verifySheets(
     proposal,
     safetyGate: safetyAssessment(proposal),
     mergedValues: mergedOverrideValues(proposal),
-    pageSizeMM: A4,
+    pageSizeMM: paperMM,
   };
 }
 
@@ -75,7 +78,10 @@ export function verifySheets(
  * CalibrationWizardViewModel.processScan: solve the sheet and gate it with `validatedOverride`.
  * Throws `SolveError` (frameNotFound / scaledPrint / outOfRange) instead of returning anything unsafe.
  */
-export function solveSheet(sheet: ScannedSheet): {
+export function solveSheet(
+  sheet: ScannedSheet,
+  paperMM: Size,
+): {
   readonly solution: Solution;
   readonly accepted: ValidatedOverride;
 } {
@@ -84,6 +90,8 @@ export function solveSheet(sheet: ScannedSheet): {
     frameRectPx: sheet.frame,
     pageWidthPx: sheet.width,
     pageHeightPx: sheet.height,
+    expectedPageWidthMM: paperMM.width,
+    expectedPageHeightMM: paperMM.height,
   });
   if (looksScaled(solution.scaleX, solution.scaleY)) throw new SolveError({ kind: 'scaledPrint' });
   return { solution, accepted: validatedOverride(solution) };

@@ -3,11 +3,14 @@ import { SolveError } from '../calibration/solver';
 import { midX, midY } from '../geometry';
 import type { Rect } from '../geometry';
 import { IDENTITY_CALIBRATION } from '../models/projectSettings';
+import type { DuplexBindingEdge, DuplexCalibrationTransform } from '../models/projectSettings';
 import { VerificationMathError } from '../verification/verificationMath';
 import { enhanceRgba } from './enhance';
 import { VERIFICATION_MAX_SIDE, WIZARD_MAX_SIDE, detectFrame } from './frame';
 import { lumaGrid } from './luma';
-import { solveSheet, verifySheets } from './pipeline';
+import { PAPER_SIZES } from '../models/projectSettings';
+import type { Size } from '../geometry';
+import { solveSheet as solveSheetOn, verifySheets as verifySheetsOn } from './pipeline';
 import type { ScannedSheet } from './pipeline';
 import {
   QUALITY_MAX_SIDE,
@@ -55,10 +58,20 @@ function hollow(img: Img, r: Rect, t: number): void {
   fill(img, { x: r.x + r.width - t, y: r.y, width: t, height: r.height });
 }
 
-const page = (p: number): Img => blank(Math.round(210 * p), Math.round(297 * p));
+const A4 = PAPER_SIZES.a4.sizeMM;
+const page = (p: number, paper: Size = A4): Img =>
+  blank(Math.round(paper.width * p), Math.round(paper.height * p));
+// The ported Swift tests all print on A4.
+const solveSheet = (sheet: ScannedSheet) => solveSheetOn(sheet, A4);
+const verifySheets = (
+  front: ScannedSheet,
+  back: ScannedSheet,
+  edge: DuplexBindingEdge,
+  active: DuplexCalibrationTransform,
+) => verifySheetsOn(front, back, edge, active, A4);
 
-function syntheticSheet(p: number, driftX = 1, driftY = 1, withFrame = true) {
-  const img = page(p);
+function syntheticSheet(p: number, driftX = 1, driftY = 1, withFrame = true, paper: Size = A4) {
+  const img = page(p, paper);
   const w = 100 * driftX * p;
   const h = 150 * driftY * p;
   const frameRect = { x: (img.width - w) / 2, y: (img.height - h) / 2, width: w, height: h };
@@ -232,6 +245,16 @@ describe('CalibrationSolver frame detection + wizard gate (ported)', () => {
     expect(Math.abs(solution.scaleX - 1)).toBeLessThanOrEqual(0.02);
     expect(accepted.scaleX).toBeCloseTo(solution.scaleX, 4);
     expect(accepted.scaleY).toBeCloseTo(solution.scaleY, 4);
+  });
+
+  it('solves a sheet printed on Letter only when told the paper (CAL-PAPER)', () => {
+    const letter = PAPER_SIZES.letter.sizeMM;
+    const sheet = scanned(syntheticSheet(4, 1, 1, true, letter).img, WIZARD_MAX_SIDE);
+    const { solution } = solveSheetOn(sheet, letter);
+    expect(Math.abs(solution.scaleX - 1)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(solution.scaleY - 1)).toBeLessThanOrEqual(0.01);
+    // Assuming A4 reads Letter's 279.4 mm height as 297 mm: a 6 % error, refused as scaled.
+    expect(() => solveSheetOn(sheet, A4)).toThrow(SolveError);
   });
 
   it('refuses a scaled print (CAL-FIT) instead of saving it as a calibration', () => {

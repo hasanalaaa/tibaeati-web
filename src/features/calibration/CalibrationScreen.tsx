@@ -5,7 +5,12 @@ import type { MessageKey } from '@/app/i18n';
 import { safeFileNameComponent } from '@/domain/fileName';
 import { formatTrimmed } from '@/domain/format';
 import type { SavedPrinter } from '@/domain/models/printerState';
-import { defaultProjectSettings } from '@/domain/models/projectSettings';
+import {
+  PAPER_SIZES,
+  PAPER_SIZE_IDS,
+  defaultProjectSettings,
+} from '@/domain/models/projectSettings';
+import type { PaperSizeOption } from '@/domain/models/projectSettings';
 import {
   applyPrinterProfile,
   isPrinterProfileId,
@@ -14,7 +19,7 @@ import {
   type PrinterProfileId,
 } from '@/domain/printers/profiles';
 import { storage } from '@/services/storage';
-import { Button, Card, EmptyState, Screen, TextField, useToast } from '@/ui';
+import { Button, Card, EmptyState, Screen, SelectField, TextField, useToast } from '@/ui';
 import { OffsetDiagram } from './OffsetDiagram';
 import {
   applyReading,
@@ -101,6 +106,8 @@ function CalibrationForm({
   const [notice, setNotice] = useState<{ kind: 'status' | 'alert'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<Blob | null>(null);
+  // CAL-PAPER: lay the sheet out for the paper in the printer, or the printer scales it to fit.
+  const [paper, setPaper] = useState<PaperSizeOption>('a4');
 
   const modelName = t(printerTitleKey(profileId));
   const printerName = printer.nickname === '' ? modelName : `${printer.nickname} · ${modelName}`;
@@ -172,6 +179,7 @@ function CalibrationForm({
         backOffsetYMM: y,
         backScaleX: scales.x,
         backScaleY: scales.y,
+        paperSize: paper,
       };
       const { exportCalibrationSheetPdf } = await import('@/services/pdf');
       const blob = await exportCalibrationSheetPdf(settings, modelName, {
@@ -270,7 +278,19 @@ function CalibrationForm({
       </Section>
 
       <Section title={t('calibration.sheet.heading')}>
-        <div className="flex flex-wrap gap-2">
+        <SelectField
+          label={t('calibration.paper')}
+          value={paper}
+          options={PAPER_SIZE_IDS.map((id) => ({
+            value: id,
+            label: `${PAPER_SIZES[id].displayName} · ${t(`paper.${id}.subtitle`)}`,
+          }))}
+          onChange={(value) => {
+            setPaper(value as PaperSizeOption);
+            setSheet(null);
+          }}
+        />
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button disabled={busy} onClick={() => void createSheet()}>
             {busy ? t('calibration.sheet.working') : t('calibration.sheet.create')}
           </Button>
