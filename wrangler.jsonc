@@ -1,11 +1,18 @@
-// Cloudflare hosting: static files only (no Worker code runs), so serving costs nothing per request.
-// Deploy with `npm run deploy` (builds, then uploads dist/).
+// Cloudflare hosting. Static files are served without running Worker code (free per request);
+// only /relay/* (the printer-scanner relay, relay/index.ts) runs the Worker.
+// Deploy with `npm run deploy` (builds, then uploads dist/ and the Worker).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tibaeati",
+  "main": "relay/index.ts",
   "compatibility_date": "2026-11-27",
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
+    "run_worker_first": ["/relay/*"],
   },
+  "durable_objects": {
+    "bindings": [{ "name": "SCAN_RELAY", "class_name": "ScanRelay" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ScanRelay"] }],
 }

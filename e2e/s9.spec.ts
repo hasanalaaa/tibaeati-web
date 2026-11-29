@@ -172,3 +172,49 @@ test.describe('@s9 scan, verification, auto-calibration', () => {
     await expect.poll(frontFile).not.toBe(before);
   });
 });
+
+test.describe('@s9 printer scanner', () => {
+  // Playwright's WebKit does not route requests that pass through a service worker.
+  test.use({ serviceWorkers: 'block' });
+
+  test('pairs the printer scanner and scans the wizard sheet through the relay', async ({
+    page,
+  }) => {
+    const auth: (string | undefined)[] = [];
+    let online = false;
+    const sheet = await (async () => {
+      await openApp(page, '/settings');
+      return sheetPhoto(page, 'scan.png', { scaleX: 1.01 });
+    })();
+    await page.route('**/relay/status', (route) => {
+      auth.push(route.request().headers().authorization);
+      return route.fulfill({ json: { online, scanner: 'Brother DCP-T720DW' } });
+    });
+    await page.route('**/relay/scan', (route) => {
+      auth.push(route.request().headers().authorization);
+      return route.fulfill({ body: sheet.buffer, contentType: 'image/png' });
+    });
+
+    const code = page.getByLabel('رمز الاقتران');
+    await code.fill('q0pw-5v4r-hmxf');
+    await page.getByRole('button', { name: 'ربط الماسح' }).click();
+    await expect(page.getByText('الرمز غير صحيح')).toBeVisible();
+    await code.fill('q0pw-5v4r-hmxf-4fvr');
+    await page.getByRole('button', { name: 'ربط الماسح' }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'البرنامج المساعد غير متصل' }),
+    ).toBeVisible();
+    online = true;
+    await page.getByRole('button', { name: 'تحقق مجدداً' }).click();
+    await expect(page.getByText('متصل: Brother DCP-T720DW')).toBeVisible();
+    await shot(page, 's9', 'scanner-paired');
+
+    const id = await addPrinter(page);
+    await openApp(page, `/printers/${id}/wizard`);
+    await page.getByRole('button', { name: 'التالي: طباعة ورقة الاختبار' }).click();
+    await page.getByRole('button', { name: 'طبعت الورقة — التالي: المسح' }).click();
+    await page.getByRole('button', { name: 'مسح من الطابعة' }).click();
+    await expect(page.getByText('العرض المقاس')).toBeVisible();
+    expect(new Set(auth)).toEqual(new Set(['Bearer Q0PW5V4RHMXF4FVR']));
+  });
+});

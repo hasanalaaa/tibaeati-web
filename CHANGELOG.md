@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 — 2026-11-29
+
+- Scan from the printer: link the printer's network scanner once in Settings (a small helper runs on a
+  computer at home), then "Scan from printer" fills the verification and auto-calibration photos.
+  Scans pass through a Cloudflare relay in memory only. Only this feature needs internet.
+- Library: sort projects by newest, oldest or name.
+- Home shows the five core modes; saved document projects still open from the library.
+
 ## 1.0.0 — 2026-11-28
 
 First complete release of the web app (rebuild of the iOS app as an offline PWA).

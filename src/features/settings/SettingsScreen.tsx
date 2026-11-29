@@ -4,6 +4,7 @@ import type { Language } from '@/app/i18n';
 import { Button, Screen } from '@/ui';
 import { BackupSection } from './BackupSection';
 import { PrivacySection } from './PrivacySection';
+import { ScannerSection } from './ScannerSection';
 import { Section } from './Section';
 import { StorageSection } from './StorageSection';
 
@@ -69,6 +70,7 @@ export function SettingsScreen({
             {t('settings.printers.open')}
           </Link>
         </Section>
+        <ScannerSection />
         <PrivacySection />
         <StorageSection />
         <BackupSection />

@@ -6,6 +6,7 @@ import { ar as documentsAr } from './parts/documents';
 import { ar as batchAr } from './parts/batch';
 import { ar as scanAr } from './parts/scan';
 import { ar as shellAr } from './parts/shell';
+import { ar as scannerAr } from './parts/scanner';
 
 export const ar = {
   'app.name': 'طباعتي',
@@ -260,4 +261,5 @@ export const ar = {
   ...batchAr,
   ...scanAr,
   ...shellAr,
+  ...scannerAr,
 } as const;

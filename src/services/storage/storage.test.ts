@@ -234,11 +234,12 @@ describe('backup', () => {
       ...x,
       privacyLockEnabled: true,
       lockCredentialId: 'device-A',
+      scannerCode: 'ABCDEFGHJKMNPQRS',
       pageMarginTop: 12,
     }));
     const zip = await backupOf(s).exportAll();
     // Restore on a "device" without a lock: the margins come back, the lock does not.
-    await s.settings.update(({ lockCredentialId: _id, ...x }) => ({
+    await s.settings.update(({ lockCredentialId: _id, scannerCode: _code, ...x }) => ({
       ...x,
       privacyLockEnabled: false,
       pageMarginTop: 8,
@@ -248,6 +249,7 @@ describe('backup', () => {
     expect(restored.pageMarginTop).toBe(12);
     expect(restored.privacyLockEnabled).toBe(false);
     expect(restored.lockCredentialId).toBeUndefined();
+    expect(restored.scannerCode).toBeUndefined();
     // Restore on a device with its own PIN lock keeps that lock.
     await s.settings.update((x) => ({
       ...x,

@@ -1,7 +1,7 @@
 {
   "name": "tibaeati-web",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p relay",
     "format": "prettier --write .",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
     "format:check": "prettier --check .",
