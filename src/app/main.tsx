@@ -7,6 +7,8 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { I18nProvider } from './i18n';
 import { InstallScreen } from './InstallScreen';
 import { registerServiceWorker } from './pwa';
+import { recordError } from '@/services/diag';
+import { storage, sweepWhenIdle } from '@/services/storage';
 import { ToastProvider } from '@/ui';
 import { useT } from './i18n';
 import './index.css';
@@ -20,6 +22,23 @@ const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element');
 
 registerServiceWorker();
+
+// Names only: an error's message can carry file or project names.
+window.addEventListener('error', (event) => {
+  recordError(`uncaught:${event.error instanceof Error ? event.error.name : 'Error'}`);
+});
+window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
+  recordError(
+    `rejection:${event.reason instanceof Error ? event.reason.name : typeof event.reason}`,
+  );
+});
+
+// Orphaned-file cleanup once per start, after the first screen has settled.
+setTimeout(() => {
+  sweepWhenIdle(storage().gc).catch((error: unknown) => {
+    recordError(`blobGc:${error instanceof Error ? error.name : 'Error'}`);
+  });
+}, 20_000);
 
 if (import.meta.env.MODE === 'test-e2e') {
   void import('./testHook').then((m) => {

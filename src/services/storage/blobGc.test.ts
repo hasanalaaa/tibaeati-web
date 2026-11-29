@@ -1,0 +1,72 @@
+// @vitest-environment node
+import 'fake-indexeddb/auto';
+import { describe, expect, it } from 'vitest';
+import { createCardEntry } from '@/domain/models/cardEntry';
+import { createPrintProject } from '@/domain/models/printProject';
+import { BLOB_GRACE_MS } from './blobGc';
+import { TibaeatiDb } from './db';
+import { createStorage } from './index';
+
+let counter = 0;
+let clock = Date.UTC(2026, 0, 1);
+const now = (): Date => new Date(clock);
+const setup = () => createStorage(new TibaeatiDb(`gc-test-${String(++counter)}`), { now });
+const jpeg = (): Blob => new Blob([new Uint8Array(10).fill(7)], { type: 'image/jpeg' });
+
+const projectUsing = (front: string) =>
+  createPrintProject(
+    {
+      name: 'P',
+      mode: 'unifiedOnly',
+      cards: [createCardEntry({ kind: 'unified', order: 0, frontImageFileName: front })],
+    },
+    now(),
+  );
+
+describe('blob GC', () => {
+  it('deletes a file only after it stayed unreferenced for the whole grace period', async () => {
+    const s = setup();
+    const used = await s.blobs.put(jpeg(), { mimeType: 'image/jpeg' });
+    const orphan = await s.blobs.put(jpeg(), { mimeType: 'image/jpeg' });
+    await s.projects.save(projectUsing(used));
+
+    expect(await s.gc.sweep()).toEqual({ marked: 1, deleted: 0 });
+    clock += BLOB_GRACE_MS - 1;
+    expect(await s.gc.sweep()).toEqual({ marked: 1, deleted: 0 });
+    clock += 1;
+    expect(await s.gc.sweep()).toEqual({ marked: 0, deleted: 1 });
+    expect(await s.blobs.has(orphan)).toBe(false);
+    expect(await s.blobs.has(used)).toBe(true);
+  });
+
+  it('forgets the mark when a project starts using the file again', async () => {
+    const s = setup();
+    const name = await s.blobs.put(jpeg(), { mimeType: 'image/jpeg' });
+    await s.gc.sweep();
+    clock += BLOB_GRACE_MS - 1;
+    await s.projects.save(projectUsing(name));
+    expect(await s.gc.sweep()).toEqual({ marked: 0, deleted: 0 });
+    clock += BLOB_GRACE_MS;
+    expect(await s.gc.sweep()).toEqual({ marked: 0, deleted: 0 });
+    expect(await s.blobs.has(name)).toBe(true);
+  });
+
+  it('keeps files named only in history snapshots or in unreadable records', async () => {
+    const s = setup();
+    const inHistory = await s.blobs.put(jpeg(), { mimeType: 'image/jpeg' });
+    const inBroken = await s.blobs.put(jpeg(), { mimeType: 'image/jpeg' });
+    const project = projectUsing(inHistory);
+    await s.projects.save(project);
+    const replacement = await s.blobs.put(jpeg(), { mimeType: 'image/jpeg' });
+    await s.projects.save({
+      ...project,
+      cards: project.cards.map((card) => ({ ...card, frontImageFileName: replacement })),
+    });
+    await s.db.projects.put({ id: 'broken', updatedAt: 'x', mode: '??', note: inBroken });
+    await s.gc.sweep();
+    clock += BLOB_GRACE_MS * 2;
+    expect(await s.gc.sweep()).toEqual({ marked: 0, deleted: 0 });
+    expect(await s.blobs.has(inHistory)).toBe(true);
+    expect(await s.blobs.has(inBroken)).toBe(true);
+  });
+});

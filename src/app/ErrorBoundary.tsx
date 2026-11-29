@@ -1,5 +1,6 @@
 import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
+import { recordError } from '@/services/diag';
 import { Button, Card } from '@/ui';
 import { useT } from './i18n';
 
@@ -26,6 +27,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
+    recordError(`render:${error.name}`);
     console.error(error, info.componentStack);
   }
 

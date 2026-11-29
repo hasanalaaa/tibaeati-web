@@ -1,5 +1,6 @@
 import type { NewId } from '@/domain/ids';
 import { createBackup } from './backup';
+import { createBlobGc } from './blobGc';
 import { createBlobStore } from './blobStore';
 import { getDb } from './db';
 import { createJournalStore } from './journalStore';
@@ -30,7 +31,8 @@ export function createStorage(
       return !parsed.ok && parsed.reason === 'newerVersion';
     });
   }
-  return { db, blobs, journal, projects, printers, settings, backup, newerKv };
+  const gc = createBlobGc(db, deps.now);
+  return { db, blobs, journal, projects, printers, settings, backup, newerKv, gc };
 }
 
 export type Storage = ReturnType<typeof createStorage>;
@@ -40,6 +42,7 @@ let shared: Storage | undefined;
 export const storage = (): Storage => (shared ??= createStorage());
 
 export { createAutosaver, flushOnPageHide, AUTOSAVE_DELAY_MS } from './autosave';
+export { EDITOR_LOCK, sweepWhenIdle } from './blobGc';
 export type { Autosaver } from './autosave';
 export { requestPersistence, storageStatus } from './persistence';
 export type { StorageStatus } from './persistence';

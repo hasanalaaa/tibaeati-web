@@ -10,6 +10,7 @@ import {
 import type { Autosaver } from '@/services/storage';
 import { useT } from '@/app/i18n';
 import { useToast } from '@/ui';
+import { recordError } from '@/services/diag';
 import type { Translate } from '@/app/i18n';
 import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import { randomId } from '@/domain/ids';
@@ -20,7 +21,13 @@ import { inspectPreflight } from '@/domain/preflight/preflight';
 import type { ImageFacts } from '@/domain/preflight/preflight';
 import { decodeImage, fitStoredImage, isLowGrade, probeImage } from '@/services/image';
 import { isPdfFile, pdfPagesAsImages } from '@/services/scan';
-import { AUTOSAVE_DELAY_MS, createAutosaver, flushOnPageHide, storage } from '@/services/storage';
+import {
+  AUTOSAVE_DELAY_MS,
+  EDITOR_LOCK,
+  createAutosaver,
+  flushOnPageHide,
+  storage,
+} from '@/services/storage';
 import { visibleCards } from './model/bulk';
 import type { ImportedImage } from './model/bulk';
 import {
@@ -202,6 +209,7 @@ export function useProjectEditor(source: EditorSource) {
           // a reload then opens the saved project instead of a fresh draft.
           if (firstSave) window.history.replaceState(null, '', `#/project/${saved.id}`);
         } catch (error) {
+          recordError(`save:${appErrorOf(error)?.code ?? 'unknown'}`);
           setSaveStatus('error');
           setErrorMessage(errorText(t, error));
           throw error;
@@ -223,6 +231,20 @@ export function useProjectEditor(source: EditorSource) {
   }, [sourceKey]);
 
   const hasAnyImage = editor ? projectHasContent(editor.project) : false;
+
+  // Every open editor holds the editor lock (shared): orphaned-file cleanup waits until none is open.
+  useEffect(() => {
+    const locks = (navigator as Partial<Navigator>).locks;
+    if (!locks) return;
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    void locks.request(EDITOR_LOCK, { mode: 'shared' }, () => held);
+    return () => {
+      release();
+    };
+  }, []);
 
   // Closing the tab mid-save or after a failed save would lose the edits: ask first.
   const unsaved = saveStatus === 'pending' || saveStatus === 'saving' || saveStatus === 'error';
