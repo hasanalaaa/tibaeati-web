@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.0 — 2026-11-29
+
+Safety and a measuring stick (plan v1.1, phase P0).
+
+- Data saved by a newer version of the app is never overwritten: the app says so and asks to update. A
+  backup from a newer version is refused instead of half-restored.
+- Home reminds you to save a backup when the browser may delete your data (not installed, or storage not
+  marked persistent) and the last backup is old; Settings shows the space each project uses.
+- Images no project uses any more are cleaned up after 7 days, never while a project is open.
+- An app update waits until no open tab has unsaved edits or a running export.
+- Settings has a diagnostic report to copy: version, browser, storage and recent error codes, with no
+  names, images or project content.
+- Every image job stays within one memory budget, so large photos and scans no longer exceed the iPhone
+  canvas limit; leaving a preview or export stops its work at once instead of finishing in the background.
+- Card extraction is measured on every change against a fixed set of synthetic scans (for developers:
+  `npm run eval`, baseline in docs/roadmap/eval-baseline.md).
+
 ## 1.2.1 — 2026-11-29
 
 Fixes from the first red-team review (plan v1.1, phase H).

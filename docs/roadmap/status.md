@@ -2,7 +2,7 @@
 
 Source of truth for item state. Plan: [plan.md](plan.md) (v1.1). Triage: [review-log.md](review-log.md).
 States: `proposed → accepted → in-progress → done`, or `rejected` / `deferred` / `killed` (with reason).
-Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 ("start working now"); phase H shipped as 1.2.1.
+Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 ("start working now"); phase H shipped as 1.2.1, P0 as 1.3.0 (owner task left: label 20 scans for the holdout).
 
 | ID | Title | Phase | State | Commits | Baseline → result | Notes |
 |---|---|---|---|---|---|---|
@@ -14,15 +14,15 @@ Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 
 | H6 | Pixel cap for personal photos | H | done | 3cb828a | Unbounded portrait canvas → 12 MP cap; HEIC probe | T26 |
 | H7 | Storage-full error + roll back failed import | H | done | bb989f5 | Generic error, orphan blobs → storageFull + batch rollback; e2e h7 | T20 |
 | H8 | Enforce (or delete) stored image dimension cap | H | done | bb989f5 | Dead constant → enforced at import; e2e h7 | T60 |
-| F7 | kv migrations + backup version policy | P0 | proposed | | | T14, T19 |
-| DATA-2 | Eviction banner + backup reminder | P0 | proposed | | | T12, T21 |
-| DATA-3 | Safe blob GC (orphanedAt, Web Locks) | P0 | proposed | | | T18 |
-| DATA-4 | Storage usage per project | P0 | proposed | | | |
-| PWA-UPD | Update waits for idle clients | P0 | proposed | | | T22 |
-| DIAG | PII-free diagnostic report | P0 | proposed | | | T73 |
-| F4 | Byte budget per job | P0 | proposed | | | T23, T24 |
-| F3 | Scheduler: priority lanes, cancel = terminate | P0 | proposed | | | T25, T30 |
-| F1 | Playwright eval runner, corpora, `/dev/label`, cards@1 baseline | P0 | proposed | | | T32–T39 |
+| F7 | kv migrations + backup version policy | P0 | done | 758d91f | A newer kv record was overwritten with defaults → refused with a banner; newer backups refused; unit tests | T14, T19 |
+| DATA-2 | Eviction banner + backup reminder | P0 | done | 9d4bab5 | No eviction warning → banner when not installed or not persisted, after 14 days or 5 projects; unit tests | T12, T21 |
+| DATA-3 | Safe blob GC (orphanedAt, Web Locks) | P0 | done | 3ebb0e3 | Orphaned blobs kept forever → swept after 7 days, never while an editor holds the lock; unit tests | T18 |
+| DATA-4 | Storage usage per project | P0 | done | 9d4bab5 | Total only → space per project in Settings | |
+| PWA-UPD | Update waits for idle clients | P0 | done | 66ba693 | Update reloaded busy tabs → waits until no tab has unsaved edits or a running export; unit tests | T22 |
+| DIAG | PII-free diagnostic report | P0 | done | 9d4bab5, 3ebb0e3 | None → copyable report (version, browser, storage, last 10 error codes, no names or images); unit tests | T73 |
+| F4 | Byte budget per job | P0 | done | 44d0a43, f0cadf0 | Canvases up to 24–48 MP (over the iOS limit) → one 12 MP / 256 MiB budget; unit tests | T23, T24 |
+| F3 | Scheduler: priority lanes, cancel = terminate | P0 | done | fe43ef4 | Cancel only dropped results → bulk/interactive lanes, cancel terminates the worker job; unit + e2e f3 | T25, T30 |
+| F1 | Playwright eval runner, corpora, `/dev/label`, cards@1 baseline | P0 | done | eb3abe7 | No measurement → synthetic recall 65/72 (Chromium), 64/72 (WebKit), 0 false pieces on negatives; see eval-baseline.md | T32–T39 |
 | OUT-DUPLEX | Fronts PDF + Backs PDF + flip guide | P1 | proposed | | | T57 |
 | OUT-READY | Ready sheet (iOS-aware) + per-OS print guides + iPadOS check | P1 | proposed | | | T64–T66 |
 | CAL-FIT | Refuse scale beyond ±2 % (fit to page) | P1 | proposed | | | T05 |
