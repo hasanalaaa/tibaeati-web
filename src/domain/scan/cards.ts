@@ -8,6 +8,11 @@
  * measure two or three standard cards side by side are split.
  */
 
+import { fitLid, lidRow } from './illumination';
+
+/** Engine version (plan F6): reports and anything persisted from detection carry it. */
+export const CARDS_ENGINE = 'cards@2';
+
 export interface RotatedRect {
   /** Centre in pixels. */
   readonly cx: number;
@@ -37,8 +42,14 @@ export const STANDARD_SIZES: readonly StandardSize[] = [
   { id: 'housing', widthMM: 90, heightMM: 60 },
 ];
 
+/** Least colour step from the lid that counts as an object, in levels. */
 const DIFF_THRESHOLD = 30;
-const EDGE_THRESHOLD = 48;
+/** Least Sobel magnitude (on lightly smoothed luma) that counts as an edge. */
+const EDGE_THRESHOLD = 40;
+/** Thresholds rise with the lid noise: this many lid sigmas, or this many median lid gradients. */
+const COLOR_SIGMAS = 5;
+const EDGE_MEDIANS = 6;
+const LID_SAMPLE_MM = 2;
 const CLOSE_MM = 1.2;
 const MIN_SIDE_MM = 15;
 const MIN_RECTANGULARITY = 0.8;
@@ -83,30 +94,94 @@ export function backgroundColor(
   return [median(r, count), median(g, count), median(b, count)];
 }
 
-/** Binary mask of pixels that belong to something lying on the glass. */
-function foreground(rgba: Uint8ClampedArray, width: number, height: number): Uint8Array {
-  const [br, bg, bb] = backgroundColor(rgba, width, height);
-  const n = width * height;
-  const luma = new Float32Array(n);
-  const mask = new Uint8Array(n);
-  for (let p = 0; p < n; p += 1) {
-    const i = p * 4;
-    const r = rgba[i] ?? 0;
-    const g = rgba[i + 1] ?? 0;
-    const b = rgba[i + 2] ?? 0;
-    luma[p] = 0.299 * r + 0.587 * g + 0.114 * b;
-    if (Math.max(Math.abs(r - br), Math.abs(g - bg), Math.abs(b - bb)) > DIFF_THRESHOLD)
-      mask[p] = 1;
+/** 3×3 binomial blur ([1 2 1] each way), edges clamped. */
+function smooth(src: Float32Array, width: number, height: number): Float32Array {
+  const tmp = new Float32Array(src.length);
+  const out = new Float32Array(src.length);
+  for (let y = 0; y < height; y += 1) {
+    const row = y * width;
+    for (let x = 0; x < width; x += 1) {
+      const l = src[row + Math.max(0, x - 1)] ?? 0;
+      const r = src[row + Math.min(width - 1, x + 1)] ?? 0;
+      tmp[row + x] = (l + 2 * (src[row + x] ?? 0) + r) / 4;
+    }
   }
-  // Sobel magnitude: a white card on a white lid shows only as a thin shadow line.
+  for (let y = 0; y < height; y += 1) {
+    const up = Math.max(0, y - 1) * width;
+    const down = Math.min(height - 1, y + 1) * width;
+    for (let x = 0; x < width; x += 1)
+      out[y * width + x] =
+        ((tmp[up + x] ?? 0) + 2 * (tmp[y * width + x] ?? 0) + (tmp[down + x] ?? 0)) / 4;
+  }
+  return out;
+}
+
+const sobelAt = (luma: Float32Array, width: number, p: number) => {
+  const a = (dx: number, dy: number) => luma[p + dy * width + dx] ?? 0;
+  const gx = a(1, -1) + 2 * a(1, 0) + a(1, 1) - a(-1, -1) - 2 * a(-1, 0) - a(-1, 1);
+  const gy = a(-1, 1) + 2 * a(0, 1) + a(1, 1) - a(-1, -1) - 2 * a(0, -1) - a(1, -1);
+  return Math.abs(gx) + Math.abs(gy);
+};
+
+/**
+ * Binary mask of pixels that belong to something lying on the glass (cards@2 Stage A): colour
+ * away from the fitted lid surface, or an edge in smoothed luma. Both thresholds rise with the
+ * lid's own noise.
+ */
+function foreground(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  pxPerMM: number,
+): Uint8Array {
+  const seed = backgroundColor(rgba, width, height);
+  const step = Math.max(2, Math.round(LID_SAMPLE_MM * pxPerMM));
+  const lid = fitLid(rgba, width, height, step, seed, DIFF_THRESHOLD);
+  const colorLimit = Math.max(DIFF_THRESHOLD, COLOR_SIGMAS * lid.sigma);
+  const n = width * height;
+  const raw = new Float32Array(n);
+  const mask = new Uint8Array(n);
+  const expected: [Float32Array, Float32Array, Float32Array] = [
+    new Float32Array(width),
+    new Float32Array(width),
+    new Float32Array(width),
+  ];
+  for (let y = 0; y < height; y += 1) {
+    lidRow(lid, y, width, height, expected);
+    const [er, eg, eb] = expected;
+    for (let x = 0; x < width; x += 1) {
+      const p = y * width + x;
+      const i = p * 4;
+      const r = rgba[i] ?? 0;
+      const g = rgba[i + 1] ?? 0;
+      const b = rgba[i + 2] ?? 0;
+      raw[p] = 0.299 * r + 0.587 * g + 0.114 * b;
+      const d = Math.max(
+        Math.abs(r - (er[x] ?? 0)),
+        Math.abs(g - (eg[x] ?? 0)),
+        Math.abs(b - (eb[x] ?? 0)),
+      );
+      if (d > colorLimit) mask[p] = 1;
+    }
+  }
+  // Sobel magnitude: a white card on a white lid shows only as a thin shadow line. Smoothing
+  // first and scaling the threshold to the lid's own gradients keeps scanner grain quiet.
+  const luma = smooth(raw, width, height);
+  const lidGradients = Float64Array.from(
+    lid.lidSamples.filter((p) => {
+      const x = p % width;
+      return x > 0 && x < width - 1 && p >= width && p < n - width;
+    }),
+    (p) => sobelAt(luma, width, p),
+  ).sort();
+  const edgeLimit = Math.max(
+    EDGE_THRESHOLD,
+    EDGE_MEDIANS * (lidGradients[Math.floor(lidGradients.length / 2)] ?? 0),
+  );
   for (let y = 1; y < height - 1; y += 1) {
     for (let x = 1; x < width - 1; x += 1) {
       const p = y * width + x;
-      if (mask[p]) continue;
-      const a = (dx: number, dy: number) => luma[p + dy * width + dx] ?? 0;
-      const gx = a(1, -1) + 2 * a(1, 0) + a(1, 1) - a(-1, -1) - 2 * a(-1, 0) - a(-1, 1);
-      const gy = a(-1, 1) + 2 * a(0, 1) + a(1, 1) - a(-1, -1) - 2 * a(0, -1) - a(1, -1);
-      if (Math.abs(gx) + Math.abs(gy) > EDGE_THRESHOLD) mask[p] = 1;
+      if (!mask[p] && sobelAt(luma, width, p) > edgeLimit) mask[p] = 1;
     }
   }
   return mask;
@@ -401,6 +476,110 @@ function readingOrder(cards: DetectedCard[]): DetectedCard[] {
   return rows.flatMap((row) => row.sort((a, b) => a.rect.cx - b.rect.cx));
 }
 
+/** Rounded card corners (ID-1: 3.18 mm) are not on the side lines; their points are skipped. */
+const CORNER_SKIP_MM = 4;
+const LINE_ROUNDS = 4;
+
+/** `a + b·t` through (t, d) pairs by least squares, trimming points far off the line. */
+function trimmedLine(ts: readonly number[], ds: readonly number[]): [number, number] | undefined {
+  let keep = ts.map(() => true);
+  let line: [number, number] | undefined;
+  for (let round = 0; round < LINE_ROUNDS; round += 1) {
+    let n = 0;
+    let st = 0;
+    let sd = 0;
+    let stt = 0;
+    let std = 0;
+    ts.forEach((t, i) => {
+      if (!keep[i]) return;
+      const d = ds[i] ?? 0;
+      n += 1;
+      st += t;
+      sd += d;
+      stt += t * t;
+      std += t * d;
+    });
+    const det = n * stt - st * st;
+    if (n < 2 || det === 0) return line;
+    const b = (n * std - st * sd) / det;
+    line = [(sd - b * st) / n, b];
+    const fit = line;
+    const residuals = ts.map((t, i) => Math.abs((ds[i] ?? 0) - fit[0] - fit[1] * t));
+    const sorted = residuals.filter((_, i) => keep[i]).sort((x, y) => x - y);
+    const limit = Math.max(1, 2.5 * 1.4826 * (sorted[Math.floor(sorted.length / 2)] ?? 0));
+    keep = residuals.map((r) => r <= limit);
+  }
+  return line;
+}
+
+/**
+ * cards@2 Stage B, at overview resolution: each side of the rough rectangle refitted as a
+ * straight line through the boundary points nearest to it, skipping the rounded corners and
+ * trimming what sticks out (a dust speck or a fibre joined to the card). Undefined when a side
+ * has too few points to trust; the rough rectangle then stands.
+ * ponytail: plan §5.1-3 also wants a 300 dpi pass and inner/outer edge hypotheses (laminate
+ * pouches); add when the owner corpus shows the overview fit is not enough.
+ */
+export function refineRect(
+  boundary: readonly Point[],
+  rough: RotatedRect,
+  pxPerMM: number,
+): RotatedRect | undefined {
+  const c = Math.cos(rough.angle);
+  const s = Math.sin(rough.angle);
+  const hw = rough.width / 2;
+  const hh = rough.height / 2;
+  const skip = Math.min(CORNER_SKIP_MM * pxPerMM, 0.25 * Math.min(rough.width, rough.height));
+  // Per side: position along it (t) and across it (d), in the rough rectangle's frame.
+  const sides = [0, 1, 2, 3].map(() => ({ t: [] as number[], d: [] as number[] }));
+  for (const [x, y] of boundary) {
+    const u = (x - rough.cx) * c + (y - rough.cy) * s;
+    const v = -(x - rough.cx) * s + (y - rough.cy) * c;
+    const gaps = [Math.abs(v + hh), Math.abs(u - hw), Math.abs(v - hh), Math.abs(u + hw)];
+    const side = gaps.indexOf(Math.min(...gaps));
+    const horizontal = side % 2 === 0;
+    const along = horizontal ? u : v;
+    if (Math.abs(along) > (horizontal ? hw : hh) - skip) continue;
+    sides[side]?.t.push(along);
+    sides[side]?.d.push(horizontal ? v : u);
+  }
+  const lines: [number, number][] = [];
+  for (const [i, side] of sides.entries()) {
+    const length = i % 2 === 0 ? rough.width : rough.height;
+    if (side.t.length < Math.max(10, 0.3 * (length - 2 * skip))) return undefined;
+    const line = trimmedLine(side.t, side.d);
+    if (!line) return undefined;
+    // Boundary pixel centres sit half a pixel inside the object.
+    const out = i === 0 || i === 3 ? -0.5 : 0.5;
+    lines.push([line[0] + out, line[1]]);
+  }
+  const [top, right, bottom, left] = lines;
+  if (!top || !right || !bottom || !left) return undefined;
+  // Top/bottom: v = a + b·u. Left/right: u = a + b·v.
+  const meet = (h: [number, number], w: [number, number]): Point => {
+    const u = (w[0] + w[1] * h[0]) / (1 - w[1] * h[1]);
+    const v = h[0] + h[1] * u;
+    return [rough.cx + u * c - v * s, rough.cy + u * s + v * c];
+  };
+  const refined = quadToRect([
+    meet(top, left),
+    meet(top, right),
+    meet(bottom, right),
+    meet(bottom, left),
+  ]);
+  // The fit lies inside the rough rectangle; anything bigger means the side lines went astray.
+  const sameAxes = Math.abs(refined.angle - rough.angle) < Math.PI / 8;
+  const [w, h] = sameAxes ? [refined.width, refined.height] : [refined.height, refined.width];
+  if (
+    w > rough.width + 2 ||
+    h > rough.height + 2 ||
+    w < rough.width * 0.85 ||
+    h < rough.height * 0.85
+  )
+    return undefined;
+  return refined;
+}
+
 /** Cards on an RGBA scan whose resolution is `pxPerMM`. Rectangles are in pixels. */
 export function detectCards(
   rgba: Uint8ClampedArray,
@@ -409,11 +588,11 @@ export function detectCards(
   pxPerMM: number,
 ): DetectedCard[] {
   const r = Math.max(1, Math.round(CLOSE_MM * pxPerMM));
-  const mask = foreground(rgba, width, height);
+  const mask = foreground(rgba, width, height, pxPerMM);
   const closed = morph(morph(mask, width, height, r, true), width, height, r, false);
-  // The Sobel test also fires on the background pixel next to every edge; one erosion pass
-  // takes that 1 px halo back off so measured sizes stay true.
-  const filled = morph(fillHoles(closed, width, height), width, height, 1, false);
+  // The edge test also fires next to every edge: Sobel reaches 1 px out and the smoothing before
+  // it 1 px more. Eroding that 2 px halo keeps measured sizes true.
+  const filled = morph(fillHoles(closed, width, height), width, height, 2, false);
   const minSide = MIN_SIDE_MM * pxPerMM;
   const cards: DetectedCard[] = [];
   for (const boundary of componentBoundaries(filled, width, height)) {
@@ -421,7 +600,11 @@ export function detectCards(
     const hull = convexHull(boundary);
     const raw = minAreaRect(hull);
     // Pixel centres sit half a pixel inside the object on every side.
-    const rect = { ...raw, width: raw.width + 1, height: raw.height + 1 };
+    const rect = refineRect(boundary, raw, pxPerMM) ?? {
+      ...raw,
+      width: raw.width + 1,
+      height: raw.height + 1,
+    };
     if (Math.min(rect.width, rect.height) < minSide) continue;
     // A piece covering almost the whole glass is a full page or the lid, not a card.
     if (rect.width * rect.height > 0.9 * width * height) continue;

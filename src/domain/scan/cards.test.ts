@@ -7,6 +7,7 @@ import {
   pairBacks,
   quadToRect,
   rectCorners,
+  refineRect,
   splitTouching,
 } from './cards';
 import type { RotatedRect } from './cards';
@@ -186,6 +187,55 @@ describe('rectangle geometry', () => {
       300,
       Math.round(300 + 53.98 * PX_PER_MM),
     ]);
+  });
+});
+
+describe('cards@2', () => {
+  it('finds cards on a lid that darkens by 90 levels from one corner to the other', () => {
+    const w = 840;
+    const h = 1188;
+    const data = page(w, h, [0, 0, 0]);
+    for (let y = 0; y < h; y += 1)
+      for (let x = 0; x < w; x += 1) {
+        const lit = 245 - 90 * ((x / w + y / h) / 2);
+        data.set([lit, lit, lit - 3, 255], (y * w + x) * 4);
+      }
+    const cards = [card(200, 200, 3), card(600, 950, -4)];
+    paint(data, w, cards[0] ?? card(0, 0), [190, 60, 60]);
+    paint(data, w, cards[1] ?? card(0, 0), [60, 60, 190]);
+    const found = detectCards(data, w, h, PX_PER_MM);
+    expect(found).toHaveLength(2);
+    expectClose(found[0]?.rect, cards[0] ?? card(0, 0), 2);
+    expectClose(found[1]?.rect, cards[1] ?? card(0, 0), 2);
+  });
+
+  it('refits the sides so a speck stuck to an edge does not stretch the card', () => {
+    const truth = card(300, 300, 2);
+    // Boundary of the card plus a 3 mm bump on its top side.
+    const boundary: [number, number][] = [];
+    const [a, b, c, d] = rectCorners(truth);
+    for (const [p, q] of [
+      [a, b],
+      [b, c],
+      [c, d],
+      [d, a],
+    ] as const) {
+      if (!p || !q) continue;
+      const steps = Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]));
+      for (let i = 0; i < steps; i += 1)
+        boundary.push([p[0] + ((q[0] - p[0]) * i) / steps, p[1] + ((q[1] - p[1]) * i) / steps]);
+    }
+    for (let i = 0; i < 8; i += 1) boundary.push([280 + i, 300 - truth.height / 2 - 12]);
+    const rough = minAreaRect(convexHull(boundary));
+    expect(rough.height - truth.height).toBeGreaterThan(5);
+    const refined = refineRect(boundary, rough, PX_PER_MM);
+    // Pixel centres: the refit adds the half pixel on each side back.
+    expectClose(refined, { ...truth, width: truth.width + 1, height: truth.height + 1 }, 1, 0.1);
+  });
+
+  it('keeps the rough rectangle when a side has too few points', () => {
+    const rough = card(300, 300);
+    expect(refineRect([[300, 300 - rough.height / 2]], rough, PX_PER_MM)).toBeUndefined();
   });
 });
 

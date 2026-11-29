@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { CARDS_ENGINE } from '../src/domain/scan/cards';
 
 /**
  * F1 card-extraction evaluation. Synthetic split always; the owner's labelled scans when
@@ -21,6 +22,7 @@ interface PageResult {
 }
 interface Summary {
   recall: { k: number; n: number };
+  cornerErrorMM: { p95: number };
   falsePiecesOnNegatives: { total: number };
 }
 interface EvalHook {
@@ -46,10 +48,12 @@ declare global {
 
 const OUT = 'eval-results';
 /**
- * cards@1 baseline on the synthetic split (docs/roadmap/eval-baseline.md): 65/72 Chromium,
- * 64/72 WebKit. A change that matches fewer cards, or finds anything on a negative page, fails.
+ * cards@2 on the synthetic split (docs/roadmap/eval-baseline.md): 72/72 in both browsers, corner
+ * error p95 ≈ 0.6 mm (cards@1: 65/72, 2.3 mm). A change that matches fewer cards, finds anything
+ * on a negative page or loosens the corners past the ceiling fails.
  */
-const SYNTHETIC_FLOOR = 64;
+const SYNTHETIC_FLOOR = 72;
+const CORNER_P95_CEILING_MM = 1;
 const MIME: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -63,8 +67,8 @@ async function ready(page: Page): Promise<void> {
 
 async function writeReport(page: Page, split: string, browser: string, results: PageResult[]) {
   const report = await page.evaluate(
-    ([s, b, r]) => window.__tibaeatiTest.eval.report(`Card extraction cards@1 — ${s} (${b})`, s, r),
-    [split, browser, results] as const,
+    ([s, b, r, e]) => window.__tibaeatiTest.eval.report(`Card extraction ${e} — ${s} (${b})`, s, r),
+    [split, browser, results, CARDS_ENGINE] as const,
   );
   mkdirSync(OUT, { recursive: true });
   const base = join(OUT, `${split}-${browser}`);
@@ -85,6 +89,7 @@ test('synthetic split', async ({ page }, info) => {
   expect(results).toHaveLength(ids.length);
   expect(summary.recall.k).toBeGreaterThanOrEqual(SYNTHETIC_FLOOR);
   expect(summary.falsePiecesOnNegatives.total).toBe(0);
+  expect(summary.cornerErrorMM.p95).toBeLessThanOrEqual(CORNER_P95_CEILING_MM);
 });
 
 test('owner corpus', async ({ page }, info) => {
