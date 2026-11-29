@@ -120,6 +120,8 @@ export const ar = {
   'printer.genericLaser.subtitle': 'بروفايل ليزري عام عند عدم توفر موديل محدد',
   'printer.genericInkjet.title': 'نافثة حبر عامة',
   'printer.genericInkjet.subtitle': 'بروفايل نافثة حبر عام عند عدم توفر موديل محدد',
+  'printer.custom.title': 'طابعة أخرى (مخصصة)',
+  'printer.custom.subtitle': 'قيم محايدة لطابعة غير موجودة في القائمة؛ عايرها لتصبح دقيقة',
   'duplex.status.exact': 'تطابق رقمي دقيق حتى 0.001 مم',
   'duplex.status.deviation': 'أقصى انحراف رقمي {deviation} مم',
   'appError.invalidProject': 'المشروع غير صالح: {reason}',

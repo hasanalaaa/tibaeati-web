@@ -1,7 +1,7 @@
 import { Link } from 'wouter';
 import { useT } from '@/app/i18n';
 import { formatTrimmed } from '@/domain/format';
-import type { SavedPrinter } from '@/domain/models/printerState';
+import { printerManualDuplex, type SavedPrinter } from '@/domain/models/printerState';
 import {
   isPrinterProfileId,
   PRINTER_PROFILES,
@@ -9,7 +9,7 @@ import {
   printerSubtitleKey,
   printerTitleKey,
 } from '@/domain/printers/profiles';
-import { Button, Card } from '@/ui';
+import { Button, Card, Toggle } from '@/ui';
 
 export interface PrinterCardProps {
   printer: SavedPrinter;
@@ -17,6 +17,7 @@ export interface PrinterCardProps {
   onActivate: () => void;
   onRename: () => void;
   onDelete: () => void;
+  onManualDuplex: (manual: boolean) => void;
 }
 
 const LINK_CLASS =
@@ -33,7 +34,14 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function PrinterCard({ printer, active, onActivate, onRename, onDelete }: PrinterCardProps) {
+export function PrinterCard({
+  printer,
+  active,
+  onActivate,
+  onRename,
+  onDelete,
+  onManualDuplex,
+}: PrinterCardProps) {
   const t = useT();
   const profileId = isPrinterProfileId(printer.profileId) ? printer.profileId : undefined;
   const modelName = profileId ? t(printerTitleKey(profileId)) : printer.profileId;
@@ -99,6 +107,15 @@ export function PrinterCard({ printer, active, onActivate, onRename, onDelete }:
           </bdi>
         ) : null}
       </p>
+
+      <div className="mt-3">
+        <Toggle
+          label={t('printers.manualDuplex')}
+          checked={printerManualDuplex(printer)}
+          onChange={onManualDuplex}
+        />
+        <p className="text-xs text-fg-subtle">{t('printers.manualDuplex.hint')}</p>
+      </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
         {profileId ? (

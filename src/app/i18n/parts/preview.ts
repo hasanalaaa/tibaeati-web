@@ -34,6 +34,8 @@ const ar = {
   'export.ios.one': 'حفظ / طباعة / مشاركة',
   'export.ios.hint': 'تفتح قائمة المشاركة: اختر «طباعة» أو «حفظ في الملفات».',
   'manual.title': 'طابعتك لا تطبع على الوجهين؟',
+  'manual.activePrinter':
+    'طابعتك الحالية مضبوطة على الطباعة اليدوية على الوجهين، فهذه الطريقة لها.',
   'manual.body':
     'اطبع الوجوه أولاً ثم الظهور على الأوراق نفسها. الظهور هي نفس صفحات الطباعة التلقائية تماماً.',
   'manual.step1': 'اطبع «ملف الوجوه» بالحجم الفعلي 100%.',
@@ -152,6 +154,8 @@ const en: Record<keyof typeof ar, string> = {
   'export.ios.one': 'Save / Print / Share',
   'export.ios.hint': 'Opens the share sheet: choose Print or Save to Files.',
   'manual.title': 'Printer can’t print both sides?',
+  'manual.activePrinter':
+    'Your current printer is set to manual two-sided printing, so this is its way.',
   'manual.body':
     'Print the fronts first, then the backs on the same sheets. The backs are exactly the pages automatic duplex would print.',
   'manual.step1': 'Print the Fronts PDF at Actual size / 100 %.',

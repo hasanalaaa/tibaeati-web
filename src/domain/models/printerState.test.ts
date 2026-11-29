@@ -2,14 +2,17 @@ import { applyPrinterProfile } from '../printers/profiles';
 import { defaultProjectSettings } from './projectSettings';
 import {
   activateSavedPrinter,
+  activeManualDuplex,
   activePrinter,
   activePrinterSelection,
   addSavedPrinter,
   defaultPrinterState,
   deleteSavedPrinter,
   PrinterStateSchema,
+  printerManualDuplex,
   renameSavedPrinter,
   setPrinterCalibration,
+  setPrinterManualDuplex,
   type PrinterState,
 } from './printerState';
 
@@ -33,6 +36,24 @@ function twoPrinters(): PrinterState {
 }
 
 describe('saved printers', () => {
+  it('manual duplex follows the profile until the user says otherwise (PRN-2)', () => {
+    let s = twoPrinters();
+    expect(activeManualDuplex(defaultPrinterState())).toBe(false);
+    expect(activeManualDuplex(s)).toBe(false);
+    const canon = () => {
+      const p = s.savedPrinters.find((x) => x.id === 'b');
+      if (!p) throw new Error('missing printer b');
+      return printerManualDuplex(p);
+    };
+    expect(canon()).toBe(true);
+    s = setPrinterManualDuplex(s, 'b', false);
+    expect(canon()).toBe(false);
+    s = setPrinterManualDuplex(s, 'a', true);
+    expect(activeManualDuplex(s)).toBe(true);
+    expect(PrinterStateSchema.parse(s)).toEqual(s);
+    expect(() => setPrinterManualDuplex(s, 'missing', true)).toThrow();
+  });
+
   it('first printer becomes active and mirrors the Swift fields; nickname is trimmed', () => {
     const s = twoPrinters();
     expect(s.activePrinterId).toBe('a');

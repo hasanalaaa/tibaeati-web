@@ -5,6 +5,7 @@ import {
   deleteSavedPrinter,
   renameSavedPrinter,
   setPrinterCalibration,
+  setPrinterManualDuplex,
   type ActivePrinterSelection,
   type CalibrationOverride,
 } from '@/domain/models/printerState';
@@ -44,6 +45,8 @@ export function createPrinterStore(
     remove: (id: string) => doc.update((s) => deleteSavedPrinter(s, id)),
     setCalibration: (id: string, calibration: CalibrationOverride | undefined) =>
       doc.update((s) => setPrinterCalibration(s, id, calibration)),
+    setManualDuplex: (id: string, manualDuplex: boolean) =>
+      doc.update((s) => setPrinterManualDuplex(s, id, manualDuplex)),
   };
 }
 

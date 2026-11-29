@@ -3,7 +3,7 @@ import { brandGroups } from './brandGroups';
 const text = (id: string, brand: string): string => `${id} ${brand}`;
 
 describe('brandGroups', () => {
-  it('lists all 22 profiles grouped by brand when the query is empty', () => {
+  it('lists all 23 profiles grouped by brand when the query is empty', () => {
     const groups = brandGroups('', text, 'en');
     expect(groups.map((g) => g.brand)).toEqual([
       'brother',
@@ -15,7 +15,7 @@ describe('brandGroups', () => {
       'kyocera',
       'generic',
     ]);
-    expect(groups.flatMap((g) => g.profiles)).toHaveLength(22);
+    expect(groups.flatMap((g) => g.profiles)).toHaveLength(23);
   });
 
   it('filters case-insensitively and drops empty brands', () => {

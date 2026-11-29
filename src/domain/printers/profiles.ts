@@ -41,6 +41,7 @@ export const PRINTER_PROFILE_IDS = [
   'kyoceraEcosys',
   'genericLaser',
   'genericInkjet',
+  'custom',
 ] as const;
 export type PrinterProfileId = (typeof PRINTER_PROFILE_IDS)[number];
 
@@ -68,6 +69,11 @@ export interface PrinterProfile {
   readonly id: PrinterProfileId;
   readonly brand: PrinterBrand;
   readonly calibration: PrinterCalibration;
+  /**
+   * The family usually has no automatic two-sided printing, so output starts with the fronts
+   * file / backs file flow. Only a default: each saved printer can say otherwise.
+   */
+  readonly manualDuplex: boolean;
 }
 
 // Every built-in profile prints crop marks, never flips the back and has unit back scale.
@@ -79,9 +85,11 @@ const profile = (
   bleedMM: number,
   safeAreaMM: number,
   recommendedPreset: MarginPreset,
+  manualDuplex = false,
 ): PrinterProfile => ({
   id,
   brand,
+  manualDuplex,
   calibration: {
     backOffsetXMM,
     backOffsetYMM,
@@ -102,8 +110,9 @@ export const PRINTER_PROFILES: Readonly<Record<PrinterProfileId, PrinterProfile>
   brotherMFCSeries: profile('brotherMFCSeries', 'brother', 0.0, -0.3, 2.0, 3.0, 'balanced'),
   brotherHLSeries: profile('brotherHLSeries', 'brother', 0.0, -0.2, 1.8, 2.8, 'balanced'),
   brotherInkBenefit: profile('brotherInkBenefit', 'brother', 0.1, -0.35, 2.0, 3.0, 'printSafe'),
-  canonPixmaG3411: profile('canonPixmaG3411', 'canon', 0.1, -0.4, 2.0, 3.0, 'printSafe'),
-  canonPixmaGSeries: profile('canonPixmaGSeries', 'canon', 0.1, -0.35, 1.9, 3.0, 'balanced'),
+  // The G3411 and most G-series tank printers have no automatic duplex unit.
+  canonPixmaG3411: profile('canonPixmaG3411', 'canon', 0.1, -0.4, 2.0, 3.0, 'printSafe', true),
+  canonPixmaGSeries: profile('canonPixmaGSeries', 'canon', 0.1, -0.35, 1.9, 3.0, 'balanced', true),
   canonPixmaTSSeries: profile('canonPixmaTSSeries', 'canon', 0.0, -0.25, 1.8, 2.8, 'balanced'),
   canonPixmaTRSeries: profile('canonPixmaTRSeries', 'canon', 0.0, -0.25, 1.8, 2.8, 'balanced'),
   canonMegaTank: profile('canonMegaTank', 'canon', 0.1, -0.3, 1.9, 2.9, 'balanced'),
@@ -119,6 +128,8 @@ export const PRINTER_PROFILES: Readonly<Record<PrinterProfileId, PrinterProfile>
   kyoceraEcosys: profile('kyoceraEcosys', 'kyocera', 0.0, -0.1, 1.7, 2.7, 'compact'),
   genericLaser: profile('genericLaser', 'generic', 0.0, -0.15, 1.7, 2.7, 'compact'),
   genericInkjet: profile('genericInkjet', 'generic', 0.05, -0.3, 1.8, 2.8, 'balanced'),
+  // Any printer not listed (PRN-2): neutral values until the user calibrates it.
+  custom: profile('custom', 'generic', 0, 0, 2.0, 3.0, 'balanced'),
 };
 
 export const printerTitleKey = (id: PrinterProfileId): `printer.${PrinterProfileId}.title` =>

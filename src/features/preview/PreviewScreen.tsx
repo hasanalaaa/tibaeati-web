@@ -356,6 +356,74 @@ function Ready({
     ? (['ios', 'android', 'windows', 'mac'] as const)
     : (['windows', 'mac', 'android', 'ios'] as const);
 
+  const duplexCard = (
+    <Card>
+      <h2 className="font-bold">{t('preview.duplex.title')}</h2>
+      <p className="mb-3 text-sm text-fg-muted">{t('preview.duplex.body')}</p>
+      <div className="flex flex-wrap gap-2">
+        {sheets.map((page) => (
+          <Button
+            key={page.sheetIndex}
+            variant="secondary"
+            onClick={() => {
+              setOverlaySheet(page.sheetIndex);
+            }}
+          >
+            {data.project.mode === 'mixed' && page.kind
+              ? t('preview.duplex.pairKind', {
+                  kind: t(cardKindTitleKey(page.kind)),
+                  n: sheetNumberWithinKind(data.pages, page.sheetIndex),
+                })
+              : t('preview.duplex.pair', { sheet: page.sheetIndex + 1 })}
+          </Button>
+        ))}
+      </div>
+      <Link
+        href={`/project/${data.project.id}/verify`}
+        className="focus-ring mt-3 inline-flex min-h-11 items-center rounded-md border border-border px-4 font-semibold"
+      >
+        {t('verify.open')}
+      </Link>
+    </Card>
+  );
+  // PRN-2: a printer set to manual duplex gets the two-file flow first.
+  const manualCard = (
+    <Card>
+      <h2 className="font-bold">{t('manual.title')}</h2>
+      {data.manualDuplex && (
+        <p className="mb-2 text-sm font-semibold">{t('manual.activePrinter')}</p>
+      )}
+      <p className="mb-2 text-sm text-fg-muted">{t('manual.body')}</p>
+      <ol className="mb-3 list-decimal space-y-1 ps-5 text-sm">
+        <li>{t('manual.step1')}</li>
+        <li>
+          {t(
+            settings.duplexBindingEdge === 'longEdge' ? 'manual.step2.long' : 'manual.step2.short',
+          )}
+        </li>
+        <li>{t('manual.step3')}</li>
+        <li>{t('manual.step4')}</li>
+      </ol>
+      <Toggle label={t('manual.reverse')} checked={reversed} onChange={setReversed} />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          disabled={!exportable || running}
+          onClick={() => void api.exportSide('fronts', reversed)}
+        >
+          {t('manual.fronts')}
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={!exportable || running}
+          onClick={() => void api.exportSide('backs', reversed)}
+        >
+          {t('manual.backs')}
+        </Button>
+      </div>
+    </Card>
+  );
+
   return (
     <div className="space-y-4">
       <p className="text-fg-muted">{t('preview.subtitle')}</p>
@@ -457,68 +525,17 @@ function Ready({
         </ul>
       </section>
 
-      <Card>
-        <h2 className="font-bold">{t('preview.duplex.title')}</h2>
-        <p className="mb-3 text-sm text-fg-muted">{t('preview.duplex.body')}</p>
-        <div className="flex flex-wrap gap-2">
-          {sheets.map((page) => (
-            <Button
-              key={page.sheetIndex}
-              variant="secondary"
-              onClick={() => {
-                setOverlaySheet(page.sheetIndex);
-              }}
-            >
-              {data.project.mode === 'mixed' && page.kind
-                ? t('preview.duplex.pairKind', {
-                    kind: t(cardKindTitleKey(page.kind)),
-                    n: sheetNumberWithinKind(data.pages, page.sheetIndex),
-                  })
-                : t('preview.duplex.pair', { sheet: page.sheetIndex + 1 })}
-            </Button>
-          ))}
-        </div>
-        <Link
-          href={`/project/${data.project.id}/verify`}
-          className="focus-ring mt-3 inline-flex min-h-11 items-center rounded-md border border-border px-4 font-semibold"
-        >
-          {t('verify.open')}
-        </Link>
-      </Card>
-
-      <Card>
-        <h2 className="font-bold">{t('manual.title')}</h2>
-        <p className="mb-2 text-sm text-fg-muted">{t('manual.body')}</p>
-        <ol className="mb-3 list-decimal space-y-1 ps-5 text-sm">
-          <li>{t('manual.step1')}</li>
-          <li>
-            {t(
-              settings.duplexBindingEdge === 'longEdge'
-                ? 'manual.step2.long'
-                : 'manual.step2.short',
-            )}
-          </li>
-          <li>{t('manual.step3')}</li>
-          <li>{t('manual.step4')}</li>
-        </ol>
-        <Toggle label={t('manual.reverse')} checked={reversed} onChange={setReversed} />
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            disabled={!exportable || running}
-            onClick={() => void api.exportSide('fronts', reversed)}
-          >
-            {t('manual.fronts')}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={!exportable || running}
-            onClick={() => void api.exportSide('backs', reversed)}
-          >
-            {t('manual.backs')}
-          </Button>
-        </div>
-      </Card>
+      {data.manualDuplex ? (
+        <>
+          {manualCard}
+          {duplexCard}
+        </>
+      ) : (
+        <>
+          {duplexCard}
+          {manualCard}
+        </>
+      )}
 
       <Card>
         <details>

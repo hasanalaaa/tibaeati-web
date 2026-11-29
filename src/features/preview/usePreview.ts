@@ -5,6 +5,7 @@ import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import type { GeneratedLayout } from '@/domain/layout/types';
 import { buildLayout } from '@/domain/layout/engine';
 import type { Message } from '@/domain/messages';
+import { activeManualDuplex } from '@/domain/models/printerState';
 import type { PrintProject } from '@/domain/models/printProject';
 import { clampedExportDPI } from '@/domain/models/projectSettings';
 import { normalizeProject } from '@/domain/validation/normalize';
@@ -39,6 +40,8 @@ export interface PreviewData {
   readonly pages: readonly PreviewPageInfo[];
   readonly report: PreflightReport;
   readonly render: RenderPage;
+  /** PRN-2: the active printer prints both sides by hand, so the two-file flow comes first. */
+  readonly manualDuplex: boolean;
 }
 
 export type PreviewLoadState =
@@ -128,6 +131,11 @@ export function usePreview(projectId: string): PreviewApi {
         const images = await buildImageFacts(project, loadBlob, measureImage);
         if (stale()) return;
         const report = inspectPreflight(project, { images, now: new Date() });
+        // A broken printer doc must not block the preview; the default layout is the safe one.
+        const manualDuplex = await storage()
+          .printers.current()
+          .then(activeManualDuplex, () => false);
+        if (stale()) return;
         setState({
           status: 'ready',
           data: {
@@ -136,6 +144,7 @@ export function usePreview(projectId: string): PreviewApi {
             pages: buildPageSequence(layout),
             report,
             render: createPageRenderer(project, layout, loadBlob),
+            manualDuplex,
           },
         });
         // Grading decodes every image (seconds on a big project) and only adds a non-blocking

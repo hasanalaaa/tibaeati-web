@@ -103,6 +103,8 @@ export function PrintersScreen() {
     onDelete: () => {
       setDialog({ kind: 'delete', printer });
     },
+    onManualDuplex: (manual: boolean) =>
+      void run(() => store.setManualDuplex(printer.id, manual), 'printers.toast.saved'),
   });
 
   return (

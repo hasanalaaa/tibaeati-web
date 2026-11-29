@@ -123,6 +123,9 @@ export const en: Record<keyof typeof ar, string> = {
   'printer.genericLaser.subtitle': 'General laser profile when no specific model is available',
   'printer.genericInkjet.title': 'Generic inkjet',
   'printer.genericInkjet.subtitle': 'General inkjet profile when no specific model is available',
+  'printer.custom.title': 'Other printer (custom)',
+  'printer.custom.subtitle':
+    'Neutral values for a printer not in the list; calibrate it to make it exact',
   'duplex.status.exact': 'Digitally aligned within 0.001 mm',
   'duplex.status.deviation': 'Maximum digital deviation {deviation} mm',
   'appError.invalidProject': 'The project is invalid: {reason}',

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   DEFAULT_PRINTER_PROFILE_ID,
+  PRINTER_PROFILES,
   isPrinterProfileId,
   type MeasuredCalibration,
   type PrinterProfileId,
@@ -23,6 +24,8 @@ export const SavedPrinterSchema = z.object({
   profileId: z.string(),
   nickname: z.string(),
   calibration: CalibrationOverrideSchema.optional(),
+  /** PRN-2: set when the user says whether it prints both sides itself; absent = profile default. */
+  manualDuplex: z.boolean().optional(),
   createdAt: z.iso.datetime(),
 });
 export type SavedPrinter = z.output<typeof SavedPrinterSchema>;
@@ -175,6 +178,32 @@ export function setPrinterCalibration(
       return calibration ? { ...bare, calibration } : bare;
     }),
   });
+}
+
+/** Whether this printer needs the fronts file / backs file flow: the user's word, else the profile's. */
+export function printerManualDuplex(printer: SavedPrinter): boolean {
+  if (printer.manualDuplex !== undefined) return printer.manualDuplex;
+  return isPrinterProfileId(printer.profileId)
+    ? PRINTER_PROFILES[printer.profileId].manualDuplex
+    : false;
+}
+
+/** The active printer's duplex mode; false when no printer is saved. */
+export function activeManualDuplex(state: PrinterState): boolean {
+  const active = activePrinter(state);
+  return active ? printerManualDuplex(active) : false;
+}
+
+export function setPrinterManualDuplex(
+  state: PrinterState,
+  id: string,
+  manualDuplex: boolean,
+): PrinterState {
+  mustFind(state, id);
+  return {
+    ...state,
+    savedPrinters: state.savedPrinters.map((p) => (p.id === id ? { ...p, manualDuplex } : p)),
+  };
 }
 
 export interface ActivePrinterSelection {
