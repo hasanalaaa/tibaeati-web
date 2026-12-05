@@ -18,6 +18,17 @@ export const CalibrationOverrideSchema = z.object({
 });
 export type CalibrationOverride = z.output<typeof CalibrationOverrideSchema>;
 
+/** PRN-AREA: what the printer cannot print, read by the user off the sheet's edge rulers. */
+export const PRINTABLE_MARGIN_LIMIT_MM = 15;
+const margin = z.number().min(0).max(PRINTABLE_MARGIN_LIMIT_MM);
+export const PrintableMarginsSchema = z.object({
+  topMM: margin,
+  rightMM: margin,
+  bottomMM: margin,
+  leftMM: margin,
+});
+export type PrintableMargins = z.output<typeof PrintableMarginsSchema>;
+
 /** VER-2: one verification run on a printer (plan §5.13). */
 export const VerificationRecordSchema = z.object({
   at: z.iso.datetime(),
@@ -42,6 +53,7 @@ export const SavedPrinterSchema = z.object({
   manualDuplex: z.boolean().optional(),
   /** VER-2: newest last, at most `VERIFICATION_HISTORY_LIMIT`. */
   verificationHistory: z.array(VerificationRecordSchema).optional(),
+  printableMarginsMM: PrintableMarginsSchema.optional(),
   createdAt: z.iso.datetime(),
 });
 export type SavedPrinter = z.output<typeof SavedPrinterSchema>;
@@ -219,6 +231,23 @@ export function setPrinterManualDuplex(
   return {
     ...state,
     savedPrinters: state.savedPrinters.map((p) => (p.id === id ? { ...p, manualDuplex } : p)),
+  };
+}
+
+export function setPrinterMargins(
+  state: PrinterState,
+  id: string,
+  margins: PrintableMargins | undefined,
+): PrinterState {
+  mustFind(state, id);
+  const valid = margins && PrintableMarginsSchema.parse(margins);
+  return {
+    ...state,
+    savedPrinters: state.savedPrinters.map((p) => {
+      if (p.id !== id) return p;
+      const { printableMarginsMM: _old, ...rest } = p;
+      return valid ? { ...rest, printableMarginsMM: valid } : rest;
+    }),
   };
 }
 

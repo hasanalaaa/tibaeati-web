@@ -1,8 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, openApp, readDownloadedPdf, shot, test } from './fixtures';
+import { expect, openApp, readDownloadedPdf, seedCards, shot, test } from './fixtures';
 
 interface PrinterStateLike {
-  savedPrinters: { id: string; calibration?: { xMM: number } }[];
+  savedPrinters: {
+    id: string;
+    calibration?: { xMM: number };
+    printableMarginsMM?: { topMM: number };
+  }[];
   activePrinterId?: string;
 }
 
@@ -82,5 +86,42 @@ test.describe('@s5 printers and calibration', () => {
     await expect
       .poll(async () => (await printerState(page)).savedPrinters[1]?.calibration)
       .toBeUndefined();
+  });
+
+  test('measured printable margins warn in preview when a card reaches into them (PRN-AREA)', async ({
+    page,
+  }) => {
+    await openApp(page, '/');
+    const id = await page.evaluate(() =>
+      (
+        window as unknown as {
+          __tibaeatiTest: {
+            storage: () => { printers: { add: (p: string, n: string) => Promise<string> } };
+          };
+        }
+      ).__tibaeatiTest
+        .storage()
+        .printers.add('brotherDCPT720DW', ''),
+    );
+    const projectId = await seedCards(page, {
+      name: 'هوامش',
+      mode: 'unifiedOnly',
+      cards: [{ kind: 'unified', front: '#1c898f', back: '#d97706' }],
+    });
+    await openApp(page, `/project/${projectId}/preview`);
+    await expect(page.getByText('جودة صور منخفضة')).toBeVisible();
+    await expect(page.getByText('بطاقات خارج مساحة الطباعة')).toBeHidden();
+
+    await openApp(page, `/printers/${id}/calibration`);
+    for (const side of ['الهامش العلوي', 'الهامش الأيمن', 'الهامش السفلي', 'الهامش الأيسر']) {
+      await page.getByLabel(side).fill('15');
+    }
+    await page.getByRole('button', { name: 'حفظ الهوامش' }).click();
+    await expect
+      .poll(async () => (await printerState(page)).savedPrinters[0]?.printableMarginsMM?.topMM)
+      .toBe(15);
+
+    await openApp(page, `/project/${projectId}/preview`);
+    await expect(page.getByText('بطاقات خارج مساحة الطباعة')).toBeVisible();
   });
 });

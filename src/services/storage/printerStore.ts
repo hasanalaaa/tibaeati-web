@@ -6,9 +6,11 @@ import {
   renameSavedPrinter,
   setPrinterCalibration,
   recordPrinterVerification,
+  setPrinterMargins,
   setPrinterManualDuplex,
   type ActivePrinterSelection,
   type CalibrationOverride,
+  type PrintableMargins,
   type VerificationRecord,
 } from '@/domain/models/printerState';
 import { randomId, type NewId } from '@/domain/ids';
@@ -49,6 +51,8 @@ export function createPrinterStore(
       doc.update((s) => setPrinterCalibration(s, id, calibration)),
     setManualDuplex: (id: string, manualDuplex: boolean) =>
       doc.update((s) => setPrinterManualDuplex(s, id, manualDuplex)),
+    setMargins: (id: string, margins: PrintableMargins | undefined) =>
+      doc.update((s) => setPrinterMargins(s, id, margins)),
     recordVerification: (id: string, record: VerificationRecord) =>
       doc.update((s) => recordPrinterVerification(s, id, record)),
   };

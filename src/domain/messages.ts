@@ -17,7 +17,8 @@ export type PreflightRuleKey =
   | 'lowResolution'
   | 'calibrationApplied'
   | 'calibrationNeeded'
-  | 'imageQuality';
+  | 'imageQuality'
+  | 'printableArea';
 
 /**
  * Every i18n key the domain can return. The app dictionaries (`src/app/i18n/ar.ts`, `en.ts`)

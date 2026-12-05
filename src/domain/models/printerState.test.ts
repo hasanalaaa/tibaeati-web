@@ -12,7 +12,10 @@ import {
   printerManualDuplex,
   renameSavedPrinter,
   setPrinterCalibration,
+  recordPrinterVerification,
   setPrinterManualDuplex,
+  setPrinterMargins,
+  VERIFICATION_HISTORY_LIMIT,
   type PrinterState,
 } from './printerState';
 
@@ -36,6 +39,29 @@ function twoPrinters(): PrinterState {
 }
 
 describe('saved printers', () => {
+  it('keeps measured margins and verification history per printer (PRN-AREA, VER-2)', () => {
+    let s = twoPrinters();
+    const margins = { topMM: 3, rightMM: 4, bottomMM: 5.5, leftMM: 4 };
+    s = setPrinterMargins(s, 'b', margins);
+    expect(s.savedPrinters.find((p) => p.id === 'b')?.printableMarginsMM).toEqual(margins);
+    expect(() => setPrinterMargins(s, 'b', { ...margins, topMM: 16 })).toThrow();
+    for (let i = 0; i < VERIFICATION_HISTORY_LIMIT + 2; i += 1) {
+      s = recordPrinterVerification(s, 'b', {
+        at: new Date(i * 1000).toISOString(),
+        engine: 'ver-2',
+        sheets: 2,
+        driftMM: i,
+        spreadMM: 0.1,
+      });
+    }
+    const history = s.savedPrinters.find((p) => p.id === 'b')?.verificationHistory ?? [];
+    expect(history).toHaveLength(VERIFICATION_HISTORY_LIMIT);
+    expect(history.at(-1)?.driftMM).toBe(VERIFICATION_HISTORY_LIMIT + 1);
+    expect(PrinterStateSchema.parse(s)).toEqual(s);
+    s = setPrinterMargins(s, 'b', undefined);
+    expect(s.savedPrinters.find((p) => p.id === 'b')).not.toHaveProperty('printableMarginsMM');
+  });
+
   it('manual duplex follows the profile until the user says otherwise (PRN-2)', () => {
     let s = twoPrinters();
     expect(activeManualDuplex(defaultPrinterState())).toBe(false);

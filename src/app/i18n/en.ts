@@ -188,6 +188,9 @@ export const en: Record<keyof typeof ar, string> = {
   'preflight.imageQuality.title': 'Low-quality images',
   'preflight.imageQuality.detail':
     '{count} side(s) grade C or below; enhance or re-capture them before printing.',
+  'preflight.printableArea.title': 'Cards outside the printable area',
+  'preflight.printableArea.detail':
+    "{count} side(s) reach into the margin your printer can't print; widen the project margins or re-measure.",
   'preflight.headline.blocking': 'Needs correction before printing',
   'preflight.headline.warnings': 'Ready with warnings',
   'preflight.headline.ready': 'Precisely ready to print',

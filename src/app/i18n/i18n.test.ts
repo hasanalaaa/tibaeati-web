@@ -54,6 +54,7 @@ const PREFLIGHT_RULES: Record<PreflightRuleKey, true> = {
   calibrationApplied: true,
   calibrationNeeded: true,
   imageQuality: true,
+  printableArea: true,
 };
 const QUALITIES: Record<ExportQuality, true> = {
   fast: true,

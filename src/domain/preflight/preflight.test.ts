@@ -1,4 +1,6 @@
+import { buildLayout } from '../layout/engine';
 import { applyMarginPreset, defaultProjectSettings } from '../models/projectSettings';
+import { pointsToMM } from '../units';
 import { card, makeProject } from '../testFixtures';
 import type { PrintProject } from '../models/printProject';
 import type { CardKind } from '../templates';
@@ -105,5 +107,28 @@ describe('PreflightRuleTests', () => {
     const cards = [0, 1].map((o) => sideCard('unified', o, 'f.jpg', 'b.jpg'));
     const healthy = inspect(makeProject('unifiedOnly', cards, defaultProjectSettings(), 'y'));
     expect(preflightHeadline(healthy)).toEqual({ key: 'preflight.headline.warnings' });
+  });
+
+  it("warns when a card reaches into the printer's measured unprintable margin (PRN-AREA)", () => {
+    const cards = [0, 1, 2, 3].map((o) => sideCard('unified', o, `f${o}.jpg`, `b${o}.jpg`));
+    const settings = applyMarginPreset(defaultProjectSettings(), 'balanced');
+    const project = makeProject('unifiedOnly', cards, settings);
+    const run = (leftMM: number) =>
+      ids(
+        inspectPreflight(project, {
+          images,
+          now: new Date(0),
+          printableMarginsMM: { topMM: 0, rightMM: 0, bottomMM: 0, leftMM },
+        }),
+      ).has('printable-area');
+    expect(ids(inspect(project)).has('printable-area')).toBe(false);
+    expect(run(0)).toBe(false);
+    const firstCardLeftMM = Math.min(
+      ...buildLayout(project)
+        .frontPages.flat()
+        .map((s) => pointsToMM(s.rect.x)),
+    );
+    expect(run(firstCardLeftMM - 0.5)).toBe(false);
+    expect(run(firstCardLeftMM + 0.5)).toBe(true);
   });
 });

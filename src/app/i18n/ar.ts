@@ -181,6 +181,9 @@ export const ar = {
   'preflight.imageQuality.title': 'جودة صور منخفضة',
   'preflight.imageQuality.detail':
     'يوجد {count} وجه/ظهر بدرجة جودة C أو أقل؛ حسّن الصورة أو أعد التصوير قبل الطباعة.',
+  'preflight.printableArea.title': 'بطاقات خارج مساحة الطباعة',
+  'preflight.printableArea.detail':
+    'يوجد {count} وجه/ظهر يدخل في الهامش الذي لا تطبعه طابعتك؛ كبّر هوامش المشروع أو صحّح قياس الهوامش.',
   'preflight.headline.blocking': 'يحتاج تصحيح قبل الطباعة',
   'preflight.headline.warnings': 'جاهز مع تنبيهات',
   'preflight.headline.ready': 'جاهز للطباعة بدقة',

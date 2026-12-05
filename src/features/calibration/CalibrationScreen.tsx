@@ -21,6 +21,7 @@ import {
 import { storage } from '@/services/storage';
 import { Button, Card, EmptyState, Screen, SelectField, TextField, useToast } from '@/ui';
 import { OffsetDiagram } from './OffsetDiagram';
+import { PrintableAreaForm } from './PrintableAreaForm';
 import {
   applyReading,
   clampScale,
@@ -488,6 +489,7 @@ export function CalibrationScreen({ printerId }: { printerId: string }) {
             {t('wizard.open')}
           </Link>
           <CalibrationForm key={printer.id} printer={printer} profileId={profileId} />
+          <PrintableAreaForm key={`area-${printer.id}`} printer={printer} />
         </>
       ) : null}
       {result.status === 'ready' && !profileId ? (

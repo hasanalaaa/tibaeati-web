@@ -5,7 +5,7 @@ import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import type { GeneratedLayout } from '@/domain/layout/types';
 import { buildLayout } from '@/domain/layout/engine';
 import type { Message } from '@/domain/messages';
-import { activeManualDuplex } from '@/domain/models/printerState';
+import { activeManualDuplex, activePrinter } from '@/domain/models/printerState';
 import type { PrintProject } from '@/domain/models/printProject';
 import { clampedExportDPI } from '@/domain/models/projectSettings';
 import { normalizeProject } from '@/domain/validation/normalize';
@@ -130,12 +130,15 @@ export function usePreview(projectId: string): PreviewApi {
         const layout = buildLayout(project);
         const images = await buildImageFacts(project, loadBlob, measureImage);
         if (stale()) return;
-        const report = inspectPreflight(project, { images, now: new Date() });
         // A broken printer doc must not block the preview; the default layout is the safe one.
-        const manualDuplex = await storage()
+        const printers = await storage()
           .printers.current()
-          .then(activeManualDuplex, () => false);
+          .catch(() => undefined);
         if (stale()) return;
+        const manualDuplex = printers ? activeManualDuplex(printers) : false;
+        const margins = printers && activePrinter(printers)?.printableMarginsMM;
+        const preflightInput = margins ? { printableMarginsMM: margins } : {};
+        const report = inspectPreflight(project, { images, now: new Date(), ...preflightInput });
         setState({
           status: 'ready',
           data: {
@@ -158,7 +161,11 @@ export function usePreview(projectId: string): PreviewApi {
           }
         }
         if (stale()) return;
-        const gradedReport = inspectPreflight(project, { images: graded, now: new Date() });
+        const gradedReport = inspectPreflight(project, {
+          images: graded,
+          now: new Date(),
+          ...preflightInput,
+        });
         setState((prev) =>
           prev.status === 'ready'
             ? { status: 'ready', data: { ...prev.data, report: gradedReport } }

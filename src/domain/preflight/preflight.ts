@@ -6,11 +6,12 @@ import { isDigitallyExact, isLayoutEmpty, registrationStatus } from '../layout/t
 import type { Message, MessageParams, PreflightRuleKey } from '../messages';
 import { normalizePlacement, type CardImagePlacement } from '../models/cardImagePlacement';
 import { cardHasAnyImage } from '../models/cardEntry';
+import type { PrintableMargins } from '../models/printerState';
 import type { PrintProject } from '../models/printProject';
 import { PAPER_SIZES, clampedExportDPI, normalizeSettings } from '../models/projectSettings';
 import { modeCardKinds } from '../modes';
 import { LOCKED_TEMPLATES, cardKindTitleKey, exactSizeMM, type CardKind } from '../templates';
-import { millimetresToPixels } from '../units';
+import { millimetresToPixels, mmToPoints } from '../units';
 import { validateForExport } from '../validation/projectValidator';
 import { normalizeCards } from '../validation/normalize';
 import {
@@ -32,6 +33,31 @@ export interface PreflightInput {
   readonly images: ReadonlyMap<string, ImageFacts>;
   readonly now: Date;
   readonly newId?: NewId;
+  /** PRN-AREA: the active printer's measured unprintable margins. */
+  readonly printableMarginsMM?: PrintableMargins;
+}
+
+/** Card sides (trim box) reaching into the printer's unprintable margins. */
+function outsidePrintableArea(
+  layout: ReturnType<typeof buildLayout>,
+  margins: PrintableMargins,
+): number {
+  // Below a hundredth of a millimetre is rounding, not a clipped card.
+  const tolerance = mmToPoints(0.01);
+  const { width, height } = layout.pageSize;
+  const left = mmToPoints(margins.leftMM) - tolerance;
+  const top = mmToPoints(margins.topMM) - tolerance;
+  const right = width - mmToPoints(margins.rightMM) + tolerance;
+  const bottom = height - mmToPoints(margins.bottomMM) + tolerance;
+  return [...layout.frontPages, ...layout.backPages]
+    .flat()
+    .filter(
+      ({ rect }) =>
+        rect.x < left ||
+        rect.y < top ||
+        rect.x + rect.width > right ||
+        rect.y + rect.height > bottom,
+    ).length;
 }
 
 const issue = (
@@ -210,6 +236,15 @@ export function inspectPreflight(project: PrintProject, input: PreflightInput): 
   if (poorQualityCount > 0) {
     issues.push(
       issue('image-quality', 'warning', 'imageQuality', { detail: { count: poorQualityCount } }),
+    );
+  }
+
+  const clipped = input.printableMarginsMM
+    ? outsidePrintableArea(layout, input.printableMarginsMM)
+    : 0;
+  if (clipped > 0) {
+    issues.push(
+      issue('printable-area', 'warning', 'printableArea', { detail: { count: clipped } }),
     );
   }
 
