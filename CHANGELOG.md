@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.0 — 2026-12-05
+
+Measurement (plan v1.1, phase P3).
+
+- New calibration sheet: four dots and a small orientation dot on both pages, a 150 × 150 mm frame and
+  0–15 mm rulers at every edge. Print it again before calibrating.
+- Auto-calibration reads the dots against the paper's own edges, so the phone's distance and a slightly
+  crooked photo do not matter (a photo tilted more than 10° is refused). It estimates both 150 mm lines,
+  and you confirm them with a ruler before saving.
+- Match verification takes two or more printed sheets, averages them, applies 75 % of the correction and
+  proposes nothing when the drift is within the measuring noise. Each run is remembered per printer.
+- Each printer can store the margins it cannot print (read off the edge rulers); the preview warns when a
+  card reaches into them.
+- Personal photos: the face is found on every browser, and the import gives advice about face size, a cut
+  head, a busy background and side shadows.
+
 ## 1.5.0 — 2026-11-29
 
 Capture (plan v1.1, phase P2).

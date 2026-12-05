@@ -2,7 +2,7 @@
 
 Source of truth for item state. Plan: [plan.md](plan.md) (v1.1). Triage: [review-log.md](review-log.md).
 States: `proposed → accepted → in-progress → done`, or `rejected` / `deferred` / `killed` (with reason).
-Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 ("start working now"); phase H shipped as 1.2.1, P0 as 1.3.0, P1 as 1.4.0, P2 as 1.5.0 (owner tasks left: label 20 scans for the holdout; label card photos to tune quality@2 and measure DOCSCAN acceptance).
+Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 ("start working now"); phase H shipped as 1.2.1, P0 as 1.3.0, P1 as 1.4.0, P2 as 1.5.0, P3 as 1.6.0 (owner tasks left: print the new calibration sheet on 2 printers and measure with a steel ruler (§5.12 proof); label 20 scans for the holdout; label card photos to tune quality@2 and measure DOCSCAN acceptance).
 
 | ID | Title | Phase | State | Commits | Baseline → result | Notes |
 |---|---|---|---|---|---|---|
@@ -36,10 +36,10 @@ Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 
 | ENH-2 | enhance@2 toggles + B&W preset | P2 | done | 2cdc3d6 | One fixed filter → levels (no channel clipped), sharpen, denoise as toggles chosen from quality@2, B&W and whiten presets, nothing written until kept; unit + e2e p2-import | T51, T54 |
 | EDIT-CROP | Crop to the card on import | P2 | done | 6000015 | A scan of the glass went in whole → one standard-size card at known scale is offered cropped (snapped size); e2e p2-import | |
 | PRN-2 | Custom profile + manual-duplex flag | P2 | done | 56801ca | No profile for unlisted printers, duplex flow chosen by hand → 'custom' profile, per-printer manual-duplex switch that puts the fronts/backs flow first; unit + e2e p1-out | T68 |
-| CAL-2 | Calibration measurement model (paper frame + ruler) | P3 | proposed | | | T01, T03, T04 |
-| VER-2 | Drift in paper frame, multi-sheet, deadband | P3 | proposed | | | T02, T06, T07 |
-| PRN-AREA | Measured printable area | P3 | proposed | | | |
-| FACE-2 | Classical face hints | P3 | proposed | | | T53 |
+| CAL-2 | Calibration measurement model (paper frame + ruler) | P3 | done | 0df0ec9 | Frame bounding box in a whole-photo-is-page frame → 4 dots + orientation dot on both pages, 150 × 150 mm frame, edge rulers; paper outline found and refined to sub-pixel in the photo, tilt > 10° refused, dots located in paper mm (flatbed: whole image as page); wizard pre-fills both 150 mm line lengths from the photo for the user to confirm with a ruler, scale = 150 / reading, offsets kept (D11). Synthetic: dots within 0.25 mm at 3–8° tilt and upside down, 0.15 mm flatbed; unit + e2e s9. Real-print uncertainty budget pending (owner) | T01, T03, T04 |
+| VER-2 | Drift in paper frame, multi-sheet, deadband | P3 | done | 0df0ec9 | One photo pair vs nominal frame → back − mirrored front per sheet (per-axis fit, RMS gate 0.5 mm, scaled-print gate), ≥ 2 sheets averaged, 75 % applied, deadband max(0.3 mm, 2 × spread), per-printer history (engine ver-2); reprint closes the loop exactly in unit tests; e2e s9 (photo + duplex PDF) | T02, T06, T07 |
+| PRN-AREA | Measured printable area | P3 | done | aa1e8b2 | No notion of unprintable margins → per-printer top/right/bottom/left read off the edge rulers, preview preflight warns when a card's trim box reaches into them; unit + e2e s5. Editor preflight does not read them yet | |
+| FACE-2 | Classical face hints | P3 | done | 75f91e3 | Framing only where FaceDetector exists → skin-blob face (YCbCr) everywhere, hints for face size, head cut, busy background (upper corners only), side shadow; unit + e2e s6. Not done: eye-line roll (needs landmarks; no model per F5) | T53 |
 | EXP-2 | Measure memory; multi-part; lossless; format contract | P4 | proposed | | | T58, T59 |
 | COLOR | Visual print-and-pick strip | P4 | proposed | | | T69 |
 | PRE-2 | Overlay-based preflight rules | P4 | proposed | | | T67 |
