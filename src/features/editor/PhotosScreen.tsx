@@ -15,6 +15,7 @@ import {
   photoImageRect,
   suggestedPhotoPlacement,
 } from '@/domain/photos/layout';
+import { HINT_MAX_SIDE, photoHints, skinFace, type PhotoHint } from '@/domain/photos/faceHints';
 import { a4PageSizePoints } from '@/domain/units';
 import { CANVAS_PIXEL_BUDGET, decodeImage, fitSize } from '@/services/image';
 import { exportPersonalPhotosPdf } from '@/services/pdf';
@@ -43,9 +44,13 @@ interface FaceDetectorLike {
  * flatten onto white, and frame the face when exactly one is found (PLAN D12: only where the
  * browser has FaceDetector; elsewhere the user frames by hand).
  */
-async function preparePortrait(
-  file: File,
-): Promise<{ blob: Blob; size: Size; placement: CardImagePlacement; faces: number }> {
+async function preparePortrait(file: File): Promise<{
+  blob: Blob;
+  size: Size;
+  placement: CardImagePlacement;
+  framed: boolean;
+  hints: PhotoHint[];
+}> {
   if (file.size === 0) throw new DomainError({ code: 'imageDecodingFailed' });
   if (file.size > MAXIMUM_IMAGE_BYTES) throw new DomainError({ code: 'fileTooLarge' });
   const bitmap = await decodeImage(file);
@@ -66,21 +71,35 @@ async function preparePortrait(
         .detect(bitmap)
         .catch(() => []);
     }
-    const [face] = faces;
-    const placement =
-      faces.length === 1 && face
-        ? suggestedPhotoPlacement(
-            {
-              x: face.boundingBox.x / bitmap.width,
-              y: face.boundingBox.y / bitmap.height,
-              width: face.boundingBox.width / bitmap.width,
-              height: face.boundingBox.height / bitmap.height,
-            },
-            size,
-          )
-        : DEFAULT_PLACEMENT;
+    // FACE-2: a small copy for the classical skin detector and the hints.
+    const smallSize = fitSize(size.width, size.height, CANVAS_PIXEL_BUDGET, HINT_MAX_SIDE);
+    const small = new OffscreenCanvas(smallSize.width, smallSize.height);
+    const smallCtx = small.getContext('2d');
+    if (!smallCtx) throw new DomainError({ code: 'imageEncodingFailed' });
+    smallCtx.drawImage(canvas, 0, 0, smallSize.width, smallSize.height);
+    const pixels = smallCtx.getImageData(0, 0, smallSize.width, smallSize.height);
+    const [found] = faces;
+    // Two faces from the detector is a group photo: no single face to frame, and no guessing.
+    const face =
+      faces.length === 1 && found
+        ? {
+            x: found.boundingBox.x / bitmap.width,
+            y: found.boundingBox.y / bitmap.height,
+            width: found.boundingBox.width / bitmap.width,
+            height: found.boundingBox.height / bitmap.height,
+          }
+        : faces.length === 0
+          ? skinFace(pixels)
+          : undefined;
+    const placement = face ? suggestedPhotoPlacement(face, size) : DEFAULT_PLACEMENT;
     const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 });
-    return { blob, size, placement, faces: faces.length };
+    return {
+      blob,
+      size,
+      placement,
+      framed: face !== undefined,
+      hints: photoHints(pixels, face, size),
+    };
   } finally {
     bitmap.close();
   }
@@ -127,6 +146,7 @@ export function PhotosScreen({ editor }: { readonly editor: ProjectEditor }) {
   const [busy, setBusy] = useState<'import' | 'export' | undefined>(undefined);
   useEffect(() => (busy === undefined ? undefined : markBusy()), [busy]);
   const [framing, setFraming] = useState<string | undefined>(undefined);
+  const [hints, setHints] = useState<readonly PhotoHint[]>([]);
   const [guides, setGuides] = useState(true);
   const [live, setLive] = useState({ dx: 0, dy: 0, pinch: 1 });
   const [gesture, setGesture] = useState<
@@ -166,7 +186,8 @@ export function PhotosScreen({ editor }: { readonly editor: ProjectEditor }) {
         type: 'setPersonalPhoto',
         photo: { imageFileName: fileName, placement: prepared.placement },
       });
-      setFraming(t(prepared.faces === 1 ? 'photos.framing.centered' : 'photos.framing.manual'));
+      setFraming(t(prepared.framed ? 'photos.framing.centered' : 'photos.framing.manual'));
+      setHints(prepared.hints);
       await editor.saveNow();
     } catch (error) {
       toast.show(errorText(t, error));
@@ -295,6 +316,16 @@ export function PhotosScreen({ editor }: { readonly editor: ProjectEditor }) {
             <p className="text-sm" role="status">
               {framing}
             </p>
+          ) : null}
+          {hints.length > 0 ? (
+            <div className="rounded-md bg-warning-soft p-3 text-sm">
+              <p className="font-semibold">{t('photos.hint.title')}</p>
+              <ul className="list-disc ps-5">
+                {hints.map((hint) => (
+                  <li key={hint}>{t(`photos.hint.${hint}`)}</li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           <p className="text-xs text-fg-subtle">{t('photos.import.onDevice')}</p>
         </Card>

@@ -16,6 +16,12 @@ const ar = {
   'photos.import.onDevice': 'المعالجة على جهازك',
   'photos.framing.centered': 'تم توسيط الوجه تلقائياً. راجع التأطير قبل الطباعة.',
   'photos.framing.manual': 'تعذّر تحديد وجه واحد بوضوح. اضبط التأطير يدوياً أو اختر صورة فردية أوضح.',
+  'photos.hint.title': 'ملاحظات على الصورة (نصائح وليست شروطاً)',
+  'photos.hint.faceTooSmall': 'الوجه صغير في الصورة؛ صوّر أقرب حتى لا تظهر الطباعة باهتة.',
+  'photos.hint.faceTooLarge': 'الوجه قريب جداً؛ ابتعد قليلاً ليظهر الرأس والكتفان.',
+  'photos.hint.headCut': 'أعلى الرأس مقصوص؛ اترك مسافة فوق الرأس.',
+  'photos.hint.busyBackground': 'الخلفية ليست سادة؛ قف أمام جدار فاتح بلون واحد.',
+  'photos.hint.sideShadow': 'ظل قوي على جانب من الوجه؛ واجه مصدر الضوء.',
   'photos.crop.title': 'ضبط التأطير',
   'photos.crop.a11y': 'معاينة قص الصورة، حرّكها أو كبّرها',
   'photos.crop.hint': 'حرّك الصورة أو كبّرها. اترك مساحة فوق الرأس وأظهر الكتفين.',
@@ -59,6 +65,14 @@ const en: Record<keyof typeof ar, string> = {
   'photos.framing.centered': 'Face centered automatically. Review the crop before printing.',
   'photos.framing.manual':
     'Could not identify one clear face. Adjust manually or choose a clearer individual portrait.',
+  'photos.hint.title': 'Notes on this photo (advice, not rules)',
+  'photos.hint.faceTooSmall':
+    "The face is small in the photo; shoot closer so the print isn't soft.",
+  'photos.hint.faceTooLarge': 'The face is too close; step back so the head and shoulders fit.',
+  'photos.hint.headCut': 'The top of the head is cut off; leave room above it.',
+  'photos.hint.busyBackground':
+    "The background isn't plain; stand in front of a light, single-colour wall.",
+  'photos.hint.sideShadow': 'Strong shadow on one side of the face; face the light.',
   'photos.crop.title': 'Adjust framing',
   'photos.crop.a11y': 'Portrait crop preview. Drag or zoom to adjust',
   'photos.crop.hint': 'Drag or zoom. Leave room above the head and keep shoulders visible.',

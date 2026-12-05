@@ -106,6 +106,21 @@ export function suggestedPhotoPlacement(face: Rect, imageSize: Size): CardImageP
   );
 }
 
+/** Most the framing may enlarge a face before it prints soft (same cap as the placement). */
+const MAX_FACE_SCALE = 4;
+
+/**
+ * FACE-2: whether the face can reach the framing target. `tooSmall`: it would need more than the
+ * maximum enlargement; `tooLarge`: it already exceeds the target with the image just covering.
+ */
+export function faceFramingFit(face: Rect, imageSize: Size): 'tooSmall' | 'tooLarge' | undefined {
+  if (!(face.height > 0 && imageSize.width > 0 && imageSize.height > 0)) return undefined;
+  const scale =
+    (PERSONAL_PHOTO_RECT.height * 0.42) / (face.height * imageSize.height * coverFactor(imageSize));
+  if (scale > MAX_FACE_SCALE) return 'tooSmall';
+  return scale < 1 ? 'tooLarge' : undefined;
+}
+
 export function photoEffectiveDPI(imageSize: Size, placement: CardImagePlacement): number {
   const draw = photoImageRect(imageSize, placement);
   return draw.width > 0 ? (imageSize.width / draw.width) * 72 : 0;
