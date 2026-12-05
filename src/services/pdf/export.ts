@@ -10,12 +10,18 @@ import type { PrintProject } from '@/domain/models/printProject';
 import {
   clampedExportDPI,
   normalizeSettings,
+  paperPageSizePoints,
   type PaperSizeOption,
   type ProjectSettings,
 } from '@/domain/models/projectSettings';
 import { personalPhotoSheetOps } from '@/domain/photos/layout';
 import { a4PageSizePoints } from '@/domain/units';
+import { toneSampleOps, toneStripSheet } from '@/domain/printers/tone';
+import { renderRaster } from '../image/render';
 import { cardPageOps } from './pagePlan';
+
+/** Enough for a smooth swatch; the colours, not fine detail, are what the user compares. */
+const TONE_SWATCH_DPI = 300;
 import { createPdf, loadSourcePdf, PdfWriter, savePdf, type ExportDeps } from './writer';
 
 /**
@@ -88,6 +94,42 @@ export async function exportCalibrationSheetPdf(
     translate: (key) => deps.translate(key),
   });
   for (const ops of sheet.pages) await writer.addPage(sheet.pageSize, ops);
+  return savePdf(doc);
+}
+
+/** COLOR: the print-and-pick tone strip; each swatch is rendered with its own tone curve. */
+export async function exportToneStripPdf(
+  paper: PaperSizeOption,
+  deps: CalibrationDeps,
+): Promise<Blob> {
+  const sheet = toneStripSheet(paperPageSizePoints(paper));
+  const swatches = new Map<string, Blob>();
+  for (const swatch of sheet.swatches) {
+    deps.signal?.throwIfAborted();
+    const raster = await renderRaster(
+      {
+        widthPt: swatch.size.width,
+        heightPt: swatch.size.height,
+        dpi: TONE_SWATCH_DPI,
+        ops: toneSampleOps(swatch.size),
+        sources: {},
+        format: 'image/png',
+        tone: swatch.tone,
+      },
+      deps.signal ? { signal: deps.signal } : {},
+    );
+    swatches.set(swatch.source, raster.blob);
+  }
+  const doc = await createPdf({ title: 'Tibaeati tone strip' });
+  const writer = new PdfWriter(
+    doc,
+    {
+      loadBlob: (name) => Promise.resolve(swatches.get(name)),
+      ...(deps.signal ? { signal: deps.signal } : {}),
+    },
+    { dpi: TONE_SWATCH_DPI, translate: (key) => deps.translate(key) },
+  );
+  await writer.addPage(sheet.pageSize, sheet.ops);
   return savePdf(doc);
 }
 

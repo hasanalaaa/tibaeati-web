@@ -6,6 +6,8 @@ import {
   type MeasuredCalibration,
   type PrinterProfileId,
 } from '../printers/profiles';
+import { ToneAdjustmentSchema, type ToneAdjustment } from '../printers/tone';
+import { PAPER_SIZE_IDS, type PaperSizeOption } from './projectSettings';
 
 export const PRINTER_STATE_SCHEMA_VERSION = 1;
 
@@ -54,6 +56,8 @@ export const SavedPrinterSchema = z.object({
   /** VER-2: newest last, at most `VERIFICATION_HISTORY_LIMIT`. */
   verificationHistory: z.array(VerificationRecordSchema).optional(),
   printableMarginsMM: PrintableMarginsSchema.optional(),
+  /** COLOR: the tone the user picked from the printed strip, per paper size. */
+  toneByPaper: z.partialRecord(z.enum(PAPER_SIZE_IDS), ToneAdjustmentSchema).optional(),
   createdAt: z.iso.datetime(),
 });
 export type SavedPrinter = z.output<typeof SavedPrinterSchema>;
@@ -300,5 +304,25 @@ export function activePrinterSelection(state: PrinterState): ActivePrinterSelect
           },
         }
       : {}),
+  };
+}
+
+export function setPrinterTone(
+  state: PrinterState,
+  id: string,
+  paper: PaperSizeOption,
+  tone: ToneAdjustment | undefined,
+): PrinterState {
+  mustFind(state, id);
+  const valid = tone && ToneAdjustmentSchema.parse(tone);
+  return {
+    ...state,
+    savedPrinters: state.savedPrinters.map((p) => {
+      if (p.id !== id) return p;
+      const { toneByPaper: old, ...rest } = p;
+      const { [paper]: _drop, ...others } = old ?? {};
+      const next = valid ? { ...others, [paper]: valid } : others;
+      return Object.keys(next).length > 0 ? { ...rest, toneByPaper: next } : rest;
+    }),
   };
 }

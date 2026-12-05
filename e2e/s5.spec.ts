@@ -6,6 +6,7 @@ interface PrinterStateLike {
     id: string;
     calibration?: { xMM: number };
     printableMarginsMM?: { topMM: number };
+    toneByPaper?: Record<string, { gamma: number; warmth: number }>;
   }[];
   activePrinterId?: string;
 }
@@ -123,5 +124,48 @@ test.describe('@s5 printers and calibration', () => {
 
     await openApp(page, `/project/${projectId}/preview`);
     await expect(page.getByText('بطاقات خارج مساحة الطباعة')).toBeVisible();
+  });
+
+  test('prints the colour strip and keeps the picked tone per paper (COLOR)', async ({ page }) => {
+    await openApp(page, '/');
+    const id = await page.evaluate(() =>
+      (
+        window as unknown as {
+          __tibaeatiTest: {
+            storage: () => { printers: { add: (p: string, n: string) => Promise<string> } };
+          };
+        }
+      ).__tibaeatiTest
+        .storage()
+        .printers.add('brotherDCPT720DW', ''),
+    );
+    await openApp(page, `/printers/${id}/calibration`);
+    const strip = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'اطبع شريط الألوان' }).click();
+    expect(await readDownloadedPdf(await strip)).toHaveLength(1);
+
+    await page
+      .getByRole('radiogroup', { name: 'الصف الأفضل' })
+      .getByRole('radio', { name: '4' })
+      .check();
+    await page
+      .getByRole('radiogroup', { name: 'العمود الأفضل' })
+      .getByRole('radio', { name: 'بارد' })
+      .check();
+    await page.getByRole('button', { name: 'احفظ الاختيار' }).click();
+    await expect
+      .poll(async () => (await printerState(page)).savedPrinters[0]?.toneByPaper?.a4)
+      .toEqual({ gamma: 0.91, contrast: -0.1, warmth: -0.06 });
+
+    // The toned export still produces every page.
+    const projectId = await seedCards(page, {
+      name: 'ألوان',
+      mode: 'unifiedOnly',
+      cards: [{ kind: 'unified', front: '#1c898f', back: '#d97706' }],
+    });
+    await openApp(page, `/project/${projectId}/preview`);
+    const pdf = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'حفظ PDF', exact: true }).click();
+    expect(await readDownloadedPdf(await pdf)).toHaveLength(2);
   });
 });

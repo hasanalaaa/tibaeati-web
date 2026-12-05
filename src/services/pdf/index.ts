@@ -3,6 +3,7 @@ export {
   exportDocumentPdf,
   exportPersonalPhotosPdf,
   exportProjectPdf,
+  exportToneStripPdf,
   type CalibrationDeps,
 } from './export';
 export { cardPageOps } from './pagePlan';

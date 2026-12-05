@@ -1,3 +1,4 @@
+import { applyTone, isNeutralTone, type ToneAdjustment } from '@/domain/printers/tone';
 import type { Color, DrawOp, StrokeStyle, TextWeight } from '@/domain/calibration/sheetPrimitives';
 import { fitText } from '@/domain/batch/overlayPlan';
 import { MAXIMUM_STORED_IMAGE_DIMENSION } from '@/domain/constants';
@@ -27,6 +28,8 @@ export interface RasterJob {
   readonly sources: Readonly<Record<string, Blob>>;
   readonly format: RasterFormat;
   readonly quality?: number;
+  /** COLOR: the printer's tone curve, applied to the finished raster. */
+  readonly tone?: ToneAdjustment;
 }
 
 export interface RasterResult {
@@ -280,6 +283,11 @@ export async function executeRaster(job: RasterJob): Promise<RasterResult> {
     ctx.fillRect(0, 0, g.pixelWidth, g.pixelHeight);
     ctx.scale(g.scaleX, g.scaleY);
     await drawOps(ctx, job.ops, job.sources);
+    if (job.tone && !isNeutralTone(job.tone)) {
+      const pixels = ctx.getImageData(0, 0, g.pixelWidth, g.pixelHeight);
+      applyTone(pixels.data, job.tone);
+      ctx.putImageData(pixels, 0, 0);
+    }
     const blob = await encode(
       canvas,
       job.format,

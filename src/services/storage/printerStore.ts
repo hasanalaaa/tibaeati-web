@@ -7,6 +7,7 @@ import {
   setPrinterCalibration,
   recordPrinterVerification,
   setPrinterMargins,
+  setPrinterTone,
   setPrinterManualDuplex,
   type ActivePrinterSelection,
   type CalibrationOverride,
@@ -14,7 +15,9 @@ import {
   type VerificationRecord,
 } from '@/domain/models/printerState';
 import { randomId, type NewId } from '@/domain/ids';
+import type { PaperSizeOption } from '@/domain/models/projectSettings';
 import type { PrinterProfileId } from '@/domain/printers/profiles';
+import type { ToneAdjustment } from '@/domain/printers/tone';
 import type { TibaeatiDb } from './db';
 import { createKvDoc } from './kvDoc';
 
@@ -53,6 +56,8 @@ export function createPrinterStore(
       doc.update((s) => setPrinterManualDuplex(s, id, manualDuplex)),
     setMargins: (id: string, margins: PrintableMargins | undefined) =>
       doc.update((s) => setPrinterMargins(s, id, margins)),
+    setTone: (id: string, paper: PaperSizeOption, tone: ToneAdjustment | undefined) =>
+      doc.update((s) => setPrinterTone(s, id, paper, tone)),
     recordVerification: (id: string, record: VerificationRecord) =>
       doc.update((s) => recordPrinterVerification(s, id, record)),
   };

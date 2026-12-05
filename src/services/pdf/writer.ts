@@ -41,6 +41,7 @@ import type {
   TextWeight,
 } from '@/domain/calibration/sheetPrimitives';
 import { DomainError } from '@/domain/errors';
+import type { ToneAdjustment } from '@/domain/printers/tone';
 import type { Rect, Size } from '@/domain/geometry';
 import { renderImageContent, renderRaster, textToPng } from '../image/render';
 import type { JobOptions } from '../image/render';
@@ -51,6 +52,8 @@ export interface ExportDeps {
   loadBlob(fileName: string): Promise<Blob | undefined>;
   onProgress?: (done: number, total: number) => void;
   signal?: AbortSignal;
+  /** COLOR: the active printer's tone for this paper, applied to raster artwork. */
+  tone?: ToneAdjustment;
 }
 
 export interface WriterOptions {
@@ -220,6 +223,7 @@ export class PdfWriter {
         fit,
         sizePt: { width: rect.width, height: rect.height },
         dpi: this.options.dpi,
+        ...(this.deps.tone ? { tone: this.deps.tone } : {}),
       },
       this.jobOptions(),
     );

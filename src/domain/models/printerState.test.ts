@@ -15,6 +15,7 @@ import {
   recordPrinterVerification,
   setPrinterManualDuplex,
   setPrinterMargins,
+  setPrinterTone,
   VERIFICATION_HISTORY_LIMIT,
   type PrinterState,
 } from './printerState';
@@ -39,6 +40,20 @@ function twoPrinters(): PrinterState {
 }
 
 describe('saved printers', () => {
+  it('keeps a tone per printer and paper, and drops the field when the last is cleared (COLOR)', () => {
+    const warm = { gamma: 0.91, contrast: -0.1, warmth: 0.06 };
+    let s = setPrinterTone(twoPrinters(), 'a', 'a4', warm);
+    s = setPrinterTone(s, 'a', 'letter', { ...warm, warmth: 0 });
+    const a = () => s.savedPrinters.find((p) => p.id === 'a');
+    expect(a()?.toneByPaper?.a4).toEqual(warm);
+    expect(s.savedPrinters.find((p) => p.id === 'b')?.toneByPaper).toBeUndefined();
+    expect(() => setPrinterTone(s, 'a', 'a4', { ...warm, gamma: 9 })).toThrow();
+    s = setPrinterTone(s, 'a', 'a4', undefined);
+    expect(Object.keys(a()?.toneByPaper ?? {})).toEqual(['letter']);
+    s = setPrinterTone(s, 'a', 'letter', undefined);
+    expect(Object.hasOwn(a() ?? {}, 'toneByPaper')).toBe(false);
+  });
+
   it('keeps measured margins and verification history per printer (PRN-AREA, VER-2)', () => {
     let s = twoPrinters();
     const margins = { topMM: 3, rightMM: 4, bottomMM: 5.5, leftMM: 4 };
