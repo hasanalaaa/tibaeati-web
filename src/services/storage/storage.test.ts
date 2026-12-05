@@ -8,6 +8,7 @@ import { createAutosaver } from './autosave';
 import { MAX_IMAGE_BYTES, MAX_PDF_BYTES } from './blobStore';
 import { TibaeatiDb } from './db';
 import { createBackup } from './backup';
+import { encryptBackup, unlockBackup } from './backupCrypto';
 import { createStorage } from './index';
 import type { Storage } from './index';
 
@@ -372,6 +373,101 @@ describe('backup', () => {
     const tooBig = { size: MAX_IMAGE_BYTES + 1 } as Blob;
     expect(await codeOf(s.blobs.restoreRow('abc.jpg', tooBig))).toBe('fileTooLarge');
     expect(await codeOf(s.blobs.restoreRow('../x.jpg', jpeg()))).toBe('invalidFileName');
+  });
+});
+
+describe('DATA-1 encrypted backup', () => {
+  const backupOf = (s: Storage) => createBackup({ db: s.db, blobs: s.blobs, now: clock, newId });
+  const PASS = 'correct horse battery';
+
+  async function drain(open: () => ReadableStream<Uint8Array>): Promise<Uint8Array> {
+    const parts: Uint8Array[] = [];
+    const reader = open().getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+    }
+    return new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer());
+  }
+  const bytesOf = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
+  const opened = async (file: Blob) => drain(await unlockBackup(file, PASS));
+
+  it('round-trips through replace, asks for the passphrase and refuses a wrong one', async () => {
+    const s = setup();
+    const file = await s.blobs.put(jpeg(300), { mimeType: 'image/jpeg' });
+    const p = await s.projects.save(projectWith([file], 'Secret'));
+    const sealed = await backupOf(s).exportAll({ passphrase: PASS });
+    expect(await backupOf(s).isEncrypted(sealed)).toBe(true);
+    expect(new TextDecoder().decode(await bytesOf(sealed))).not.toContain('Secret');
+    await s.projects.delete(p.id);
+    const b = backupOf(s);
+    expect(await codeOf(b.importAll(sealed, { mode: 'replace' }))).toBe('passphraseRequired');
+    expect(await codeOf(b.importAll(sealed, { mode: 'replace', passphrase: 'nope' }))).toBe(
+      'wrongPassphrase',
+    );
+    expect(await s.blobs.has(file)).toBe(false);
+    const result = await b.importAll(sealed, { mode: 'replace', passphrase: PASS });
+    expect(result).toEqual({ projects: 1, blobs: 1 });
+    expect((await s.projects.get(p.id))?.name).toBe('Secret');
+    expect((await s.blobs.get(file))?.size).toBe(300);
+  }, 30_000);
+
+  it('opens every plaintext size, including exact chunk multiples and empty', async () => {
+    for (const size of [0, 1, 1_023, 1_024, 2_048, 5_000]) {
+      const plain = Uint8Array.from({ length: size }, (_, i) => (i * 7) % 251);
+      const sealed = await encryptBackup(new Blob([plain]), PASS, 1_024);
+      expect(await opened(sealed)).toEqual(plain);
+    }
+  }, 30_000);
+
+  it('refuses tampered, reordered, truncated and header-edited files', async () => {
+    const plain = Uint8Array.from({ length: 3_500 }, (_, i) => i % 256);
+    const sealed = await bytesOf(await encryptBackup(new Blob([plain]), PASS, 1_024));
+    const header = 45;
+    const sealedChunk = 1_024 + 16;
+    const chunk = (i: number) =>
+      sealed.slice(header + i * sealedChunk, header + (i + 1) * sealedChunk);
+    const failure = async (bytes: Uint8Array): Promise<string | undefined> =>
+      codeOf(opened(new Blob([bytes as Uint8Array<ArrayBuffer>])));
+    const flipped = (at: number) => {
+      const copy = sealed.slice();
+      copy[at] = (copy[at] ?? 0) ^ 1;
+      return copy;
+    };
+    // A changed byte in a later chunk.
+    expect(await failure(flipped(header + 2 * sealedChunk + 5))).toBe('invalidBackup');
+    // Chunks 1 and 2 swapped.
+    const swapped = new Uint8Array(sealed);
+    swapped.set(chunk(2), header + sealedChunk);
+    swapped.set(chunk(1), header + 2 * sealedChunk);
+    expect(await failure(swapped)).toBe('invalidBackup');
+    // The final chunk dropped (cut on a chunk boundary), and a cut inside a chunk.
+    expect(await failure(sealed.slice(0, header + 3 * sealedChunk))).toBe('invalidBackup');
+    expect(await failure(sealed.slice(0, sealed.length - 7))).toBe('invalidBackup');
+    // Header edits: version, iteration count, salt, nonce prefix, chunk size.
+    for (const at of [12, 16, 20, 36, 44]) {
+      expect(['invalidBackup', 'wrongPassphrase', 'newerVersion']).toContain(
+        await failure(flipped(at)),
+      );
+    }
+    // An absurd iteration count is refused before any key derivation.
+    const slow = sealed.slice();
+    new DataView(slow.buffer).setUint32(13, 0xffffffff);
+    expect(await failure(slow)).toBe('invalidBackup');
+    // Untouched, it still opens.
+    expect(await opened(new Blob([sealed]))).toEqual(plain);
+  }, 60_000);
+
+  it('restores in batches: replace drops local files the backup lacks', async () => {
+    const s = setup();
+    const kept = await s.blobs.put(jpeg(40), { mimeType: 'image/jpeg' });
+    await s.projects.save(projectWith([kept], 'Kept'));
+    const zip = await backupOf(s).exportAll();
+    const extra = await s.blobs.put(jpeg(50), { mimeType: 'image/jpeg' });
+    await backupOf(s).importAll(zip, { mode: 'replace' });
+    expect(await s.blobs.has(kept)).toBe(true);
+    expect(await s.blobs.has(extra)).toBe(false);
   });
 });
 

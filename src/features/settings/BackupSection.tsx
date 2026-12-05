@@ -3,17 +3,29 @@ import { useI18n } from '@/app/i18n';
 import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import { saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
-import { Button, ConfirmDialog, useToast } from '@/ui';
+import { Button, ConfirmDialog, TextField, Toggle, useToast } from '@/ui';
 import { Section } from './Section';
 
 type Mode = 'merge' | 'replace';
 const MODES: readonly Mode[] = ['merge', 'replace'];
+const MIN_PASSPHRASE = 8;
+
+interface Pending {
+  readonly file: File;
+  readonly encrypted: boolean;
+}
 
 export function BackupSection() {
   const { t } = useI18n();
   const toast = useToast();
   const [mode, setMode] = useState<Mode>('merge');
-  const [pending, setPending] = useState<File | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [encrypt, setEncrypt] = useState(false);
+  const [passphrase, setPassphrase] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [unlock, setUnlock] = useState('');
+  const tooShort = passphrase.length < MIN_PASSPHRASE;
+  const mismatch = repeat !== passphrase;
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function guarded(action: () => Promise<string>): Promise<void> {
@@ -26,22 +38,57 @@ export function BackupSection() {
 
   const exportAll = () =>
     guarded(async () => {
-      const blob = await storage().backup.exportAll();
+      const blob = await storage().backup.exportAll(encrypt ? { passphrase } : {});
       const date = new Date().toISOString().slice(0, 10);
-      await saveFile(blob, `tibaeati-backup-${date}.zip`);
+      await saveFile(blob, `tibaeati-backup-${date}.${encrypt ? 'tbk' : 'zip'}`);
       return t('settings.backup.exported');
     });
 
-  const importFile = (file: File) =>
+  const importFile = (file: File, unlockWith?: string) =>
     guarded(async () => {
-      const result = await storage().backup.importAll(file, { mode });
+      const result = await storage().backup.importAll(
+        file,
+        unlockWith === undefined ? { mode } : { mode, passphrase: unlockWith },
+      );
       return t('settings.backup.imported', { projects: result.projects, blobs: result.blobs });
     });
 
   return (
     <Section title={t('settings.backup')}>
       <p className="mb-3 text-fg-muted">{t('settings.backup.body')}</p>
+      <Toggle
+        label={t('settings.backup.encrypt')}
+        checked={encrypt}
+        onChange={setEncrypt}
+        className="mb-2"
+      />
+      {encrypt ? (
+        <div className="mb-3 space-y-2">
+          <p className="text-sm text-fg-muted">{t('settings.backup.encrypt.note')}</p>
+          <TextField
+            label={t('settings.backup.passphrase')}
+            type="password"
+            autoComplete="new-password"
+            value={passphrase}
+            {...(passphrase && tooShort ? { error: t('settings.backup.passphrase.short') } : {})}
+            onChange={(e) => {
+              setPassphrase(e.target.value);
+            }}
+          />
+          <TextField
+            label={t('settings.backup.passphrase.repeat')}
+            type="password"
+            autoComplete="new-password"
+            value={repeat}
+            {...(repeat && mismatch ? { error: t('settings.backup.passphrase.mismatch') } : {})}
+            onChange={(e) => {
+              setRepeat(e.target.value);
+            }}
+          />
+        </div>
+      ) : null}
       <Button
+        disabled={encrypt && (tooShort || mismatch)}
         onClick={() => {
           void exportAll();
         }}
@@ -74,35 +121,57 @@ export function BackupSection() {
       >
         {t('settings.backup.import')}
       </Button>
+      {/* No accept filter: iOS greys out the encrypted .tbk type it does not know. */}
       <input
         ref={fileInput}
         type="file"
-        accept=".zip,application/zip"
         hidden
         aria-label={t('settings.backup.import')}
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
           if (!file) return;
-          if (mode === 'replace') setPending(file);
-          else void importFile(file);
+          void storage()
+            .backup.isEncrypted(file)
+            .then((encrypted) => {
+              if (encrypted || mode === 'replace') setPending({ file, encrypted });
+              else void importFile(file);
+            });
         }}
       />
       <ConfirmDialog
         open={pending !== null}
-        title={t('settings.backup.replace.title')}
-        confirmLabel={t('settings.backup.replace.confirm')}
+        title={t(
+          pending?.encrypted ? 'settings.backup.unlock.title' : 'settings.backup.replace.title',
+        )}
+        confirmLabel={t(
+          mode === 'replace' ? 'settings.backup.replace.confirm' : 'settings.backup.unlock.confirm',
+        )}
         cancelLabel={t('common.cancel')}
         onCancel={() => {
           setPending(null);
+          setUnlock('');
         }}
         onConfirm={() => {
-          const file = pending;
+          const chosen = pending;
           setPending(null);
-          if (file) void importFile(file);
+          setUnlock('');
+          if (chosen) void importFile(chosen.file, chosen.encrypted ? unlock : undefined);
         }}
       >
-        {t('settings.backup.replace.body')}
+        {mode === 'replace' ? <p>{t('settings.backup.replace.body')}</p> : null}
+        {pending?.encrypted ? (
+          <TextField
+            className="mt-3"
+            label={t('settings.backup.passphrase')}
+            type="password"
+            autoComplete="off"
+            value={unlock}
+            onChange={(e) => {
+              setUnlock(e.target.value);
+            }}
+          />
+        ) : null}
       </ConfirmDialog>
     </Section>
   );

@@ -5,6 +5,7 @@ import { randomId } from '@/domain/ids';
 import type { NewId } from '@/domain/ids';
 import type { PrintProject } from '@/domain/models/printProject';
 import { isSafeBlobFileName } from './blobFileName';
+import { encryptBackup, isEncryptedBackup, unlockBackup } from './backupCrypto';
 import type { BlobStore } from './blobStore';
 import type { BlobRow, ProjectRow, TibaeatiDb } from './db';
 import { KV_DOCS, KV_KEYS, parseKvValue } from './kvDoc';
@@ -24,6 +25,8 @@ export const MAX_BACKUP_UNCOMPRESSED_BYTES = 1_536 * 1_024 * 1_024;
 export const MAX_BACKUP_ENTRIES = 20_000;
 const MAX_JSON_ENTRY_BYTES = 64 * 1_024 * 1_024;
 const SLICE_BYTES = 1_024 * 1_024;
+/** Restored files are written in transactions of about this many bytes, not held all at once. */
+const RESTORE_BATCH_BYTES = 32 * 1_024 * 1_024;
 
 const ManifestSchema = z.object({
   format: z.literal(BACKUP_FORMAT),
@@ -58,8 +61,11 @@ interface ParsedArchive {
   readonly scope: 'all' | 'project';
   readonly projects: PrintProject[];
   readonly kv: { key: KvKey; value: unknown }[];
-  readonly blobs: Map<string, Blob>;
+  readonly blobNames: ReadonlySet<string>;
 }
+
+/** Opens the plain ZIP bytes; can be called more than once (validate pass, then write pass). */
+type ArchiveSource = () => ReadableStream<Uint8Array>;
 
 async function pushBlob(file: ZipDeflate, blob: Blob): Promise<void> {
   if (blob.size === 0) {
@@ -127,10 +133,18 @@ async function readableRows(db: TibaeatiDb, ids?: readonly string[]): Promise<Pr
   return rows.filter((row) => parseProjectRecord(row).ok);
 }
 
-/** Reads and validates the whole archive in memory-bounded steps; nothing is written here. */
-async function parseArchive(file: Blob): Promise<ParsedArchive> {
+/**
+ * Streams the archive and validates its entries. Each stored file is handed to `onFile` as soon as
+ * it is complete, so at most one file's bytes are held; the JSON entries are checked at the end.
+ */
+async function scanArchive(
+  source: ArchiveSource,
+  onFile: (name: string, blob: Blob) => Promise<void>,
+): Promise<ParsedArchive> {
   const jsonChunks = new Map<string, Uint8Array[]>();
-  const blobChunks = new Map<string, Uint8Array[]>();
+  const blobNames = new Set<string>();
+  const complete: { name: string; blob: Blob }[] = [];
+  let handed = 0;
   const seen = new Set<string>();
   let total = 0;
   let failure: DomainError | undefined;
@@ -157,9 +171,10 @@ async function parseArchive(file: Blob): Promise<ParsedArchive> {
     }
     seen.add(name);
     const chunks: Uint8Array[] = [];
-    (isBlob ? blobChunks : jsonChunks).set(isBlob ? blobName : name, chunks);
+    if (isBlob) blobNames.add(blobName);
+    else jsonChunks.set(name, chunks);
     let entryBytes = 0;
-    entry.ondata = (err, chunk) => {
+    entry.ondata = (err, chunk, final) => {
       if (err || failure) {
         fail();
         entry.terminate();
@@ -173,26 +188,35 @@ async function parseArchive(file: Blob): Promise<ParsedArchive> {
         return;
       }
       chunks.push(chunk);
+      if (isBlob && final) complete.push({ name: blobName, blob: new Blob(chunks as BlobPart[]) });
     };
     entry.start();
   });
   unzip.register(UnzipInflate);
 
-  try {
-    const reader = file.stream().getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      unzip.push(value ?? new Uint8Array(0), done);
-      if (failure) {
-        await reader.cancel();
-        throw failure;
-      }
-      if (done) break;
+  const reader = source().getReader();
+  for (;;) {
+    let done: boolean;
+    try {
+      const next = await reader.read();
+      done = next.done;
+      unzip.push(next.value ?? new Uint8Array(0), done);
+    } catch (error) {
+      throw error instanceof DomainError ? error : invalidBackup();
     }
-  } catch (error) {
-    if (error instanceof DomainError) throw error;
-    throw invalidBackup();
+    if (failure) {
+      await reader.cancel();
+      throw failure;
+    }
+    // Outside the try: a storage error while writing must not read as a damaged file.
+    for (let file = complete.shift(); file; file = complete.shift()) {
+      await onFile(file.name, file.blob);
+      handed += 1;
+    }
+    if (done) break;
   }
+  // An entry that never delivered its bytes was not validated: refuse rather than skip it.
+  if (handed !== blobNames.size) throw invalidBackup();
 
   const jsonOf = (name: string): unknown => {
     const chunks = jsonChunks.get(name);
@@ -230,10 +254,7 @@ async function parseArchive(file: Blob): Promise<ParsedArchive> {
     if (!parsed.ok) throw parsed.reason === 'newerVersion' ? newerBackup() : invalidBackup();
   }
 
-  const blobs = new Map<string, Blob>();
-  for (const [name, chunks] of blobChunks) blobs.set(name, new Blob(chunks as BlobPart[]));
-  blobChunks.clear();
-  return { scope: manifest.data.scope, projects, kv: kv.data, blobs };
+  return { scope: manifest.data.scope, projects, kv: kv.data, blobNames };
 }
 
 /**
@@ -260,20 +281,55 @@ export function createBackup(deps: BackupDeps) {
   const { db, blobs } = deps;
   const newId = deps.newId ?? randomId;
 
-  /** Validates every file and reads its bytes; runs before the transaction opens. */
-  function blobRows(archive: ParsedArchive): Promise<BlobRow[]> {
-    return Promise.all([...archive.blobs].map(([name, blob]) => blobs.restoreRow(name, blob)));
+  async function sourceOf(file: Blob, passphrase: string | undefined): Promise<ArchiveSource> {
+    if (!(await isEncryptedBackup(file))) return () => file.stream();
+    if (!passphrase) throw new DomainError({ code: 'passphraseRequired' });
+    return unlockBackup(file, passphrase);
+  }
+
+  /**
+   * Restore streaming (plan §5.19): a first pass validates every entry and file without writing,
+   * so one bad file changes nothing; a second pass writes the files in bounded batches. Files
+   * written before a later failure (full disk) are unreferenced and the blob GC sweeps them.
+   */
+  async function readAndStoreFiles(
+    source: ArchiveSource,
+    fits: (archive: ParsedArchive) => boolean,
+  ): Promise<ParsedArchive> {
+    const archive = await scanArchive(source, async (name, blob) => {
+      await blobs.restoreRow(name, blob);
+    });
+    if (!fits(archive)) throw invalidBackup();
+    let batch: BlobRow[] = [];
+    let batchBytes = 0;
+    const flush = async (): Promise<void> => {
+      if (batch.length > 0) await db.blobs.bulkPut(batch);
+      batch = [];
+      batchBytes = 0;
+    };
+    // Rows are read before each bulkPut opens its own transaction (see BlobStore.restoreRow).
+    const written = await scanArchive(source, async (name, blob) => {
+      if (!archive.blobNames.has(name)) throw invalidBackup();
+      batch.push(await blobs.restoreRow(name, blob));
+      batchBytes += blob.size;
+      if (batchBytes >= RESTORE_BATCH_BYTES) await flush();
+    });
+    await flush();
+    if (written.blobNames.size !== archive.blobNames.size) throw invalidBackup();
+    return archive;
   }
 
   return {
     /** Everything: readable projects, printers/settings/journal and every stored file. */
-    async exportAll(): Promise<Blob> {
+    async exportAll(options: { passphrase?: string } = {}): Promise<Blob> {
       const kv = (await db.kv.toArray())
         .filter((row) => row.key in KV_DOCS)
         .map((row) =>
           row.key === 'settings' ? { ...row, value: withLockFrom(row.value, undefined) } : row,
         );
-      const archive = await buildArchive(deps, 'all', await readableRows(db), kv, undefined);
+      const zip = await buildArchive(deps, 'all', await readableRows(db), kv, undefined);
+      const archive =
+        options.passphrase === undefined ? zip : await encryptBackup(zip, options.passphrase);
       // Device-local (not in KV_DOCS): a restored backup must not claim this device was backed up.
       await db.kv.put({
         key: LAST_BACKUP_KEY,
@@ -281,6 +337,8 @@ export function createBackup(deps: BackupDeps) {
       });
       return archive;
     },
+
+    isEncrypted: isEncryptedBackup,
 
     /** When this device last made a full backup, ISO; undefined when never. */
     async lastBackupAt(): Promise<string | undefined> {
@@ -293,23 +351,26 @@ export function createBackup(deps: BackupDeps) {
      * documents; `merge` keeps local data and takes an imported project only when it is newer.
      * The whole archive is validated before the first write.
      */
-    async importAll(file: Blob, options: { mode: 'merge' | 'replace' }): Promise<ImportResult> {
-      const archive = await parseArchive(file);
-      if (archive.scope !== 'all') throw invalidBackup();
-      // Size and type limits are checked before the first write: one bad file changes nothing.
-      const rows = await blobRows(archive);
+    async importAll(
+      file: Blob,
+      options: { mode: 'merge' | 'replace'; passphrase?: string },
+    ): Promise<ImportResult> {
+      const source = await sourceOf(file, options.passphrase);
+      const archive = await readAndStoreFiles(source, (a) => a.scope === 'all');
       let imported = 0;
       await db.transaction('rw', db.projects, db.projectVersions, db.blobs, db.kv, async () => {
         const deviceSettings = (await db.kv.get('settings'))?.value;
         if (options.mode === 'replace') {
+          const stale = (await db.blobs.toCollection().primaryKeys()).filter(
+            (name) => !archive.blobNames.has(name),
+          );
           await Promise.all([
             db.projects.clear(),
             db.projectVersions.clear(),
-            db.blobs.clear(),
+            db.blobs.bulkDelete(stale),
             db.kv.bulkDelete(KV_KEYS.flatMap((k) => [k, `${k}.corrupt`])),
           ]);
         }
-        await db.blobs.bulkPut(rows);
         for (const project of archive.projects) {
           const existing = await db.projects.get(project.id);
           const existingParsed = existing ? parseProjectRecord(existing) : undefined;
@@ -330,7 +391,7 @@ export function createBackup(deps: BackupDeps) {
           });
         }
       });
-      return { projects: imported, blobs: archive.blobs.size };
+      return { projects: imported, blobs: archive.blobNames.size };
     },
 
     /** One project with its files, as a file that can move to another device. */
@@ -346,15 +407,15 @@ export function createBackup(deps: BackupDeps) {
 
     /** Adds the project to the library. An id that already exists locally gets a fresh id (a copy). */
     async importProject(file: Blob): Promise<string> {
-      const archive = await parseArchive(file);
+      const source = await sourceOf(file, undefined);
+      const archive = await readAndStoreFiles(
+        source,
+        (a) => a.scope === 'project' && a.projects.length === 1,
+      );
       const project = archive.projects[0];
-      if (archive.scope !== 'project' || archive.projects.length !== 1 || !project) {
-        throw invalidBackup();
-      }
+      if (!project) throw invalidBackup();
       let finalId = project.id;
-      const rows = await blobRows(archive);
-      await db.transaction('rw', db.projects, db.blobs, async () => {
-        await db.blobs.bulkPut(rows);
+      await db.transaction('rw', db.projects, async () => {
         if (await db.projects.get(project.id)) finalId = newId();
         await db.projects.put({ ...project, id: finalId });
       });

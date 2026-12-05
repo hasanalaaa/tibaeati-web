@@ -44,3 +44,48 @@ test.describe('@h1 backup restore in a real browser', () => {
     expect(result).toEqual({ replaced: 6, afterReplace: 6, merged: 6, copied: true });
   });
 });
+
+test('@h1 DATA-1 an encrypted backup saves and restores through Settings', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openApp(page, '/');
+  const id = await seedCards(page, {
+    name: 'Sealed',
+    mode: 'unifiedOnly',
+    cards: [{ kind: 'unified', front: '#1c898f', back: '#d97706' }],
+  });
+  await openApp(page, '/settings');
+  await page.getByRole('switch', { name: 'تشفير بكلمة مرور' }).check();
+  await page.getByLabel('كلمة المرور', { exact: true }).fill('correct horse');
+  await page.getByLabel('أعد كتابة كلمة المرور').fill('correct horse');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'تصدير كل البيانات' }).click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toMatch(/^tibaeati-backup-.*\.tbk$/);
+  const path = await saved.path();
+
+  await page.evaluate(
+    (projectId) =>
+      (
+        window as unknown as {
+          __tibaeatiTest: {
+            storage: () => { projects: { delete: (id: string) => Promise<void> } };
+          };
+        }
+      ).__tibaeatiTest
+        .storage()
+        .projects.delete(projectId),
+    id,
+  );
+  const unlock = async (passphrase: string) => {
+    await page.locator('input[type="file"]').setInputFiles(path);
+    const dialog = page.getByRole('dialog', { name: 'نسخة مشفّرة' });
+    await dialog.getByLabel('كلمة المرور').fill(passphrase);
+    await dialog.getByRole('button', { name: 'فتح واستعادة' }).click();
+  };
+  await unlock('wrong horse');
+  await expect(page.getByText('كلمة المرور خاطئة أو الملف تالف')).toBeVisible({ timeout: 15_000 });
+  await unlock('correct horse');
+  await expect(page.getByText('تمت الاستعادة: 1 مشروع')).toBeVisible({ timeout: 15_000 });
+  await openApp(page, '/library');
+  await expect(page.getByText('Sealed')).toBeVisible();
+});

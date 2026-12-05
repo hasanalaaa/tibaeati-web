@@ -39,6 +39,8 @@ const APP_ERROR_CODES: Record<AppErrorCode, true> = {
   fileTooLarge: true,
   unsupportedFileType: true,
   invalidBackup: true,
+  passphraseRequired: true,
+  wrongPassphrase: true,
 };
 const PREFLIGHT_RULES: Record<PreflightRuleKey, true> = {
   missingFiles: true,

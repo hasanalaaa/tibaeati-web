@@ -18,7 +18,9 @@ export type AppError =
   | { readonly code: 'newerVersion' }
   | { readonly code: 'fileTooLarge' }
   | { readonly code: 'unsupportedFileType' }
-  | { readonly code: 'invalidBackup' };
+  | { readonly code: 'invalidBackup' }
+  | { readonly code: 'passphraseRequired' }
+  | { readonly code: 'wrongPassphrase' };
 
 export type AppErrorCode = AppError['code'];
 
