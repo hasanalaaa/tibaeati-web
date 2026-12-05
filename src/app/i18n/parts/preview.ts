@@ -62,6 +62,7 @@ const ar = {
   'guide.mac.title': 'ماك',
   'guide.mac.body': 'في نافذة الطباعة اجعل المقياس 100% وألغِ «ملاءمة الحجم»، واختر حجم الورق نفسه.',
   'export.png': 'حفظ كصور',
+  'export.pngDpi': 'الصور: {png} نقطة/إنش (حد الذاكرة)؛ استخدم PDF للحصول على {pdf}.',
   'export.print': 'طباعة',
   'export.share': 'مشاركة',
   'export.cancel': 'إلغاء التصدير',
@@ -183,6 +184,7 @@ const en: Record<keyof typeof ar, string> = {
   'guide.mac.body':
     'In the print dialog set Scale to 100 % and untick Scale to fit, with the same paper size.',
   'export.png': 'Save as Images',
+  'export.pngDpi': 'Images: {png} dpi (memory cap); use PDF for {pdf}.',
   'export.print': 'Print',
   'export.share': 'Share',
   'export.cancel': 'Cancel export',

@@ -14,6 +14,7 @@ import {
 import type { PreflightIssue } from '@/domain/preflight/types';
 import { cardKindTitleKey } from '@/domain/templates';
 import { pointsToMM } from '@/domain/units';
+import { pngPageDpi } from '@/services/image';
 import { browserCapabilities } from '@/services/print';
 import { Button, Card, Screen, Slider, Toggle } from '@/ui';
 import { FullScreenDialog } from './FullScreenDialog';
@@ -343,6 +344,8 @@ function Ready({
   const warnings = warningIssues(data.report);
   const info = data.report.issues.filter((i) => i.severity === 'information');
   const exportable = canExport(data.report);
+  const pdfDpi = clampedExportDPI(data.project.settings);
+  const pngDpi = Math.floor(pngPageDpi(data.layout.pageSize, pdfDpi));
   const running = api.status.phase === 'running';
   const cardCount = data.layout.frontPages.reduce((n, p) => n + p.length, 0);
   const edge = t(duplexEdgeTitleKey(settings.duplexBindingEdge));
@@ -562,6 +565,11 @@ function Ready({
             </p>
           ) : null}
           <StatusLine status={api.status} edge={edge} />
+          {pngDpi < pdfDpi ? (
+            <p className="text-xs text-fg-muted">
+              {t('export.pngDpi', { png: pngDpi, pdf: pdfDpi })}
+            </p>
+          ) : null}
           {caps.iosStandalone ? (
             // OUT-READY: in the iOS Home Screen app Save, Print and Share open the same share
             // sheet, so one button says so instead of three that do the same thing.

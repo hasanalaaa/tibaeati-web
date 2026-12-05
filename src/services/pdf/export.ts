@@ -22,6 +22,9 @@ import { cardPageOps } from './pagePlan';
 
 /** Enough for a smooth swatch; the colours, not fine detail, are what the user compares. */
 const TONE_SWATCH_DPI = 300;
+
+/** EXP-2: a shared or printed file must not carry the project's (often personal) name. */
+const GENERIC_PDF_TITLE = 'Tibaeati';
 import { createPdf, loadSourcePdf, PdfWriter, savePdf, type ExportDeps } from './writer';
 
 /**
@@ -45,7 +48,7 @@ export async function exportProjectPdf(
   if (isLayoutEmpty(layout)) throw new DomainError({ code: 'noPrintableCards' });
   const settings = normalizeSettings(project.settings);
   const doc = await createPdf({
-    title: project.name,
+    title: GENERIC_PDF_TITLE,
     ...(project.mode === 'mixed'
       ? { subject: 'Unified cards followed continuously by Housing cards, paired duplex sheets' }
       : {}),
@@ -136,12 +139,11 @@ export async function exportToneStripPdf(
 /** PersonalPhotoService.exportPDF: one A4 page, ten 30 x 40 mm photos; the photo is embedded once. */
 export async function exportPersonalPhotosPdf(
   photo: PersonalPhoto,
-  name: string,
   deps: ExportDeps,
 ): Promise<Blob> {
   if (photo.imageFileName === undefined) throw new DomainError({ code: 'noPrintableCards' });
   const doc = await createPdf({
-    title: name,
+    title: GENERIC_PDF_TITLE,
     subject: '10 personal photos, 30 x 40 mm, A4, print at 100%',
   });
   const writer = new PdfWriter(doc, deps, { dpi: MAXIMUM_EXPORTED_IMAGE_DPI });
@@ -161,7 +163,6 @@ export async function exportPersonalPhotosPdf(
 export async function exportDocumentPdf(
   job: DocumentJob,
   paper: PaperSizeOption,
-  title: string,
   deps: ExportDeps,
 ): Promise<Blob> {
   const sources = new Map<string, PDFDocument>();
@@ -181,7 +182,10 @@ export async function exportDocumentPdf(
   const plan = documentPlan(job, paper, sourcePage);
   if (plan.pages.length === 0) throw new DomainError({ code: 'noPrintableCards' });
 
-  const doc = await createPdf({ title, subject: 'Actual-size document copies. Print at 100%.' });
+  const doc = await createPdf({
+    title: GENERIC_PDF_TITLE,
+    subject: 'Actual-size document copies. Print at 100%.',
+  });
   const writer = new PdfWriter(doc, deps, { dpi: MAXIMUM_EXPORTED_IMAGE_DPI }, sources);
   for (const [index, slots] of plan.pages.entries()) {
     const size = plan.sizes[index];

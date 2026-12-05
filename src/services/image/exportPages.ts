@@ -1,4 +1,5 @@
 import { CANVAS_PIXEL_BUDGET } from './budget';
+import type { Size } from '@/domain/geometry';
 import { DomainError } from '@/domain/errors';
 import { flattenOps } from '@/domain/calibration/sheetPrimitives';
 import { isLayoutEmpty, type GeneratedLayout } from '@/domain/layout/types';
@@ -19,6 +20,11 @@ export interface PageImagesResult {
   };
 }
 
+/** EXP-2 format contract: the dpi a PNG page export will really have, shown before exporting. */
+export function pngPageDpi(pageSize: Size, dpi: number): number {
+  return canvasGeometry(pageSize, effectiveExportDPI(pageSize, dpi), CANVAS_PIXEL_BUDGET).dpi;
+}
+
 /**
  * One image per page, within `CANVAS_PIXEL_BUDGET` (never crashes: the dpi is lowered and a warning
  * returned instead). Pages render one at a time; images decode one at a time.
@@ -31,8 +37,11 @@ export async function exportPagesPng(
   format: RasterFormat = 'image/png',
 ): Promise<PageImagesResult> {
   if (isLayoutEmpty(layout)) throw new DomainError({ code: 'noPrintableCards' });
-  const swiftDpi = effectiveExportDPI(layout.pageSize, dpi);
-  const geometry = canvasGeometry(layout.pageSize, swiftDpi, CANVAS_PIXEL_BUDGET);
+  const geometry = canvasGeometry(
+    layout.pageSize,
+    effectiveExportDPI(layout.pageSize, dpi),
+    CANVAS_PIXEL_BUDGET,
+  );
   const pages: Blob[] = [];
   const sheets = layout.frontPages.map(
     (front, index) => [front, layout.backPages[index] ?? []] as const,

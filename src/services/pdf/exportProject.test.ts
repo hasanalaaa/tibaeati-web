@@ -28,7 +28,11 @@ import { imageAt, inspectPdf, mmToPdfPoint, solidPng, type InspectedPage } from 
  */
 
 const mocks = vi.hoisted(() => ({
-  calls: [] as { sizePt: { width: number; height: number }; dpi: number }[],
+  calls: [] as {
+    sizePt: { width: number; height: number };
+    dpi: number;
+    lossless?: boolean | undefined;
+  }[],
 }));
 
 vi.mock('../image/render', () => ({
@@ -36,9 +40,16 @@ vi.mock('../image/render', () => ({
     source: Blob;
     sizePt: { width: number; height: number };
     dpi: number;
+    lossless?: boolean;
   }) => {
-    mocks.calls.push({ sizePt: request.sizePt, dpi: request.dpi });
-    const rgb = (await request.source.text()).split(',').map(Number) as [number, number, number];
+    mocks.calls.push({ sizePt: request.sizePt, dpi: request.dpi, lossless: request.lossless });
+    const text = await request.source.text();
+    // A real PNG source (EXP-2 test) renders as red.
+    const rgb = (text.slice(1, 4) === 'PNG' ? '255,0,0' : text).split(',').map(Number) as [
+      number,
+      number,
+      number,
+    ];
     return {
       blob: new Blob([solidPng(rgb)]),
       pixelWidth: 4,
@@ -351,7 +362,8 @@ describe('exportProjectPdf contract', () => {
     });
     expect(blob.type).toBe('application/pdf');
     const { doc, pages } = await inspectPdf(blob);
-    expect(doc.getTitle()).toBe('بطاقات');
+    // EXP-2: the metadata never carries the project's name.
+    expect(doc.getTitle()).toBe('Tibaeati');
     expect(doc.getProducer()).toBe('Tibaeati Web');
     expect(progress).toEqual([1, 2]);
     for (const page of pages) expect(page.page.node.Annots()?.size() ?? 0).toBe(0);
@@ -405,5 +417,71 @@ describe('batch overlays (S8, PLAN D8)', () => {
     );
     const front = cardPageOps(layout.frontPages[0] ?? [], flipped, layout.pageSize);
     expect(front.some((op) => op.kind === 'textBlock' && op.text === 'علي')).toBe(true);
+  });
+});
+
+describe('EXP-2 artwork formats', () => {
+  /** SOI + baseline SOF0 + EOI: all pdf-lib and the probe read; the pixels are never decoded. */
+  function headerOnlyJpeg(width: number, height: number): Uint8Array<ArrayBuffer> {
+    return Uint8Array.from([
+      0xff,
+      0xd8,
+      0xff,
+      0xc0,
+      0x00,
+      0x11,
+      0x08,
+      height >> 8,
+      height & 0xff,
+      width >> 8,
+      width & 0xff,
+      0x03,
+      0x01,
+      0x11,
+      0x00,
+      0x02,
+      0x11,
+      0x01,
+      0x03,
+      0x11,
+      0x01,
+      0xff,
+      0xd9,
+    ]);
+  }
+  const contains = (hay: Uint8Array, needle: Uint8Array) =>
+    hay.some((_, i) => needle.every((b, j) => hay[i + j] === b));
+
+  async function exportWith(front: CardEntry['frontPlacement']) {
+    const jpeg = headerOnlyJpeg(1712, 1080);
+    const binary = new Map<string, Uint8Array<ArrayBuffer>>([
+      ['a.jpg', jpeg],
+      ['b.png', solidPng(RED)],
+    ]);
+    const project = makeProject(
+      'unifiedOnly',
+      [{ ...card('unified', 0, 'a.jpg', 'b.png'), frontPlacement: front }],
+      { ...defaultProjectSettings(), bleedMM: 0 },
+    );
+    mocks.calls.length = 0;
+    const blob = await exportProjectPdf(project, buildLayout(project), {
+      loadBlob: (name) => {
+        const bytes = binary.get(name);
+        return Promise.resolve(bytes ? new Blob([bytes]) : undefined);
+      },
+    });
+    return { jpeg, pdf: new Uint8Array(await blob.arrayBuffer()) };
+  }
+
+  it('embeds an upright, card-shaped JPEG as its own bytes and renders PNG losslessly', async () => {
+    const { jpeg, pdf } = await exportWith({ scale: 1, offsetX: 0, offsetY: 0 });
+    expect(mocks.calls.map((c) => c.lossless)).toEqual([true]);
+    expect(contains(pdf, jpeg)).toBe(true);
+  });
+
+  it('re-renders the JPEG once the user has zoomed it', async () => {
+    const { jpeg, pdf } = await exportWith({ scale: 1.2, offsetX: 0, offsetY: 0 });
+    expect(mocks.calls.map((c) => c.lossless)).toEqual([false, true]);
+    expect(contains(pdf, jpeg)).toBe(false);
   });
 });

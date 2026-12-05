@@ -43,6 +43,7 @@ import type {
 import { DomainError } from '@/domain/errors';
 import type { ToneAdjustment } from '@/domain/printers/tone';
 import type { Rect, Size } from '@/domain/geometry';
+import { probeImageBytes, type ProbedImage } from '../image/decode';
 import { renderImageContent, renderRaster, textToPng } from '../image/render';
 import type { JobOptions } from '../image/render';
 import { imageMatrix, pdfPageMatrix, toPdfPoint, toPdfRect, type Matrix } from './coords';
@@ -73,6 +74,26 @@ const PRODUCER = 'Tibaeati Web';
 const KAPPA = 0.552_284_749_830_793_6;
 /** Dpi for rasterised (non-Latin) text inside PDFs. */
 const TEXT_DPI = 600;
+
+/** Enough of the file for `probeImageBytes` (EXIF and large APP segments included). */
+const PROBE_HEAD_BYTES = 512 * 1024;
+/** Image and slot shapes this close fill each other with no visible crop. */
+const PASS_THROUGH_ASPECT = 0.005;
+
+/** EXP-2: a JPEG drawn exactly as stored: upright, untransformed, and already the slot's shape. */
+function passesThrough(
+  probed: ProbedImage,
+  rect: Rect,
+  fit: Extract<DrawOp, { kind: 'image' }>['fit'],
+): boolean {
+  if (probed.format !== 'jpeg' || probed.orientation !== 1 || fit.kind !== 'card') return false;
+  const p = fit.placement;
+  if (fit.quarterTurns % 4 !== 0 || p.scale !== 1 || p.offsetX !== 0 || p.offsetY !== 0) {
+    return false;
+  }
+  const ratio = probed.width / probed.height / (rect.width / rect.height);
+  return Math.abs(ratio - 1) <= PASS_THROUGH_ASPECT;
+}
 
 const isPng = (b: Uint8Array): boolean =>
   b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
@@ -217,12 +238,21 @@ export class PdfWriter {
     this.deps.signal?.throwIfAborted();
     const blob = await this.deps.loadBlob(source);
     if (!blob) throw new DomainError({ code: 'missingImage', fileName: source });
+    const probed = probeImageBytes(await bytesOf(blob.slice(0, PROBE_HEAD_BYTES)));
+    if (probed && !this.deps.tone && passesThrough(probed, rect, fit)) {
+      // EXP-2: unchanged JPEG artwork keeps its own bytes; a second lossy encode only loses.
+      const embedded = await this.doc.embedJpg(await bytesOf(blob));
+      this.images.set(key, embedded.ref);
+      return embedded.ref;
+    }
     const rendered = await renderImageContent(
       {
         source: blob,
         fit,
         sizePt: { width: rect.width, height: rect.height },
         dpi: this.options.dpi,
+        // EXP-2: lossless artwork stays lossless.
+        lossless: probed?.format === 'png',
         ...(this.deps.tone ? { tone: this.deps.tone } : {}),
       },
       this.jobOptions(),

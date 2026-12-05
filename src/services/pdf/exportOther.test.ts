@@ -59,7 +59,6 @@ describe('PersonalPhotoTests (PDF part)', () => {
     files.set('photo.jpg', new Blob(['255,0,0']));
     const blob = await exportPersonalPhotosPdf(
       { imageFileName: 'photo.jpg', placement: { scale: 1, offsetX: 0, offsetY: 0 } },
-      'photo-test',
       deps,
     );
     const { doc, pages } = await inspectPdf(blob);
@@ -181,9 +180,7 @@ describe('DocumentStudioTests (PDF part)', () => {
       ...createDocumentJob('passportData'),
       pages: [pdfPage('doc.pdf', 1), pdfPage('doc.pdf', 2)],
     };
-    const { pages } = await inspectPdf(
-      await exportDocumentPdf(job, 'a4', 'Vector roundtrip', deps),
-    );
+    const { pages } = await inspectPdf(await exportDocumentPdf(job, 'a4', deps));
     const forms = pages.flatMap((p) => p.draws.filter((d) => d.subtype === 'Form'));
     expect(forms).toHaveLength(2);
     const text = forms.map((f) => streamText(f.stream)).join('\n');
@@ -210,7 +207,7 @@ describe('DocumentStudioTests (PDF part)', () => {
       copies: 2,
       pages: [pdfPage('orig.pdf', 1), pdfPage('orig.pdf', 2, 1)],
     };
-    const { pages } = await inspectPdf(await exportDocumentPdf(job, 'a4', 'Original sizes', deps));
+    const { pages } = await inspectPdf(await exportDocumentPdf(job, 'a4', deps));
     expect(pages.map((p) => [p.mediaBox.width, p.mediaBox.height])).toEqual([
       [300, 500],
       [400, 600],
@@ -231,7 +228,7 @@ describe('DocumentStudioTests (PDF part)', () => {
       originalPDFPages: true,
       pages: [pdfPage('rot.pdf', 1), pdfPage('rot.pdf', 2)],
     };
-    const { pages } = await inspectPdf(await exportDocumentPdf(job, 'a4', 'Rotated', deps));
+    const { pages } = await inspectPdf(await exportDocumentPdf(job, 'a4', deps));
     expect([pages[0]?.mediaBox.width, pages[0]?.mediaBox.height]).toEqual([400, 600]);
     // A blank source page (no content stream) exports as a blank page of its size.
     expect(pages[1]?.draws).toHaveLength(0);
@@ -254,7 +251,7 @@ describe('DocumentStudioTests (PDF part)', () => {
         pdfPage('doc.pdf', 1),
       ],
     };
-    const { pages } = await inspectPdf(await exportDocumentPdf(job, 'a4', 'Mixed', deps));
+    const { pages } = await inspectPdf(await exportDocumentPdf(job, 'a4', deps));
     expect(pages).toHaveLength(1);
     const page = pages[0];
     if (!page) throw new Error('page');
@@ -295,11 +292,11 @@ describe('DocumentStudioTests (PDF part)', () => {
         },
       ],
     };
-    await expect(exportDocumentPdf(imageJob, 'a4', 'x', deps)).rejects.toBeInstanceOf(
+    await expect(exportDocumentPdf(imageJob, 'a4', deps)).rejects.toBeInstanceOf(
       DocumentLayoutError,
     );
     const badJob: DocumentJob = { ...createDocumentJob('a4'), pages: [pdfPage('bad.pdf', 1)] };
-    await expect(exportDocumentPdf(badJob, 'a4', 'x', deps)).rejects.toMatchObject({
+    await expect(exportDocumentPdf(badJob, 'a4', deps)).rejects.toMatchObject({
       error: { code: 'readFailed', fileName: 'bad.pdf' },
     });
   });

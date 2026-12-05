@@ -201,7 +201,7 @@ export function PhotosScreen({ editor }: { readonly editor: ProjectEditor }) {
     setBusy('export');
     try {
       await editor.saveNow();
-      const blob = await exportPersonalPhotosPdf(photo, state.project.name || t('photos.title'), {
+      const blob = await exportPersonalPhotosPdf(photo, {
         loadBlob: (name) => storage().blobs.get(name),
       });
       const fileName = `${state.project.name || 'Tibaeati'} 30x40mm-10-photos-A4.pdf`;

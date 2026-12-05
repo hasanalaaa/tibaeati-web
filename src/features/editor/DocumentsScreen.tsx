@@ -87,7 +87,7 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const pdf = await exportDocumentPdf(job, paper, title, {
+          const pdf = await exportDocumentPdf(job, paper, {
             loadBlob: (name) => storage().blobs.get(name),
             signal: run.signal,
           });
@@ -114,7 +114,7 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
       clearTimeout(timer);
       run.abort();
     };
-  }, [key, previewPage, job, paper, title, t]);
+  }, [key, previewPage, job, paper, t]);
 
   if (!state) return null;
   const mode = state.project.mode;
@@ -197,7 +197,7 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
       const pdf =
         current && 'pdf' in current
           ? current.pdf
-          : await exportDocumentPdf(job, paper, title, {
+          : await exportDocumentPdf(job, paper, {
               loadBlob: (name) => storage().blobs.get(name),
             });
       const fileName = `${title}.pdf`;
