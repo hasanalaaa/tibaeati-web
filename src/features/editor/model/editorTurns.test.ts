@@ -58,3 +58,35 @@ describe('EDIT-TURNS editor actions', () => {
     expect(CardEntrySchema.parse({ ...parsed, frontQuarterTurns: 7 }).frontQuarterTurns).toBe(3);
   });
 });
+
+describe('PRE-2 applyFix', () => {
+  it('applies a preflight fix to every listed side as one undo step', () => {
+    const { state, id } = start();
+    const moved = editorReducer(state, {
+      type: 'setPlacement',
+      cardId: id,
+      side: 'front',
+      placement: { scale: 1, offsetX: 0.2, offsetY: 0 },
+    });
+    const sides = [{ cardId: id, side: 'front' as const }];
+    const reset = editorReducer(moved, {
+      type: 'applyFix',
+      fix: { kind: 'resetPlacement', sides },
+    });
+    expect(reset.project.cards[0]?.frontPlacement).toEqual({ scale: 1, offsetX: 0, offsetY: 0 });
+    const turned = editorReducer(reset, { type: 'applyFix', fix: { kind: 'rotate', sides } });
+    expect(turned.project.cards[0]?.frontQuarterTurns).toBe(1);
+    const removed = editorReducer(turned, {
+      type: 'applyFix',
+      fix: { kind: 'removeImage', sides },
+    });
+    expect(removed.project.cards[0]?.frontImageFileName).toBeUndefined();
+    expect(editorReducer(removed, { type: 'undo' }).project).toEqual(turned.project);
+    const narrow = editorReducer(state, {
+      type: 'updateSettings',
+      patch: { safeAreaMM: 1 },
+    });
+    const safe = editorReducer(narrow, { type: 'applyFix', fix: { kind: 'safeArea' } });
+    expect(safe.project.settings.safeAreaMM).toBe(2.5);
+  });
+});

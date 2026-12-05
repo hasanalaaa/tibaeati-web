@@ -1,6 +1,7 @@
 import type { ImageFacts } from '@/domain/preflight/preflight';
 import type { PrintProject } from '@/domain/models/printProject';
 import { projectImageFileNames } from '@/domain/models/printProject';
+import { sha256Hex } from '@/lib/bytes';
 
 /** Pixel size of an image blob, or undefined when it cannot be read. */
 export type MeasureImage = (blob: Blob) => Promise<{ width: number; height: number } | undefined>;
@@ -20,7 +21,13 @@ export async function buildImageFacts(
     if (!blob) continue;
     const size = await measure(blob).catch(() => undefined);
     if (size && size.width > 0 && size.height > 0) {
-      facts.set(fileName, { pixelWidth: size.width, pixelHeight: size.height, lowGrade: false });
+      const digest = await sha256Hex(blob).catch(() => undefined);
+      facts.set(fileName, {
+        pixelWidth: size.width,
+        pixelHeight: size.height,
+        lowGrade: false,
+        ...(digest ? { digest } : {}),
+      });
     }
   }
   return facts;

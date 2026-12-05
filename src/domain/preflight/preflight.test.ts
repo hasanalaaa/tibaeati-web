@@ -2,6 +2,7 @@ import { buildLayout } from '../layout/engine';
 import { applyMarginPreset, defaultProjectSettings } from '../models/projectSettings';
 import { pointsToMM } from '../units';
 import { card, makeProject } from '../testFixtures';
+import type { CardEntry } from '../models/cardEntry';
 import type { PrintProject } from '../models/printProject';
 import type { CardKind } from '../templates';
 import { inspectPreflight, type ImageFacts } from './preflight';
@@ -130,5 +131,87 @@ describe('PreflightRuleTests', () => {
     );
     expect(run(firstCardLeftMM - 0.5)).toBe(false);
     expect(run(firstCardLeftMM + 0.5)).toBe(true);
+  });
+});
+
+describe('PRE-2 rules', () => {
+  const facts = (w: number, h: number, digest?: string): ImageFacts => ({
+    pixelWidth: w,
+    pixelHeight: h,
+    lowGrade: false,
+    ...(digest ? { digest } : {}),
+  });
+  const run = (cards: CardEntry[], map: [string, ImageFacts][], safeAreaMM?: number) =>
+    inspectPreflight(
+      makeProject('unifiedOnly', cards, {
+        ...defaultProjectSettings(),
+        ...(safeAreaMM === undefined ? {} : { safeAreaMM }),
+      }),
+      { images: new Map(map), now: new Date(0) },
+    );
+  const find = (report: PreflightReport, id: string) => report.issues.find((i) => i.id === id);
+
+  it('flags an image whose shape differs from the card, offering a turn when it helps', () => {
+    const portrait = card('unified', 0, 'p.jpg', null);
+    const square = card('unified', 1, 's.jpg', null);
+    const report = run(
+      [portrait, square],
+      [
+        ['p.jpg', facts(40, 64)],
+        ['s.jpg', facts(50, 50)],
+      ],
+    );
+    const aspect = find(report, 'aspect-mismatch');
+    expect(aspect?.detail.params).toEqual({ count: 2 });
+    expect(aspect?.fix).toEqual({
+      kind: 'rotate',
+      sides: [{ cardId: portrait.id, side: 'front' }],
+    });
+    const turned = run([{ ...portrait, frontQuarterTurns: 1 }], [['p.jpg', facts(40, 64)]]);
+    expect(find(turned, 'aspect-mismatch')).toBeUndefined();
+    expect(find(run([square], [['s.jpg', facts(50, 50)]]), 'aspect-mismatch')?.fix).toBeUndefined();
+  });
+
+  it('flags the same photo on both sides by content, not file name', () => {
+    const c = card('unified', 0, 'a.jpg', 'b.jpg');
+    const same = run(
+      [c],
+      [
+        ['a.jpg', facts(64, 40, 'x')],
+        ['b.jpg', facts(64, 40, 'x')],
+      ],
+    );
+    expect(find(same, 'same-image-both-sides')?.fix).toEqual({
+      kind: 'removeImage',
+      sides: [{ cardId: c.id, side: 'back' }],
+    });
+    const different = run(
+      [c],
+      [
+        ['a.jpg', facts(64, 40, 'x')],
+        ['b.jpg', facts(64, 40, 'y')],
+      ],
+    );
+    expect(find(different, 'same-image-both-sides')).toBeUndefined();
+  });
+
+  it('flags a pan that pulls the image edge near the cut, but not a zoom', () => {
+    const base = card('unified', 0, 'a.jpg', null);
+    const map: [string, ImageFacts][] = [['a.jpg', facts(64, 40)]];
+    expect(find(run([base], map), 'near-cut')).toBeUndefined();
+    const zoomed = { ...base, frontPlacement: { scale: 1.2, offsetX: 0, offsetY: 0 } };
+    expect(find(run([zoomed], map), 'near-cut')).toBeUndefined();
+    const panned = { ...base, frontPlacement: { scale: 1, offsetX: 0.05, offsetY: 0 } };
+    expect(find(run([panned], map), 'near-cut')?.fix).toEqual({
+      kind: 'resetPlacement',
+      sides: [{ cardId: base.id, side: 'front' }],
+    });
+  });
+
+  it('flags batch text or QR inside 2.5 mm of the cut line', () => {
+    const c = { ...card('unified', 0, 'a.jpg', null), batchFrontPlanKey: 'k' };
+    const map: [string, ImageFacts][] = [['a.jpg', facts(64, 40)]];
+    expect(find(run([c], map, 1), 'overlay-near-cut')?.fix).toEqual({ kind: 'safeArea' });
+    expect(find(run([c], map, 2.5), 'overlay-near-cut')).toBeUndefined();
   });
 });

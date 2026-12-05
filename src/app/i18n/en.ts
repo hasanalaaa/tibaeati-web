@@ -191,6 +191,22 @@ export const en: Record<keyof typeof ar, string> = {
   'preflight.printableArea.title': 'Cards outside the printable area',
   'preflight.printableArea.detail':
     "{count} side(s) reach into the margin your printer can't print; widen the project margins or re-measure.",
+  'preflight.aspectMismatch.title': "Image shape doesn't match the card",
+  'preflight.aspectMismatch.detail':
+    '{count} side(s) differ from the card shape by more than 3 %; part of the image will be cropped.',
+  'preflight.sameImageBothSides.title': 'Same image on both sides',
+  'preflight.sameImageBothSides.detail':
+    '{count} card(s) use the same image for front and back; check you picked the right back.',
+  'preflight.nearCut.title': 'Image close to the cut line',
+  'preflight.nearCut.detail':
+    '{count} side(s) were moved or zoomed so an edge sits under 2.5 mm from the cut; a white edge may show.',
+  'preflight.overlayNearCut.title': 'Text or QR close to the edge',
+  'preflight.overlayNearCut.detail':
+    '{count} card(s) have text or a QR within 2.5 mm of the cut line; it may be cut off.',
+  'preflight.fix.rotate': 'Rotate image',
+  'preflight.fix.removeImage': 'Remove back image',
+  'preflight.fix.resetPlacement': 'Reset position',
+  'preflight.fix.safeArea': 'Move away from edge',
   'preflight.headline.blocking': 'Needs correction before printing',
   'preflight.headline.warnings': 'Ready with warnings',
   'preflight.headline.ready': 'Precisely ready to print',

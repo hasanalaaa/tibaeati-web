@@ -19,6 +19,7 @@ import { cardHasAnyImage } from '@/domain/models/cardEntry';
 import { projectImageFileNames } from '@/domain/models/printProject';
 import type { PrintProject } from '@/domain/models/printProject';
 import { inspectPreflight } from '@/domain/preflight/preflight';
+import { sha256Hex } from '@/lib/bytes';
 import type { ImageFacts } from '@/domain/preflight/preflight';
 import { decodeImage, fitStoredImage, isLowGrade, probeImage } from '@/services/image';
 import { isPdfFile, pdfPagesAsImages } from '@/services/scan';
@@ -81,12 +82,6 @@ export function errorText(t: Translate, error: unknown): string {
   return known ? t(appErrorMessage(known)) : t('appError.writeFailed');
 }
 
-/** SHA-256 of the file bytes: the cheap form of Swift's pixel-hash dedupe (docs/parity/S3 §4.2). */
-async function fileHash(file: Blob): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 /** Pixel size after EXIF orientation; HEIC and other formats fall back to a real decode. */
 async function measure(blob: Blob): Promise<ImageDims | undefined> {
   const probed = await probeImage(blob).catch(() => undefined);
@@ -119,6 +114,7 @@ export function useProjectEditor(source: EditorSource) {
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
   const [dims, setDims] = useState<ReadonlyMap<string, ImageDims>>(new Map());
   const [lowGrades, setLowGrades] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [digests, setDigests] = useState<ReadonlyMap<string, string>>(new Map());
   const graded = useRef(new Set<string>());
   const everSaved = useRef(false);
   const [everSavedState, setEverSavedState] = useState(false);
@@ -303,7 +299,8 @@ export function useProjectEditor(source: EditorSource) {
     }
     for (const file of expanded.slice(0, MAX_PICKED_IMAGES)) {
       try {
-        const hash = await fileHash(file);
+        // SHA-256 of the bytes: the cheap form of Swift's pixel-hash dedupe (docs/parity/S3 §4.2).
+        const hash = await sha256Hex(file);
         if (seen.has(hash)) {
           duplicates += 1;
           continue;
@@ -338,13 +335,22 @@ export function useProjectEditor(source: EditorSource) {
     for (const fileName of dims.keys()) {
       if (graded.current.has(fileName)) continue;
       graded.current.add(fileName);
-      void storage()
-        .blobs.get(fileName)
-        .then((blob) => (blob ? isLowGrade(fileName, blob) : false))
+      const blob = storage().blobs.get(fileName);
+      void blob
+        .then((b) => (b ? isLowGrade(fileName, b) : false))
         .catch(() => false)
         .then((low) => {
           setLowGrades((prev) => new Map(prev).set(fileName, low));
         });
+      // Advisory only (same-image rule): an unreadable blob just has no digest.
+      void blob
+        .then((b) => b && sha256Hex(b))
+        .then(
+          (digest) => {
+            if (digest) setDigests((prev) => new Map(prev).set(fileName, digest));
+          },
+          () => undefined,
+        );
     }
   }, [dims]);
 
@@ -352,14 +358,16 @@ export function useProjectEditor(source: EditorSource) {
     if (!editor) return undefined;
     const images = new Map<string, ImageFacts>();
     for (const [fileName, size] of dims) {
+      const digest = digests.get(fileName);
       images.set(fileName, {
         pixelWidth: size.width,
         pixelHeight: size.height,
         lowGrade: lowGrades.get(fileName) === true,
+        ...(digest ? { digest } : {}),
       });
     }
     return inspectPreflight(editor.project, { images, now: new Date() });
-  }, [editor, dims, lowGrades]);
+  }, [editor, dims, lowGrades, digests]);
 
   return {
     status,

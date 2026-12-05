@@ -18,7 +18,11 @@ export type PreflightRuleKey =
   | 'calibrationApplied'
   | 'calibrationNeeded'
   | 'imageQuality'
-  | 'printableArea';
+  | 'printableArea'
+  | 'aspectMismatch'
+  | 'sameImageBothSides'
+  | 'nearCut'
+  | 'overlayNearCut';
 
 /**
  * Every i18n key the domain can return. The app dictionaries (`src/app/i18n/ar.ts`, `en.ts`)

@@ -21,7 +21,7 @@ import type {
   ProjectSettings,
 } from '@/domain/models/projectSettings';
 import { canExport, preflightHeadline } from '@/domain/preflight/types';
-import type { PreflightReport } from '@/domain/preflight/types';
+import type { PreflightFix, PreflightReport } from '@/domain/preflight/types';
 import { autoOptimizationSummary } from '@/domain/printers/profiles';
 import type { PrinterProfileId } from '@/domain/printers/profiles';
 import { modeCardKinds, modePrimaryKind } from '@/domain/modes';
@@ -125,9 +125,11 @@ export function TemplatePanel({ project }: { readonly project: PrintProject }) {
 export function PreflightPanel({
   report,
   warnings,
+  onFix,
 }: {
   readonly report: PreflightReport;
   readonly warnings: readonly EditorWarning[];
+  readonly onFix: (fix: PreflightFix) => void;
 }) {
   const t = useT();
   const ok = canExport(report);
@@ -164,6 +166,17 @@ export function PreflightPanel({
               <span>
                 <span className="font-semibold">{t(issue.title)}</span>
                 <span className="block text-fg-muted">{t(issue.detail)}</span>
+                {issue.fix ? (
+                  <Button
+                    variant="secondary"
+                    className="mt-1"
+                    onClick={() => {
+                      if (issue.fix) onFix(issue.fix);
+                    }}
+                  >
+                    {t(`preflight.fix.${issue.fix.kind}`)}
+                  </Button>
+                ) : null}
               </span>
             </li>
           ))}

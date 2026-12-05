@@ -1,4 +1,5 @@
-import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
+import { DEFAULT_SAFE_AREA_MM, MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
+import type { PreflightFix } from '@/domain/preflight/types';
 import { createCardEntry, normalizeQuarterTurns } from '@/domain/models/cardEntry';
 import type { CardEntry } from '@/domain/models/cardEntry';
 import { DEFAULT_PLACEMENT, normalizePlacement } from '@/domain/models/cardImagePlacement';
@@ -105,6 +106,8 @@ export type EditorAction =
       readonly measured?: MeasuredCalibration;
     }
   | { readonly type: 'select'; readonly cardId: string | undefined }
+  /** PRE-2: a preflight issue's one-tap correction, as one undo step. */
+  | { readonly type: 'applyFix'; readonly fix: PreflightFix }
   | { readonly type: 'undo' }
   | { readonly type: 'redo' };
 
@@ -287,6 +290,25 @@ function reduceProject(project: PrintProject, action: EditorAction): PrintProjec
       return { ...project, personalPhoto: action.photo };
     case 'setDocumentJob':
       return { ...project, documentJob: action.job };
+    case 'applyFix': {
+      const { fix } = action;
+      if (fix.kind === 'safeArea') {
+        return reduceSettings(project, {
+          type: 'updateSettings',
+          patch: { safeAreaMM: DEFAULT_SAFE_AREA_MM },
+        });
+      }
+      return fix.sides.reduce<PrintProject>(
+        (p, { cardId, side }) =>
+          reduceProject(
+            p,
+            fix.kind === 'resetPlacement'
+              ? { type: 'setPlacement', cardId, side, placement: DEFAULT_PLACEMENT }
+              : { type: fix.kind === 'rotate' ? 'rotateSide' : 'removeImage', cardId, side },
+          ),
+        project,
+      );
+    }
     default:
       return project;
   }

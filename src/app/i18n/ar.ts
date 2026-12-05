@@ -184,6 +184,22 @@ export const ar = {
   'preflight.printableArea.title': 'بطاقات خارج مساحة الطباعة',
   'preflight.printableArea.detail':
     'يوجد {count} وجه/ظهر يدخل في الهامش الذي لا تطبعه طابعتك؛ كبّر هوامش المشروع أو صحّح قياس الهوامش.',
+  'preflight.aspectMismatch.title': 'شكل الصورة لا يطابق البطاقة',
+  'preflight.aspectMismatch.detail':
+    'يوجد {count} وجه/ظهر تختلف نسبة أبعاده عن البطاقة بأكثر من 3٪؛ سيُقص جزء من الصورة.',
+  'preflight.sameImageBothSides.title': 'نفس الصورة على الوجهين',
+  'preflight.sameImageBothSides.detail':
+    'يوجد {count} بطاقة وجهها وظهرها نفس الصورة؛ تأكد أنك اخترت صورة الظهر الصحيحة.',
+  'preflight.nearCut.title': 'الصورة قريبة من خط القص',
+  'preflight.nearCut.detail':
+    'يوجد {count} وجه/ظهر حرّكته أو كبّرته فصار طرفه أقل من 2.5 مم من خط القص؛ قد تظهر حافة بيضاء.',
+  'preflight.overlayNearCut.title': 'النص أو رمز QR قريب من الحافة',
+  'preflight.overlayNearCut.detail':
+    'يوجد {count} بطاقة عليها نص أو QR داخل أقل من 2.5 مم من خط القص؛ قد يُقص.',
+  'preflight.fix.rotate': 'دوّر الصورة',
+  'preflight.fix.removeImage': 'احذف صورة الظهر',
+  'preflight.fix.resetPlacement': 'أرجع الموضع',
+  'preflight.fix.safeArea': 'أبعِد عن الحافة',
   'preflight.headline.blocking': 'يحتاج تصحيح قبل الطباعة',
   'preflight.headline.warnings': 'جاهز مع تنبيهات',
   'preflight.headline.ready': 'جاهز للطباعة بدقة',

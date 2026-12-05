@@ -4,8 +4,12 @@ import { randomId, type NewId } from '../ids';
 import { buildLayout } from '../layout/engine';
 import { isDigitallyExact, isLayoutEmpty, registrationStatus } from '../layout/types';
 import type { Message, MessageParams, PreflightRuleKey } from '../messages';
-import { normalizePlacement, type CardImagePlacement } from '../models/cardImagePlacement';
-import { cardHasAnyImage } from '../models/cardEntry';
+import {
+  DEFAULT_PLACEMENT,
+  normalizePlacement,
+  type CardImagePlacement,
+} from '../models/cardImagePlacement';
+import { cardHasAnyImage, normalizeQuarterTurns } from '../models/cardEntry';
 import type { PrintableMargins } from '../models/printerState';
 import type { PrintProject } from '../models/printProject';
 import { PAPER_SIZES, clampedExportDPI, normalizeSettings } from '../models/projectSettings';
@@ -16,10 +20,43 @@ import { validateForExport } from '../validation/projectValidator';
 import { normalizeCards } from '../validation/normalize';
 import {
   PREFLIGHT_SEVERITY_RANK,
+  type PreflightFix,
   type PreflightIssue,
   type PreflightReport,
   type PreflightSeverity,
 } from './types';
+
+/** PRE-2: image and card aspect ratios may differ by this much before the fill crops visibly. */
+export const ASPECT_TOLERANCE = 0.03;
+/** PRE-2: content closer than this to the cut line may be cut off or leave a white edge. */
+export const NEAR_CUT_MM = 2.5;
+
+const aspectOff = (w: number, h: number, card: { width: number; height: number }) =>
+  Math.abs(w / h / (card.width / card.height) - 1) > ASPECT_TOLERANCE;
+
+/**
+ * How far the placed image reaches past each cut line, in mm (left, right, top, bottom), with the
+ * same maths as `cardContentPlacement`: aspect fill of the bleed slot, scale, then offsets in the
+ * card's own axes.
+ */
+function reachPastCut(
+  image: { width: number; height: number },
+  card: { width: number; height: number },
+  bleedMM: number,
+  placement: CardImagePlacement,
+  quarterTurns: number,
+): number[] {
+  const slot = { width: card.width + 2 * bleedMM, height: card.height + 2 * bleedMM };
+  const turned = quarterTurns % 2 === 1;
+  const frame = turned ? { width: slot.height, height: slot.width } : slot;
+  const p = normalizePlacement(placement);
+  const fill = Math.max(frame.width / image.width, frame.height / image.height) * p.scale;
+  const [w, h] = [image.width * fill, image.height * fill];
+  const [halfW, halfH] = turned ? [h / 2, w / 2] : [w / 2, h / 2];
+  const [cx, cy] = [p.offsetX * slot.width, p.offsetY * slot.height];
+  const [cardW, cardH] = [card.width / 2, card.height / 2];
+  return [halfW - cx - cardW, halfW + cx - cardW, halfH - cy - cardH, halfH + cy - cardH];
+}
 
 /** What the image store knows about one stored image. Absent from the map = unreadable. */
 export interface ImageFacts {
@@ -27,6 +64,8 @@ export interface ImageFacts {
   readonly pixelHeight: number;
   /** Scan quality grade C or worse (advisory only, never blocking). */
   readonly lowGrade: boolean;
+  /** SHA-256 of the stored bytes: the same photo imported twice gets two file names. */
+  readonly digest?: string;
 }
 
 export interface PreflightInput {
@@ -59,6 +98,8 @@ function outsidePrintableArea(
         rect.y + rect.height > bottom,
     ).length;
 }
+
+const fixed = (i: PreflightIssue, fix: PreflightFix): PreflightIssue => ({ ...i, fix });
 
 const issue = (
   id: string,
@@ -245,6 +286,88 @@ export function inspectPreflight(project: PrintProject, input: PreflightInput): 
   if (clipped > 0) {
     issues.push(
       issue('printable-area', 'warning', 'printableArea', { detail: { count: clipped } }),
+    );
+  }
+
+  const imageSides = activeCards.flatMap((c) =>
+    (['front', 'back'] as const).flatMap((side) => {
+      const fileName = side === 'front' ? c.frontImageFileName : c.backImageFileName;
+      const facts = fileName === undefined ? undefined : input.images.get(fileName);
+      if (!facts) return [];
+      const turns = normalizeQuarterTurns(
+        side === 'front' ? c.frontQuarterTurns : c.backQuarterTurns,
+      );
+      const turned = turns % 2 === 1;
+      return [
+        {
+          ref: { cardId: c.id, side },
+          card: exactSizeMM(LOCKED_TEMPLATES[c.kind]),
+          image: turned
+            ? { width: facts.pixelHeight, height: facts.pixelWidth }
+            : { width: facts.pixelWidth, height: facts.pixelHeight },
+          placement: side === 'front' ? c.frontPlacement : c.backPlacement,
+          turns,
+        },
+      ];
+    }),
+  );
+
+  const offAspect = imageSides.filter((s) => aspectOff(s.image.width, s.image.height, s.card));
+  if (offAspect.length > 0) {
+    const aspectIssue = issue('aspect-mismatch', 'warning', 'aspectMismatch', {
+      detail: { count: offAspect.length },
+    });
+    // A quarter turn is the fix only where it brings the image to the card's shape.
+    const turnable = offAspect
+      .filter((s) => !aspectOff(s.image.height, s.image.width, s.card))
+      .map((s) => s.ref);
+    issues.push(
+      turnable.length > 0 ? fixed(aspectIssue, { kind: 'rotate', sides: turnable }) : aspectIssue,
+    );
+  }
+
+  const sameImage = activeCards.filter((c) => {
+    if (c.frontImageFileName === undefined || c.backImageFileName === undefined) return false;
+    if (c.frontImageFileName === c.backImageFileName) return true;
+    const front = input.images.get(c.frontImageFileName)?.digest;
+    return front !== undefined && front === input.images.get(c.backImageFileName)?.digest;
+  });
+  if (sameImage.length > 0) {
+    issues.push(
+      fixed(
+        issue('same-image-both-sides', 'warning', 'sameImageBothSides', {
+          detail: { count: sameImage.length },
+        }),
+        { kind: 'removeImage', sides: sameImage.map((c) => ({ cardId: c.id, side: 'back' })) },
+      ),
+    );
+  }
+
+  // Only the user's zoom/pan counts: the default fill is what the bleed setting already decides.
+  const bleedMM = Math.max(0, settings.bleedMM);
+  const nearCut = imageSides.filter((s) => {
+    const reach = reachPastCut(s.image, s.card, bleedMM, s.placement, s.turns);
+    const base = reachPastCut(s.image, s.card, bleedMM, DEFAULT_PLACEMENT, s.turns);
+    return reach.some((r, i) => r < NEAR_CUT_MM && r < (base[i] ?? 0) - 0.01);
+  });
+  if (nearCut.length > 0) {
+    issues.push(
+      fixed(issue('near-cut', 'warning', 'nearCut', { detail: { count: nearCut.length } }), {
+        kind: 'resetPlacement',
+        sides: nearCut.map((s) => s.ref),
+      }),
+    );
+  }
+
+  const overlays = activeCards.filter(
+    (c) => c.batchFrontPlanKey !== undefined || c.batchBackPlanKey !== undefined,
+  ).length;
+  if (overlays > 0 && settings.safeAreaMM < NEAR_CUT_MM) {
+    issues.push(
+      fixed(
+        issue('overlay-near-cut', 'warning', 'overlayNearCut', { detail: { count: overlays } }),
+        { kind: 'safeArea' },
+      ),
     );
   }
 

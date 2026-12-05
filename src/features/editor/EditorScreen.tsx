@@ -403,7 +403,11 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
           <div className="space-y-4">
             <ProgressPanel completed={completed} total={cards.length} ready={editor.hasAnyImage} />
-            <PreflightPanel report={preflight} warnings={warnings} />
+            <PreflightPanel
+              report={preflight}
+              warnings={warnings}
+              onFix={(fix) => dispatch({ type: 'applyFix', fix })}
+            />
             {resumeScan && resumeCard ? (
               <section
                 aria-label={t('editor.scan.resumeTitle')}

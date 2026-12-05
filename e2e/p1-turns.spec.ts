@@ -67,4 +67,30 @@ test.describe('@p1 EDIT-TURNS', () => {
     await expect(page.locator('article')).toHaveCount(2);
     await expect.poll(async () => (await cards())?.map((c) => c.backQuarterTurns)).toEqual([1, 1]);
   });
+
+  test('PRE-2: the same photo on both sides is caught and fixed in one tap', async ({ page }) => {
+    await openApp(page, '/');
+    const id = await seedCards(page, {
+      name: 'Same',
+      mode: 'unifiedOnly',
+      cards: [{ kind: 'unified', front: '#1c898f', back: '#1c898f' }],
+    });
+    await openApp(page, `/project/${id}`);
+    await expect(page.getByText('نفس الصورة على الوجهين')).toBeVisible();
+    await page.getByRole('button', { name: 'احذف صورة الظهر' }).click();
+    await expect(page.getByText('نفس الصورة على الوجهين')).toBeHidden();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          async (projectId) =>
+            (
+              await (window as unknown as { __tibaeatiTest: Hook }).__tibaeatiTest
+                .storage()
+                .projects.get(projectId)
+            )?.cards[0]?.backImageFileName,
+          id,
+        ),
+      )
+      .toBeUndefined();
+  });
 });

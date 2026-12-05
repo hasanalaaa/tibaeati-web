@@ -55,6 +55,10 @@ const PREFLIGHT_RULES: Record<PreflightRuleKey, true> = {
   calibrationNeeded: true,
   imageQuality: true,
   printableArea: true,
+  aspectMismatch: true,
+  sameImageBothSides: true,
+  nearCut: true,
+  overlayNearCut: true,
 };
 const QUALITIES: Record<ExportQuality, true> = {
   fast: true,
