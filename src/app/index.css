@@ -34,6 +34,11 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* LOCK-2: set synchronously when the page is hidden, before the OS takes its snapshot. */
+html.privacy-cover body {
+  visibility: hidden;
+}
+
 body {
   margin: 0;
   background: var(--c-bg);

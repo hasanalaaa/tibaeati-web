@@ -14,6 +14,8 @@ export const AppSettingsSchema = z.object({
   onboardingCompleted: z.boolean().default(false),
   privacyLockEnabled: z.boolean().default(false),
   privacyHideInSwitcher: z.boolean().default(true),
+  /** LOCK-2: lock again after this many idle minutes; 0 = only when leaving the app. */
+  privacyIdleLockMinutes: z.number().int().min(0).max(60).default(5),
   /** App lock secret (D14): a WebAuthn credential id, or a PBKDF2 PIN hash + salt (base64). */
   lockCredentialId: z.string().optional(),
   lockPinHash: z.string().optional(),

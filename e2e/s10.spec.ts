@@ -124,4 +124,33 @@ test.describe('@s10 shell', () => {
     await expect(pin).toBeHidden();
     await expect(page.getByRole('heading', { name: 'الإعدادات', level: 1 })).toBeVisible();
   });
+
+  test('LOCK-2: the cover is set synchronously on leaving, and an idle app locks itself', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await openApp(page, '/settings');
+    // The class must be there inside the same task as the event: no React render in between.
+    const coveredAtOnce = await page.evaluate(() => {
+      window.dispatchEvent(new Event('pagehide'));
+      return document.documentElement.classList.contains('privacy-cover');
+    });
+    expect(coveredAtOnce).toBe(true);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.classList.contains('privacy-cover')))
+      .toBe(false);
+
+    const usePin = page.getByRole('button', { name: 'استخدم رمزاً من 6 أرقام' });
+    if (await usePin.isVisible()) await usePin.click();
+    else await page.getByRole('switch', { name: 'قفل التطبيق برمز الجهاز أو البصمة' }).click();
+    await page.getByLabel('رمز القفل (6 أرقام)').fill('123456');
+    await page.getByLabel('أعد إدخال الرمز').fill('123456');
+    await page.getByRole('button', { name: 'حفظ الرمز وتفعيل القفل' }).click();
+    await page.getByLabel('القفل التلقائي عند عدم الاستخدام').selectOption('1');
+    await expect.poll(async () => (await hook(page)).settings.privacyIdleLockMinutes).toBe(1);
+    await expect(page.getByLabel('أدخل رمز القفل')).toBeHidden();
+    await page.clock.fastForward('01:20');
+    await expect(page.getByLabel('أدخل رمز القفل')).toBeVisible();
+  });
 });

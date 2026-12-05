@@ -48,8 +48,11 @@ const ar = {
   'privacy.title': 'الخصوصية',
   'privacy.lockToggle': 'قفل التطبيق برمز الجهاز أو البصمة',
   'privacy.hideToggle': 'إخفاء المحتوى عند تبديل التطبيقات',
+  'privacy.idle.label': 'القفل التلقائي عند عدم الاستخدام',
+  'privacy.idle.never': 'عند مغادرة التطبيق فقط',
+  'privacy.idle.minutes': 'بعد {count} دقيقة',
   'privacy.note':
-    'الصور والمشاريع محفوظة محلياً. الإخفاء يحجب واجهة التطبيق عند مغادرته، ولا يمنع التقاط الشاشة أو مشاركة ملفات التصدير.',
+    'الصور والمشاريع محفوظة محلياً. الإخفاء يحجب واجهة التطبيق فور مغادرته، لكن iOS قد يلتقط صورة مصغّرة في حالات نادرة، ولا يمنع التقاط الشاشة أو مشاركة ملفات التصدير.',
   'privacy.scope': 'القفل يحجب واجهة التطبيق فقط؛ البيانات المحفوظة في المتصفح غير مشفّرة.',
   'privacy.unlock': 'فتح برمز الجهاز أو البصمة',
   'privacy.authFailed': 'لم يكتمل التحقق. لم يتغير شيء.',
@@ -115,8 +118,11 @@ const en: Record<keyof typeof ar, string> = {
   'privacy.title': 'Privacy',
   'privacy.lockToggle': 'Lock with device passcode or biometrics',
   'privacy.hideToggle': 'Hide content when switching apps',
+  'privacy.idle.label': 'Auto-lock when idle',
+  'privacy.idle.never': 'Only when leaving the app',
+  'privacy.idle.minutes': 'After {count} min',
   'privacy.note':
-    'Images and projects are stored locally. The switcher cover hides the interface when leaving; it does not block screenshots or sharing exported files.',
+    'Images and projects are stored locally. The cover hides the interface the moment you leave, but iOS may still take a snapshot in rare cases; it does not block screenshots or sharing exported files.',
   'privacy.scope':
     'The lock hides the app interface only; data stored in the browser is not encrypted.',
   'privacy.unlock': 'Unlock with device authentication',

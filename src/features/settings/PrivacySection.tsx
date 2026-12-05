@@ -10,7 +10,9 @@ import {
   verifyPin,
 } from '@/services/lock';
 import { liveQuery, storage } from '@/services/storage';
-import { Button, TextField, Toggle } from '@/ui';
+import { Button, SelectField, TextField, Toggle } from '@/ui';
+
+const IDLE_MINUTES = [1, 5, 15, 0] as const;
 import { Section } from './Section';
 
 const withoutSecrets = ({
@@ -205,6 +207,19 @@ export function PrivacySection() {
         <p role="alert" className="text-sm text-warning">
           {error}
         </p>
+      ) : null}
+      {settings.privacyLockEnabled ? (
+        <SelectField
+          label={t('privacy.idle.label')}
+          value={String(settings.privacyIdleLockMinutes)}
+          onChange={(value) => {
+            void store.update((s) => ({ ...s, privacyIdleLockMinutes: Number(value) }));
+          }}
+          options={IDLE_MINUTES.map((m) => ({
+            value: String(m),
+            label: m === 0 ? t('privacy.idle.never') : t('privacy.idle.minutes', { count: m }),
+          }))}
+        />
       ) : null}
       <Toggle
         label={t('privacy.hideToggle')}

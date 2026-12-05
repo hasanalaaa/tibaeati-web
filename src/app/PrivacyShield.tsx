@@ -5,6 +5,8 @@ import { verifyDeviceCredential, verifyPin } from '@/services/lock';
 import { Button, TextField } from '@/ui';
 import { useT } from './i18n';
 
+const IDLE_CHECK_MS = 15_000;
+
 /**
  * PrivacyShieldView: covers the app while locked, and (when "hide in switcher" is on) whenever the
  * page is hidden. Leaving the page re-locks. The cover is a modal <dialog>, so it sits above any
@@ -32,28 +34,64 @@ export function PrivacyShield({
     if (settings.privacyLockEnabled) setUnlocked(true);
   }
 
-  useEffect(() => {
-    const leave = () => {
-      setHidden(true);
-      setUnlocked(false);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') leave();
-      else setHidden(false);
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', leave);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pagehide', leave);
-    };
-  }, []);
-
   const { lockCredentialId: credentialId, lockPinHash: pinHash, lockPinSalt: pinSalt } = settings;
   // A lock with no stored secret could never be opened; treat it as off instead of locking out.
   const hasSecret = credentialId !== undefined || (pinHash !== undefined && pinSalt !== undefined);
-  const locked = settings.privacyLockEnabled && hasSecret && !unlocked;
+  const lockOn = settings.privacyLockEnabled && hasSecret;
+  const locked = lockOn && !unlocked;
   const covered = locked || (settings.privacyHideInSwitcher && hidden);
+  const shieldOn = useRef(false);
+  useEffect(() => {
+    shieldOn.current = lockOn || settings.privacyHideInSwitcher;
+  }, [lockOn, settings.privacyHideInSwitcher]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const leave = () => {
+      // A React render may come too late for the app-switcher snapshot; a class does not.
+      if (shieldOn.current) root.classList.add('privacy-cover');
+      setHidden(true);
+      setUnlocked(false);
+    };
+    const back = () => {
+      setHidden(false);
+      // After React has opened the lock cover (state updates flush before the next frame).
+      requestAnimationFrame(() => {
+        root.classList.remove('privacy-cover');
+      });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') leave();
+      else back();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', back);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', back);
+    };
+  }, []);
+
+  // LOCK-2: lock again after the chosen idle time while the app stays open.
+  const idleMinutes = settings.privacyIdleLockMinutes;
+  useEffect(() => {
+    if (!lockOn || !unlocked || idleMinutes <= 0) return;
+    let last = Date.now();
+    const touch = () => {
+      last = Date.now();
+    };
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+    for (const e of events) window.addEventListener(e, touch, { capture: true, passive: true });
+    const timer = window.setInterval(() => {
+      if (Date.now() - last >= idleMinutes * 60_000) setUnlocked(false);
+    }, IDLE_CHECK_MS);
+    return () => {
+      for (const e of events) window.removeEventListener(e, touch, { capture: true });
+      window.clearInterval(timer);
+    };
+  }, [lockOn, unlocked, idleMinutes]);
 
   useEffect(() => {
     const dialog = cover.current;
