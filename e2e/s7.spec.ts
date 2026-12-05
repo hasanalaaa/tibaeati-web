@@ -50,3 +50,40 @@ test.describe('@s7 document studio', () => {
     await expect(page.getByRole('img', { name: /الصفحة 1 من/ })).toBeVisible({ timeout: 15_000 });
   });
 });
+
+test('@s7 DOCS-2 documents are on Home again; a page crops and straightens to any aspect', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openApp(page, '/');
+  await page.getByText('مستندات ومستمسكات أخرى').click();
+  await expect(
+    page.getByRole('heading', { name: 'مستندات ومستمسكات أخرى', level: 1 }),
+  ).toBeVisible();
+  await page
+    .locator('input[type=file][multiple]')
+    .setInputFiles(await imageFile(page, '#64748b', 800, 600));
+  await expect(page.getByText('المستند 1')).toBeVisible();
+  await page.getByRole('button', { name: 'قص وتقويم المستند' }).click();
+  const dialog = page.getByRole('dialog', { name: 'حدّد حواف المستند' });
+  await expect(dialog).toBeVisible({ timeout: 20_000 });
+  await dialog.getByRole('button', { name: 'تطبيق' }).click();
+  await expect(page.getByText(/تم القص والتقويم/)).toBeVisible({ timeout: 20_000 });
+  const types = await page.evaluate(async () =>
+    (
+      await (
+        window as unknown as {
+          __tibaeatiTest: {
+            storage: () => {
+              db: { blobs: { toArray: () => Promise<{ mimeType: string }[]> } };
+            };
+          };
+        }
+      ).__tibaeatiTest
+        .storage()
+        .db.blobs.toArray()
+    ).map((r) => r.mimeType),
+  );
+  expect(types).toContain('image/png');
+  await expect(page.getByRole('img', { name: /الصفحة 1 من 1/ })).toBeVisible({ timeout: 15_000 });
+});

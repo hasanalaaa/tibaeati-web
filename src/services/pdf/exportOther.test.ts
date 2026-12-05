@@ -11,7 +11,12 @@ import { defaultProjectSettings } from '@/domain/models/projectSettings';
 import { PERSONAL_PHOTO_BORDER_WIDTH, PERSONAL_PHOTO_RECTS } from '@/domain/photos/layout';
 import { a4PageSizePoints, mmToPoints } from '@/domain/units';
 import { toPdfRect } from './coords';
-import { exportCalibrationSheetPdf, exportDocumentPdf, exportPersonalPhotosPdf } from './export';
+import {
+  exportCalibrationSheetPdf,
+  exportDocumentPage,
+  exportDocumentPdf,
+  exportPersonalPhotosPdf,
+} from './export';
 import { contains, imageAt, inspectPdf, mmToPdfPoint, solidPng, streamText } from './testPdf';
 
 const mocks = vi.hoisted(() => ({
@@ -191,6 +196,27 @@ describe('DocumentStudioTests (PDF part)', () => {
         Buffer.from(label, 'latin1').toString('hex').toUpperCase(),
       );
     }
+  });
+
+  it('DOCS-2 preview builds only the asked page and reports the whole count', async () => {
+    files.set(
+      'pv.pdf',
+      await sourcePdf([
+        { size: [300, 500], text: 'A' },
+        { size: [600, 400], text: 'B' },
+      ]),
+    );
+    const job: DocumentJob = {
+      ...createDocumentJob('a4'),
+      originalPDFPages: true,
+      pages: [pdfPage('pv.pdf', 1), pdfPage('pv.pdf', 2)],
+    };
+    const second = await exportDocumentPage(job, 'a4', 1, deps);
+    expect([second.pageCount, second.index]).toEqual([2, 1]);
+    const { pages } = await inspectPdf(second.pdf);
+    expect(pages.map((p) => [p.mediaBox.width, p.mediaBox.height])).toEqual([[600, 400]]);
+    // A page index past the end (pages were removed) shows the last page.
+    expect((await exportDocumentPage(job, 'a4', 9, deps)).index).toBe(1);
   });
 
   it('keeps original sizes with mixed page sizes, copies and user rotation', async () => {

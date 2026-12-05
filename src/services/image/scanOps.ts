@@ -23,7 +23,13 @@ import {
   type QualityMetrics,
 } from '@/domain/scan/metrics';
 import { QUALITY_MAX_SIDE, analyzeQuality } from '@/domain/scan/quality';
-import { docWarpSize, lanczosWarp, rectToQuad, type Quad } from '@/domain/scan/perspective';
+import {
+  docWarpSize,
+  freeWarpSize,
+  lanczosWarp,
+  rectToQuad,
+  type Quad,
+} from '@/domain/scan/perspective';
 import { lanczosRotate, type RgbaImage } from '@/domain/scan/resample';
 import type { ScanQualityReport } from '@/domain/scan/quality';
 import { context2d, createCanvas, encode, release } from './canvasOps';
@@ -51,7 +57,8 @@ export type ScanJob =
       readonly blob: Blob;
       /** In fractions of the photo's width and height. */
       readonly quad: Quad;
-      readonly card: { readonly longMM: number; readonly shortMM: number };
+      /** The card template to flatten to; absent = the outline's own aspect (DOCS-2 crop). */
+      readonly card?: { readonly longMM: number; readonly shortMM: number };
     }
   | {
       readonly kind: 'warp';
@@ -180,7 +187,9 @@ export async function executeScan(job: ScanJob): Promise<ScanResult> {
       const [a, b, c, d] = job.quad.map(([x, y]) => [x * img.width, y * img.height] as const);
       if (!a || !b || !c || !d) throw new Error('outline needs four corners');
       const quad: Quad = [a, b, c, d];
-      const size = docWarpSize(quad, img.width, img.height, job.card);
+      const size = job.card
+        ? docWarpSize(quad, img.width, img.height, job.card)
+        : freeWarpSize(quad, img.width, img.height);
       const h = rectToQuad(size.width, size.height, quad);
       if (!h) throw new Error('degenerate outline');
       return encodePng(lanczosWarp(img, size.width, size.height, h, size.shrink));

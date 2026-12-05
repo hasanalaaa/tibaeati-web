@@ -1,6 +1,8 @@
 import {
   applyHomography,
   docWarpSize,
+  freeWarpSize,
+  FREE_WARP_MAX_LONG,
   lanczosWarp,
   rectToQuad,
   rectifiedAspect,
@@ -109,5 +111,26 @@ describe('docWarpSize', () => {
     ];
     const size = docWarpSize(upright, 400, 600, card);
     expect(size.height).toBeGreaterThan(size.width);
+  });
+});
+
+describe('freeWarpSize (DOCS-2 crop)', () => {
+  it("keeps the outline's own aspect and the photo's detail, capped on the long side", () => {
+    const flat: Quad = [
+      [100, 100],
+      [400, 100],
+      [400, 300],
+      [100, 300],
+    ];
+    expect(freeWarpSize(flat, 1000, 750)).toEqual({ width: 300, height: 200, shrink: 1 });
+    const tall: Quad = [
+      [0, 0],
+      [3000, 0],
+      [3000, 6000],
+      [0, 6000],
+    ];
+    const capped = freeWarpSize(tall, 3000, 6000);
+    expect([capped.width, capped.height]).toEqual([FREE_WARP_MAX_LONG / 2, FREE_WARP_MAX_LONG]);
+    expect(capped.shrink).toBeCloseTo(6000 / FREE_WARP_MAX_LONG, 6);
   });
 });

@@ -5,7 +5,7 @@ import { I18nProvider } from '@/app/i18n';
 import { HomeScreen } from './HomeScreen';
 
 describe('HomeScreen', () => {
-  it('renders the five modes and the scanned-file section as links in Arabic by default', () => {
+  it('renders the six modes and the scanned-file section as links in Arabic by default', () => {
     localStorage.clear();
     const { hook } = memoryLocation({ path: '/' });
     render(
@@ -15,12 +15,16 @@ describe('HomeScreen', () => {
         </Router>
       </I18nProvider>,
     );
-    expect(screen.getAllByRole('link')).toHaveLength(6);
+    expect(screen.getAllByRole('link')).toHaveLength(7);
     expect(screen.getByRole('link', { name: /ملف ممسوح ضوئياً/ })).toHaveAttribute(
       'href',
       '/scanned',
     );
-    expect(screen.queryByText('مستندات ومستمسكات أخرى')).toBeNull();
+    // DOCS-2: the owner brought documents back to Home (2026-12-05).
+    expect(screen.getByRole('link', { name: /مستندات ومستمسكات أخرى/ })).toHaveAttribute(
+      'href',
+      '/mode/documents',
+    );
     expect(screen.getByRole('link', { name: /البطاقة الموحدة/ })).toHaveAttribute(
       'href',
       '/mode/unifiedOnly',

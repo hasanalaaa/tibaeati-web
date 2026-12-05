@@ -316,13 +316,19 @@ export function findDocument(blob: Blob, aspect: number): Promise<DocOutline> {
   return enqueue<DocOutline>({ kind: 'scan', job: { kind: 'docQuad', blob, aspect } });
 }
 
-/** DOCSCAN: the card inside `quad` flattened to the template's size, as a lossless PNG. */
+/**
+ * DOCSCAN: the card inside `quad` flattened to the template's size, as a lossless PNG. Without a
+ * card (DOCS-2) the outline keeps its own aspect: a free crop that also straightens.
+ */
 export function flattenDocument(
   blob: Blob,
   quad: Quad,
-  card: { readonly longMM: number; readonly shortMM: number },
+  card?: { readonly longMM: number; readonly shortMM: number },
 ): Promise<Blob> {
-  return enqueue<Blob>({ kind: 'scan', job: { kind: 'docWarp', blob, quad, card } });
+  return enqueue<Blob>({
+    kind: 'scan',
+    job: { kind: 'docWarp', blob, quad, ...(card ? { card } : {}) },
+  });
 }
 
 /** Stored images are immutable, so the grade is cached per file name (Swift caps 400 entries). */

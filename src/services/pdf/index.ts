@@ -1,5 +1,6 @@
 export {
   exportCalibrationSheetPdf,
+  exportDocumentPage,
   exportDocumentPdf,
   exportPersonalPhotosPdf,
   exportProjectPdf,

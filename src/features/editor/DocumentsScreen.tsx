@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { useT } from '@/app/i18n';
 import { markBusy } from '@/services/busy';
@@ -6,6 +6,7 @@ import type { MessageKey } from '@/app/i18n';
 import { formatFixed } from '@/domain/format';
 import { DocumentLayoutError } from '@/domain/documents/layout';
 import { randomId } from '@/domain/ids';
+import { orderCorners } from '@/domain/scan/docQuad';
 import { DEFAULT_PLACEMENT } from '@/domain/models/cardImagePlacement';
 import {
   DOCUMENT_TEMPLATES,
@@ -15,18 +16,31 @@ import {
 import type { DocumentJob, DocumentPage, DocumentTemplate } from '@/domain/models/documentJob';
 import { PAPER_SIZES, PAPER_SIZE_IDS } from '@/domain/models/projectSettings';
 import type { PaperSizeOption } from '@/domain/models/projectSettings';
+import { findDocument, flattenDocument, type DocOutline } from '@/services/image';
 import {
   MAX_IMPORTED_PDF_PAGES,
+  exportDocumentPage,
   exportDocumentPdf,
   renderPdfPage,
   validatePdf,
 } from '@/services/pdf';
 import { printPdf, saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
-import { Button, Card, IconButton, NumberField, Screen, SelectField, Toggle, useToast } from '@/ui';
+import {
+  Button,
+  Card,
+  IconButton,
+  NumberField,
+  QuadEditor,
+  Screen,
+  SelectField,
+  Toggle,
+  useToast,
+} from '@/ui';
 import { AdjustSheet } from './AdjustSheet';
 import { FileButton } from './CardViews';
 import { NamePanel } from './EditorPanels';
+import { outlineUnits } from './scanOutline';
 import { errorText } from './useProjectEditor';
 import type { ProjectEditor } from './useProjectEditor';
 
@@ -64,11 +78,28 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
   useEffect(() => (busy === undefined ? undefined : markBusy()), [busy]);
   const [previewPage, setPreviewPage] = useState(0);
   const [preview, setPreview] = useState<
-    | { url: string; count: number; pdf: Blob; key: string }
+    | { url: string; count: number; page: number; key: string }
     | { error: string; key: string }
     | undefined
   >(undefined);
   const [editing, setEditing] = useState<string | undefined>(undefined);
+  /** DOCS-2: an image page whose document edges are being marked (scan or crop). */
+  const [outlining, setOutlining] = useState<
+    | {
+        readonly pageId: string;
+        readonly fileName: string;
+        readonly blob: Blob;
+        readonly url: string;
+        readonly outline: DocOutline;
+      }
+    | undefined
+  >(undefined);
+  const closeOutline = useCallback(() => {
+    setOutlining((o) => {
+      if (o) URL.revokeObjectURL(o.url);
+      return undefined;
+    });
+  }, []);
 
   const job: DocumentJob = state?.project.documentJob ?? createDocumentJob('a4');
   const paper: PaperSizeOption = state?.project.settings.paperSize ?? 'a4';
@@ -79,23 +110,33 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
         ? t(`mode.${state.project.mode}.title`)
         : '';
   const key = useMemo(() => JSON.stringify([job, paper]), [job, paper]);
+  // A crop finishes after a few seconds; it must land on the job as it is then, not as it was.
+  const latestJob = useRef(job);
+  useEffect(() => {
+    latestJob.current = job;
+  });
 
-  // Preview = the real export, rasterised: exactly what will print, including every error.
+  // Preview = the real export of the visible page only, rasterised: exactly what will print.
   useEffect(() => {
     if (job.pages.length === 0) return;
     const run = new AbortController();
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const pdf = await exportDocumentPdf(job, paper, {
+          const one = await exportDocumentPage(job, paper, previewPage, {
             loadBlob: (name) => storage().blobs.get(name),
             signal: run.signal,
           });
-          const page = await renderPdfPage(pdf, previewPage);
+          const page = await renderPdfPage(one.pdf, 0);
           if (run.signal.aborted) return;
           setPreview((old) => {
             if (old && 'url' in old) URL.revokeObjectURL(old.url);
-            return { url: URL.createObjectURL(page.png), count: page.pageCount, pdf, key };
+            return {
+              url: URL.createObjectURL(page.png),
+              count: one.pageCount,
+              page: one.index,
+              key,
+            };
           });
         } catch (error) {
           if (run.signal.aborted) return;
@@ -121,6 +162,9 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
   const size = documentJobSizeMM(job);
   const current = preview?.key === key ? preview : undefined;
   const pageCount = current && 'count' in current ? current.count : 0;
+  const shownPage = current && 'page' in current ? current.page : previewPage;
+  const longMM = Math.max(size.width, size.height);
+  const units = outlining ? outlineUnits(outlining.outline, longMM) : undefined;
 
   const setJob = (next: Partial<DocumentJob>, coalesce?: string) => {
     dispatch({
@@ -141,28 +185,93 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
   });
 
   const room = MAX_IMPORTED_PDF_PAGES - job.pages.length;
-  const addImages = async (files: File[]) => {
+  const addImages = async (files: File[]): Promise<DocumentPage[]> => {
     if (files.length > room) {
       toast.show(t('docs.limit.sourcePages'));
-      return;
+      return [];
     }
     setBusy('import');
     try {
       const result = await editor.importFiles(files);
       if (result.storageFull) toast.show(t('appError.storageFull'));
       else if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));
-      if (result.images.length > 0) {
-        setPages([
-          ...job.pages,
-          // A PDF can expand into more pages than the files counted against `room`.
-          ...result.images
-            .slice(0, room)
-            .map((img) => newPage({ kind: 'image', fileName: img.fileName })),
-        ]);
-      }
+      // A PDF can expand into more pages than the files counted against `room`.
+      const added = result.images
+        .slice(0, room)
+        .map((img) => newPage({ kind: 'image', fileName: img.fileName }));
+      if (added.length > 0) setPages([...job.pages, ...added]);
+      return added;
     } finally {
       setBusy(undefined);
     }
+  };
+
+  /** DOCS-2: find the document in `blob` and let the user confirm or move its four corners. */
+  const outlinePage = async (pageId: string, fileName: string, blob: Blob) => {
+    const outline = await findDocument(blob, size.width / size.height).catch(() => undefined);
+    if (!outline) {
+      toast.show(t('docs.crop.failed'));
+      return;
+    }
+    setOutlining((old) => {
+      if (old) URL.revokeObjectURL(old.url);
+      return { pageId, fileName, blob, url: URL.createObjectURL(blob), outline };
+    });
+  };
+  const scan = async (files: File[]) => {
+    const photo = files[0];
+    // The photo goes in as taken; the straightened page replaces it, one undo away.
+    const page = (await addImages(files.slice(0, 1)))[0];
+    if (photo && page?.source.kind === 'image') {
+      await outlinePage(page.id, page.source.fileName, photo);
+    }
+  };
+  const cropPage = async (page: DocumentPage) => {
+    if (page.source.kind !== 'image') return;
+    const blob = await storage().blobs.get(page.source.fileName);
+    if (blob) await outlinePage(page.id, page.source.fileName, blob);
+    else toast.show(t('appError.missingImage', { fileName: page.source.fileName }));
+  };
+  const applyOutline = (corners: readonly (readonly [number, number])[]) => {
+    const target = outlining;
+    const scale = units;
+    closeOutline();
+    if (!target || !scale) return;
+    const quad = orderCorners(
+      corners.map(([x, y]) => [x / scale.width, y / scale.height] as const),
+    );
+    toast.show(t('docs.crop.working'));
+    void flattenDocument(target.blob, quad)
+      .then((png) => editor.importFiles([new File([png], 'document.png', { type: 'image/png' })]))
+      .then((result) => {
+        if (result.storageFull) toast.show(t('appError.storageFull'));
+        const image = result.images[0];
+        const now = latestJob.current;
+        const still = now.pages.find((p) => p.id === target.pageId);
+        // The page was removed or replaced meanwhile: keep what the user has now.
+        if (!image || still?.source.kind !== 'image' || still.source.fileName !== target.fileName) {
+          return;
+        }
+        dispatch({
+          type: 'setDocumentJob',
+          job: {
+            ...now,
+            pages: now.pages.map((p) =>
+              p.id === target.pageId
+                ? {
+                    ...p,
+                    source: { kind: 'image', fileName: image.fileName },
+                    placement: DEFAULT_PLACEMENT,
+                  }
+                : p,
+            ),
+          },
+        });
+        toast.show(t('docs.crop.done'));
+      })
+      .catch(() => {
+        toast.show(t('docs.crop.failed'));
+      });
   };
   const addPdf = async (files: File[]) => {
     const file = files[0];
@@ -194,12 +303,9 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
     setBusy('export');
     try {
       await editor.saveNow();
-      const pdf =
-        current && 'pdf' in current
-          ? current.pdf
-          : await exportDocumentPdf(job, paper, {
-              loadBlob: (name) => storage().blobs.get(name),
-            });
+      const pdf = await exportDocumentPdf(job, paper, {
+        loadBlob: (name) => storage().blobs.get(name),
+      });
       const fileName = `${title}.pdf`;
       if (kind === 'pdf') await saveFile(pdf, fileName);
       else await printPdf(pdf, fileName);
@@ -416,7 +522,7 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
                 capture="environment"
                 variant="secondary"
                 onFiles={(f) => {
-                  if (!busy) void addImages(f);
+                  if (!busy) void scan(f);
                 }}
               />
             </div>
@@ -433,6 +539,14 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
                   </span>
                   {page.source.kind === 'image' ? (
                     <>
+                      <IconButton
+                        label={t('docs.crop')}
+                        onClick={() => {
+                          void cropPage(page);
+                        }}
+                      >
+                        <Icon d="M7 3v14h14M3 7h14v14" />
+                      </IconButton>
                       <Toggle
                         label={t('docs.fillFrame')}
                         checked={page.fillFrame}
@@ -505,7 +619,7 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
           ) : current ? (
             <img
               src={current.url}
-              alt={t('docs.preview.page', { n: previewPage + 1, total: pageCount })}
+              alt={t('docs.preview.page', { n: shownPage + 1, total: pageCount })}
               className="mx-auto max-h-[480px] w-auto bg-white shadow-md ring-1 ring-border"
             />
           ) : (
@@ -515,19 +629,19 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
             <div className="flex items-center justify-between gap-2">
               <Button
                 variant="secondary"
-                disabled={previewPage === 0}
+                disabled={shownPage === 0}
                 onClick={() => {
-                  setPreviewPage((p) => Math.max(0, p - 1));
+                  setPreviewPage(Math.max(0, shownPage - 1));
                 }}
               >
                 ‹
               </Button>
-              <span>{t('docs.preview.page', { n: previewPage + 1, total: pageCount })}</span>
+              <span>{t('docs.preview.page', { n: shownPage + 1, total: pageCount })}</span>
               <Button
                 variant="secondary"
-                disabled={previewPage >= pageCount - 1}
+                disabled={shownPage >= pageCount - 1}
                 onClick={() => {
-                  setPreviewPage((p) => Math.min(pageCount - 1, p + 1));
+                  setPreviewPage(Math.min(pageCount - 1, shownPage + 1));
                 }}
               >
                 ›
@@ -549,6 +663,29 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
         </div>
       </div>
 
+      {outlining && units ? (
+        <QuadEditor
+          open
+          single
+          title={t('docs.crop.title')}
+          imageUrl={outlining.url}
+          widthMM={units.width}
+          heightMM={units.height}
+          boxes={[{ corners: units.corners, edited: !outlining.outline.detected }]}
+          label={(labelKey, params) =>
+            labelKey === 'status.box' || labelKey === 'status.none'
+              ? t('docs.crop.status')
+              : labelKey === 'status.corner'
+                ? t('editor.scan.status.corner', params)
+                : t(`scanned.edit.${labelKey}`, params)
+          }
+          onClose={closeOutline}
+          onApply={([box]) => {
+            if (box) applyOutline(box.corners);
+            else closeOutline();
+          }}
+        />
+      ) : null}
       <AdjustSheet
         key={editing ?? 'closed'}
         open={editingFile !== undefined}

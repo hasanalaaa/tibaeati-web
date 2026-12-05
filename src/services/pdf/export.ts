@@ -165,6 +165,28 @@ export async function exportDocumentPdf(
   paper: PaperSizeOption,
   deps: ExportDeps,
 ): Promise<Blob> {
+  return (await buildDocumentPdf(job, paper, deps)).pdf;
+}
+
+/**
+ * DOCS-2: only page `index` (clamped) of the document export, for the preview, so an edit does
+ * not re-embed every page. `pageCount` and `index` describe the whole export.
+ */
+export function exportDocumentPage(
+  job: DocumentJob,
+  paper: PaperSizeOption,
+  index: number,
+  deps: ExportDeps,
+): Promise<{ pdf: Blob; pageCount: number; index: number }> {
+  return buildDocumentPdf(job, paper, deps, index);
+}
+
+async function buildDocumentPdf(
+  job: DocumentJob,
+  paper: PaperSizeOption,
+  deps: ExportDeps,
+  only?: number,
+): Promise<{ pdf: Blob; pageCount: number; index: number }> {
   const sources = new Map<string, PDFDocument>();
   for (const fileName of new Set(documentPdfFileNames(job))) {
     deps.signal?.throwIfAborted();
@@ -187,11 +209,12 @@ export async function exportDocumentPdf(
     subject: 'Actual-size document copies. Print at 100%.',
   });
   const writer = new PdfWriter(doc, deps, { dpi: MAXIMUM_EXPORTED_IMAGE_DPI }, sources);
+  const pick = only === undefined ? undefined : Math.min(Math.max(0, only), plan.pages.length - 1);
   for (const [index, slots] of plan.pages.entries()) {
     const size = plan.sizes[index];
-    if (!size) continue;
+    if (!size || (pick !== undefined && index !== pick)) continue;
     await writer.addPage(size, documentPageOps(job, slots, size));
     deps.onProgress?.(index + 1, plan.pages.length);
   }
-  return savePdf(doc);
+  return { pdf: await savePdf(doc), pageCount: plan.pages.length, index: pick ?? 0 };
 }

@@ -132,6 +132,33 @@ export function docWarpSize(
   };
 }
 
+/** Long-side cap of a free-aspect warp, in output pixels. */
+export const FREE_WARP_MAX_LONG = 4_000;
+
+/**
+ * DOCS-2 free-aspect crop: the outlined rectangle at its own true aspect and at the photo's own
+ * detail. ponytail: capped at FREE_WARP_MAX_LONG px in one pass; tile the warp if a page needs more.
+ */
+export function freeWarpSize(
+  quad: Quad,
+  imageWidth: number,
+  imageHeight: number,
+): { width: number; height: number; shrink: number } {
+  const [tl, tr, br, bl] = quad;
+  const photoLong = Math.max(
+    (dist(tl, tr) + dist(bl, br)) / 2,
+    (dist(tl, bl) + dist(tr, br)) / 2,
+    1,
+  );
+  const long = Math.max(1, Math.round(Math.min(photoLong, FREE_WARP_MAX_LONG)));
+  const aspect = rectifiedAspect(quad, imageWidth, imageHeight);
+  return {
+    width: aspect >= 1 ? long : Math.max(1, Math.round(long * aspect)),
+    height: aspect >= 1 ? Math.max(1, Math.round(long / aspect)) : long,
+    shrink: photoLong / long,
+  };
+}
+
 // ---- Lanczos-3 perspective warp ----
 
 const A = 3;

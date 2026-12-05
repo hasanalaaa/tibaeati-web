@@ -11,17 +11,9 @@ import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
 import { orderCorners } from '@/domain/scan/docQuad';
 import { findDocument, flattenDocument, type DocOutline } from '@/services/image';
 import { cropToLoneCard, type ExtractedCard } from '@/services/scan';
-import {
-  Button,
-  ConfirmDialog,
-  IconButton,
-  Popover,
-  QuadEditor,
-  Screen,
-  useToast,
-  type Corners,
-} from '@/ui';
+import { Button, ConfirmDialog, IconButton, Popover, QuadEditor, Screen, useToast } from '@/ui';
 import { AdjustSheet } from './AdjustSheet';
+import { outlineUnits } from './scanOutline';
 import { BatchSheet } from './BatchSheet';
 import { EnhanceSheet } from './EnhanceSheet';
 import { DuplexCard, FileButton, imageFiles } from './CardViews';
@@ -79,19 +71,6 @@ function writePendingScan(pending: PendingScan | undefined): void {
   } catch {
     // Private mode or blocked storage: only the resume-after-reload convenience is lost.
   }
-}
-
-/** The outline in editor units: the photo scaled so the card is about its real size in mm. */
-function outlineUnits(outline: DocOutline, longMM: number) {
-  type P = readonly [number, number];
-  const square = ([x, y]: P): P => [x, y / outline.aspect];
-  const [tl, tr, br, bl] = outline.quad.map(square) as unknown as Corners;
-  const d = (p: P, q: P) => Math.hypot(q[0] - p[0], q[1] - p[1]);
-  const long = Math.max((d(tl, tr) + d(bl, br)) / 2, (d(tl, bl) + d(tr, br)) / 2);
-  const scale = longMM / Math.max(long, 1e-6);
-  const units = ([x, y]: P): P => [x * scale, y * scale];
-  const corners: Corners = [units(tl), units(tr), units(br), units(bl)];
-  return { width: scale, height: scale / outline.aspect, corners };
 }
 
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);

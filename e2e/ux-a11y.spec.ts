@@ -81,6 +81,7 @@ for (const language of ['ar', 'en'] as const) {
         '/',
         '/library',
         '/scanned',
+        '/mode/documents',
         '/settings',
         '/printers',
         `/printers/${printerId}/calibration`,
