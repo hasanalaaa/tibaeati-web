@@ -320,6 +320,26 @@ describe('backup', () => {
     expect(await s.db.blobs.count()).toBe(0);
   });
 
+  it('SEC-2 fuzz: a damaged backup restores or fails as invalidBackup, never otherwise', async () => {
+    const { s } = await seeded();
+    const zip = new Uint8Array(await (await backupOf(s).exportAll()).arrayBuffer());
+    let seed = 20_261_205;
+    const random = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed / 2_147_483_648;
+    };
+    for (let i = 0; i < 60; i += 1) {
+      const damaged = zip.slice(0, i % 3 === 0 ? Math.floor(random() * zip.length) : zip.length);
+      for (let f = 0; f < 1 + Math.floor(random() * 8); f += 1) {
+        const at = Math.floor(random() * damaged.length);
+        damaged[at] = Math.floor(random() * 256);
+      }
+      const code = await codeOf(backupOf(s).importAll(new Blob([damaged]), { mode: 'merge' }));
+      // Any DomainError is a clean refusal; a TypeError or RangeError would be a parser bug.
+      expect(code ?? '').not.toMatch(/^other:/);
+    }
+  });
+
   it('rejects garbage, a bad manifest and an invalid project; writes nothing', async () => {
     const { s } = await seeded();
     const b = backupOf(s);

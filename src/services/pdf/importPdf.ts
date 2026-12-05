@@ -15,18 +15,20 @@ export async function validatePdf(file: Blob): Promise<number> {
   const invalid = () =>
     new DomainError({ code: 'invalidProject', reason: { key: 'docs.error.invalidPdf' } });
   if (file.size === 0 || file.size > MAX_IMPORTED_PDF_BYTES) throw invalid();
-  let doc: PDFDocument;
+  const bytes = await file.arrayBuffer();
+  // SEC-2 fuzzing: a damaged file can also break page lookup after a successful load, so the
+  // whole inspection is one refusal boundary.
   try {
-    doc = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const count = doc.getPageCount();
+    if (count < 1 || count > MAX_IMPORTED_PDF_PAGES) throw invalid();
+    for (const page of doc.getPages()) {
+      const { width, height } = page.getMediaBox();
+      const ok = [width, height].every((v) => Number.isFinite(v) && v > 0 && v <= MAX_PAGE_POINTS);
+      if (!ok) throw invalid();
+    }
+    return count;
   } catch {
     throw invalid();
   }
-  const count = doc.getPageCount();
-  if (count < 1 || count > MAX_IMPORTED_PDF_PAGES) throw invalid();
-  for (const page of doc.getPages()) {
-    const { width, height } = page.getMediaBox();
-    const ok = [width, height].every((v) => Number.isFinite(v) && v > 0 && v <= MAX_PAGE_POINTS);
-    if (!ok) throw invalid();
-  }
-  return count;
 }

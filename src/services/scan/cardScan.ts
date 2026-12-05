@@ -18,7 +18,7 @@ import {
   warpCard,
 } from '@/services/image';
 import { MAX_DECODE_PIXELS, fitScale } from '@/services/image/budget';
-import { openPdf, validatePdf } from '@/services/pdf';
+import { bounded, openPdf, validatePdf } from '@/services/pdf';
 import { pdfNativeDpi } from '@/services/pdf/nativeDpi';
 import type { ExportFile } from '@/services/print';
 
@@ -127,7 +127,10 @@ async function pdfPages(file: File): Promise<{ pages: PageSource[]; close: () =>
         canvas.width = region.width;
         canvas.height = region.height;
         try {
-          await page.render({ canvas, viewport }).promise;
+          const task = page.render({ canvas, viewport });
+          await bounded(task.promise, () => {
+            task.cancel();
+          });
         } catch (error) {
           release(canvas);
           throw error;

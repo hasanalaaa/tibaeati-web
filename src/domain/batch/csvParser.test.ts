@@ -125,3 +125,49 @@ describe('pasted rows (BATCH-2)', () => {
     expect(parsePasted('a;b\n1;2').rows[0]?.b).toBe('2');
   });
 });
+
+/** SEC-2: seeded fuzzing; the same inputs every run. */
+function mulberry32(seed: number) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+describe('SEC-2 CSV/TSV fuzz', () => {
+  const ALPHABET = ['a', 'ب', '"', ',', ';', '\t', '\n', '\r', '﻿', ' ', '=', '__proto__', '1'];
+  it('either parses or fails with BatchCSVError, never anything else', () => {
+    const random = mulberry32(20261205);
+    for (let i = 0; i < 2_000; i += 1) {
+      const length = Math.floor(random() * 120);
+      let input = '';
+      for (let c = 0; c < length; c += 1)
+        input += ALPHABET[Math.floor(random() * ALPHABET.length)] ?? '';
+      for (const run of [() => parse(input), () => parsePasted(input)]) {
+        try {
+          const table = run();
+          for (const row of table.rows) expect(Object.getPrototypeOf(row)).toBeNull();
+        } catch (error) {
+          expect(error, JSON.stringify(input)).toBeInstanceOf(BatchCSVError);
+        }
+      }
+    }
+  });
+
+  it('rejects random bytes as data without throwing anything unexpected', () => {
+    const random = mulberry32(7);
+    for (let i = 0; i < 300; i += 1) {
+      const bytes = Uint8Array.from({ length: Math.floor(random() * 200) }, () =>
+        Math.floor(random() * 256),
+      );
+      try {
+        parseData(bytes);
+      } catch (error) {
+        expect(error).toBeInstanceOf(BatchCSVError);
+      }
+    }
+  });
+});
