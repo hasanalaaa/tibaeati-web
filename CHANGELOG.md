@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.7.0 — 2026-12-05
+
+Output and polish (plan v1.1, phase P4).
+
+- Backups can be encrypted with a passphrase (Settings → Backup). Without the passphrase the file
+  cannot be opened, and a forgotten passphrase cannot be recovered. Old plain backups still import.
+  Restoring now reads the file twice in small steps instead of holding every image in memory.
+- Documents and other IDs are back on the home screen. A camera scan finds the page edges, and any
+  image page can be cropped and straightened from its four corners. The preview builds only the page
+  you are looking at.
+- Paste rows straight from Excel, Google Sheets or Numbers into a batch, see any row before
+  generating, and get a list of rows with blank fields.
+- New preflight checks with one-tap fixes: a picture in the wrong shape (rotate), the same picture on
+  both sides, artwork moved past the cut, and text too close to the cut.
+- Colour: print a one-page tone strip, pick the best-looking cell, and every later print on that
+  printer and paper uses it.
+- Privacy: the app is covered at once when you leave it, and locks itself after 1, 5 or 15 idle
+  minutes (iOS may still keep a snapshot in rare cases).
+- Exports: a JPEG that already fits its slot goes into the PDF untouched, PNG art stays lossless, the
+  preview tells you the real PNG resolution, and the PDF title is always "Tibaeati".
+- Arabic text in printed overlays keeps its marks inside the box, numbers use Latin digits, and every
+  screen passes an accessibility audit in both languages and themes.
+- Safer file opening: PDFs are opened with time and size limits, and damaged files are refused cleanly.
+
+Not done yet: memory measurement on the oldest supported iPhone and splitting very large exports into
+parts (both wait for the device check).
+
 ## 1.6.0 — 2026-12-05
 
 Measurement (plan v1.1, phase P3).

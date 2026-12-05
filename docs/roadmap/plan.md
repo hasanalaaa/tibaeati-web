@@ -122,7 +122,7 @@ qrcode-generator, vite-plugin-pwa (`injectManifest`).
 | ✗ Card placement has **no rotation**: `{scale, offsetX, offsetY}` only | `domain/models/cardImagePlacement.ts` |
 | ✗ `swapSides` and `duplicateCard` exist only as reducer cases, no UI | `features/editor/model/editorState.ts:212-240` |
 | ✗ Documents image crop **exists** (`fillFrame` + adjust sheet); free-aspect and PDF-page crop do not | `DocumentsScreen.tsx` |
-| ✗ Documents mode is hidden from Home (owner decision) | `features/home/HomeScreen.tsx:8` |
+| ✓ Documents mode is on Home again (owner decision 2026-12-05, DOCS-2) | `features/home/HomeScreen.tsx` |
 | ✗ 22 printer profiles, not ~23 | `domain/printers/profiles.ts:21-44` |
 | ✗ `MAXIMUM_STORED_IMAGE_DIMENSION` is declared and unused | `domain/constants.ts` |
 | PDF artwork is always JPEG | `services/pdf/writer.ts` |
@@ -420,7 +420,7 @@ No pixel edge-density rule.
 
 ### 5.17 DOCS — documents and passport
 
-Mode is hidden from Home by owner decision (§9 asks whether it returns). If kept: DOCSCAN as import,
+The owner returned the mode to Home (2026-12-05, answer to §9.3). Kept, so: DOCSCAN as import,
 preview renders only the visible page (not the whole PDF per edit), free-aspect crop. MRZ position is
 a quality cue only; never read or stored.
 
@@ -545,7 +545,8 @@ P0's baseline report and recorded in status.md with the reason.
 1. Which devices count as "oldest supported" (iPhone model, Android model)? They anchor every
    performance number.
 2. Which printers do you and your users have, and which print one side only (manual duplex)?
-3. Documents mode is hidden from Home: return it, keep it reachable elsewhere, or retire it?
+3. ~~Documents mode is hidden from Home: return it, keep it reachable elsewhere, or retire it?~~
+   Answered 2026-12-05: return it to Home (DOCS-2).
 4. Can you borrow 2 other phones/scanners for the corpus (files stay on your Mac)?
 5. Phase order after P1, if time is short.
 

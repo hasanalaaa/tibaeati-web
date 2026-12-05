@@ -2,7 +2,7 @@
 
 Source of truth for item state. Plan: [plan.md](plan.md) (v1.1). Triage: [review-log.md](review-log.md).
 States: `proposed → accepted → in-progress → done`, or `rejected` / `deferred` / `killed` (with reason).
-Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 ("start working now"); phase H shipped as 1.2.1, P0 as 1.3.0, P1 as 1.4.0, P2 as 1.5.0, P3 as 1.6.0 (owner tasks left: print the new calibration sheet on 2 printers and measure with a steel ruler (§5.12 proof); label 20 scans for the holdout; label card photos to tune quality@2 and measure DOCSCAN acceptance).
+Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 ("start working now"); phase H shipped as 1.2.1, P0 as 1.3.0, P1 as 1.4.0, P2 as 1.5.0, P3 as 1.6.0, P4 as 1.7.0 (owner tasks left: print the new calibration sheet on 2 printers and measure with a steel ruler (§5.12 proof); label 20 scans for the holdout; label card photos to tune quality@2 and measure DOCSCAN acceptance).
 
 | ID | Title | Phase | State | Commits | Baseline → result | Notes |
 |---|---|---|---|---|---|---|
@@ -40,14 +40,14 @@ Only one item is `in-progress` at a time. The owner accepted v1.1 on 2026-11-29 
 | VER-2 | Drift in paper frame, multi-sheet, deadband | P3 | done | 0df0ec9 | One photo pair vs nominal frame → back − mirrored front per sheet (per-axis fit, RMS gate 0.5 mm, scaled-print gate), ≥ 2 sheets averaged, 75 % applied, deadband max(0.3 mm, 2 × spread), per-printer history (engine ver-2); reprint closes the loop exactly in unit tests; e2e s9 (photo + duplex PDF) | T02, T06, T07 |
 | PRN-AREA | Measured printable area | P3 | done | aa1e8b2 | No notion of unprintable margins → per-printer top/right/bottom/left read off the edge rulers, preview preflight warns when a card's trim box reaches into them; unit + e2e s5. Editor preflight does not read them yet | |
 | FACE-2 | Classical face hints | P3 | done | 75f91e3 | Framing only where FaceDetector exists → skin-blob face (YCbCr) everywhere, hints for face size, head cut, busy background (upper corners only), side shadow; unit + e2e s6. Not done: eye-line roll (needs landmarks; no model per F5) | T53 |
-| EXP-2 | Measure memory; multi-part; lossless; format contract | P4 | proposed | | | T58, T59 |
-| COLOR | Visual print-and-pick strip | P4 | proposed | | | T69 |
-| PRE-2 | Overlay-based preflight rules | P4 | proposed | | | T67 |
-| BATCH-2 | Paste from Excel/Sheets | P4 | proposed | | | T70 |
-| DATA-1 | Chunked encrypted backup + streaming restore | P4 | proposed | | | T16, T80 |
-| DOCS-2 | Documents preview + crop (if mode kept) | P4 | proposed | | | T79 |
-| LOCK-2 | Synchronous privacy cover, idle lock | P4 | proposed | | | T78 |
-| UX-2 | Arabic text bounds, Latin digits, axe audit | P4 | proposed | | | T77 |
-| SEC-2 | Fuzzing, PDF bounds, journal ids | P4 | proposed | | | T75 |
+| EXP-2 | Measure memory; multi-part; lossless; format contract | P4 | done (partial) | ecf7eb4 | A JPEG re-encoded on every export, PNG pages at an unstated dpi, project name in PDF metadata → an upright JPEG already in its slot's shape is embedded as its own bytes, PNG sources stay lossless, the preview states the real PNG dpi, PDF title always 'Tibaeati'; unit tests. Not done: memory measurement on the oldest iPhone and multi-part output (need the device check, §9.1) | T58, T59 |
+| COLOR | Visual print-and-pick strip | P4 | done | 86248f0 | No tone control → one-page strip (5 tone rows × warm/neutral/cool), the user picks the best cell per printer and paper; curves keep paper white and black fixed; applied to PDF and PNG exports; unit + e2e s5 | T69 |
+| PRE-2 | Overlay-based preflight rules | P4 | done | cc93812 | No shape or duplicate checks → aspect mismatch (rotate fix), same image on both sides (by name or SHA-256), artwork panned/zoomed past the cut, overlays near the cut with a thin safe area; each with a one-tap fix as one undo step; unit + e2e p1-turns | T67 |
+| BATCH-2 | Paste from Excel/Sheets | P4 | done | 9a2b940 | CSV only → paste box (tab-separated, quoted newlines), live preview of row N, rows with a blank used column listed before generating, over-long tokens broken by character; unit + e2e | T70 |
+| DATA-1 | Chunked encrypted backup + streaming restore | P4 | done | ae17712 | Plain ZIP only, restore held every file in memory (up to 1.5 GiB) → optional passphrase backup (PBKDF2-SHA256 600 000 → AES-GCM-256, 4 MiB chunks, index + final flag + header in AAD; Blob parts); restore validates every entry in a first streamed pass and writes files in ~32 MiB batches in a second; plain v1 still imports; iOS size note in Settings; unit (round trip, sizes, tamper/reorder/truncate/header) + e2e h1 on both engines | T16, T80 |
+| DOCS-2 | Documents preview + crop (if mode kept) | P4 | done | da35e80 | Owner decision 2026-12-05: the mode returns to Home. Preview rebuilt the whole PDF per edit → only the visible page is exported and rendered; camera scan runs DOCSCAN; any image page crops and straightens from four corners at any aspect (≤ 4000 px long side); unit + e2e s7, axe on /mode/documents | T79 |
+| LOCK-2 | Synchronous privacy cover, idle lock | P4 | done | c39b1df | Cover painted by React after the switcher snapshot → DOM class set synchronously on visibilitychange/pagehide; idle lock after 1/5/15 min (default 5); UI says iOS may still snapshot rarely; e2e s10 | T78 |
+| UX-2 | Arabic text bounds, Latin digits, axe audit | P4 | done | 289dbf1 | Text boxes from advance width (diacritics clipped), locale digits, no audit → boxes from glyph bounds, Latin digits everywhere, axe WCAG 2.2 AA clean on 11 routes × ar/en × light/dark, 44 px targets; light-theme contrast fixed; print-shop marks under a disclosure; e2e ux-a11y | T77 |
+| SEC-2 | Fuzzing, PDF bounds, journal ids | P4 | done | d27ac30, ecf7eb4 | pdf.js work unbounded, no fuzzing → open and renders cancelled after 30 s or on abort, embedded images over 50 MP skipped; seeded fuzz over CSV/TSV, backups and PDFs (found and fixed a TypeError leak); journal checked: ids and the project's own name, no file names; diagnostics hold codes only; PDF title generic (EXP-2) | T75 |
 | DATA-5 | At-rest encryption | — | rejected | | | T17 |
 | CUTS | PVC mode, bleed, rotation packing, U8, dHash, XLSX, scanner colour curve, 6-DOF affine, F2 upfront, 16 MP probe, 2 workers, engine switch, edge-density rule | — | rejected | | | see review-log |
