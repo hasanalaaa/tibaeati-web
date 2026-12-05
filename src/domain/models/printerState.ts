@@ -18,6 +18,20 @@ export const CalibrationOverrideSchema = z.object({
 });
 export type CalibrationOverride = z.output<typeof CalibrationOverrideSchema>;
 
+/** VER-2: one verification run on a printer (plan §5.13). */
+export const VerificationRecordSchema = z.object({
+  at: z.iso.datetime(),
+  /** Which measuring code produced it, so later engines can discount old entries. */
+  engine: z.string(),
+  sheets: z.number().int().positive(),
+  driftMM: z.number(),
+  spreadMM: z.number(),
+  /** The calibration saved from this run; absent when nothing was applied. */
+  applied: CalibrationOverrideSchema.optional(),
+});
+export type VerificationRecord = z.output<typeof VerificationRecordSchema>;
+export const VERIFICATION_HISTORY_LIMIT = 20;
+
 /** One printer the user saved (SPEC X3): a built-in profile, an optional nickname, its own calibration. */
 export const SavedPrinterSchema = z.object({
   id: z.string().min(1),
@@ -26,6 +40,8 @@ export const SavedPrinterSchema = z.object({
   calibration: CalibrationOverrideSchema.optional(),
   /** PRN-2: set when the user says whether it prints both sides itself; absent = profile default. */
   manualDuplex: z.boolean().optional(),
+  /** VER-2: newest last, at most `VERIFICATION_HISTORY_LIMIT`. */
+  verificationHistory: z.array(VerificationRecordSchema).optional(),
   createdAt: z.iso.datetime(),
 });
 export type SavedPrinter = z.output<typeof SavedPrinterSchema>;
@@ -203,6 +219,27 @@ export function setPrinterManualDuplex(
   return {
     ...state,
     savedPrinters: state.savedPrinters.map((p) => (p.id === id ? { ...p, manualDuplex } : p)),
+  };
+}
+
+export function recordPrinterVerification(
+  state: PrinterState,
+  id: string,
+  record: VerificationRecord,
+): PrinterState {
+  mustFind(state, id);
+  return {
+    ...state,
+    savedPrinters: state.savedPrinters.map((p) =>
+      p.id === id
+        ? {
+            ...p,
+            verificationHistory: [...(p.verificationHistory ?? []), record].slice(
+              -VERIFICATION_HISTORY_LIMIT,
+            ),
+          }
+        : p,
+    ),
   };
 }
 

@@ -91,7 +91,7 @@ const ar = {
   'calibration.scale.measuredWidth': 'الطول الأفقي المطبوع',
   'calibration.scale.measuredHeight': 'الطول العمودي المطبوع',
   'calibration.scale.calculate': 'حساب تصحيح التمدد تلقائياً',
-  'calibration.scale.hint': 'قِس إطار الاختبار بالمسطرة. القياس المرجعي 100 × 150 مم.',
+  'calibration.scale.hint': 'قِس الخطين بالمسطرة. الطول المرجعي لكل خط 150 مم.',
   'calibration.paper': 'الورق الموجود في الطابعة',
   'calibration.scaledPrint':
     'يبدو أن الورقة طُبعت بحجم مُصغَّر أو مُكبَّر (ملاءمة للصفحة؟). اطبعها بالحجم الفعلي 100% ثم أعد المحاولة.',
@@ -118,9 +118,9 @@ const ar = {
   'calibrationSheet.frontTitle': 'FRONT · الوجه',
   'calibrationSheet.backTitle': 'BACK · الظهر',
   'calibrationSheet.printActualSize': 'اطبع Actual Size / 100% من دون Fit to Page',
-  'calibrationSheet.measureFrame': 'بعد الطباعة قِس الإطار: يجب أن يكون 100 × 150 مم بالضبط',
+  'calibrationSheet.measureFrame': 'بعد الطباعة قِس الإطار: يجب أن يكون 150 × 150 مم بالضبط',
   'calibrationSheet.backInstruction':
-    'ارفع الورقة أمام الضوء: اضبط المركز أولاً ثم قِس حواف إطار 100 × 150 مم',
+    'ارفع الورقة أمام الضوء: اضبط المركز أولاً ثم قِس حواف إطار 150 × 150 مم',
 } as const;
 
 const en: Record<keyof typeof ar, string> = {
@@ -217,7 +217,7 @@ const en: Record<keyof typeof ar, string> = {
   'calibration.scale.measuredWidth': 'Measured printed width',
   'calibration.scale.measuredHeight': 'Measured printed height',
   'calibration.scale.calculate': 'Calculate scale correction',
-  'calibration.scale.hint': 'Measure the test frame with a ruler. The reference is 100 × 150 mm.',
+  'calibration.scale.hint': 'Measure both lines with a ruler. Each reference line is 150 mm.',
   'calibration.paper': 'Paper in the printer',
   'calibration.scaledPrint':
     'The sheet looks scaled (Fit to page?). Print it at Actual size / 100 % and try again.',
@@ -245,9 +245,9 @@ const en: Record<keyof typeof ar, string> = {
   'calibrationSheet.backTitle': 'BACK · الظهر',
   'calibrationSheet.printActualSize': 'Print at Actual Size / 100%, not Fit to Page',
   'calibrationSheet.measureFrame':
-    'After printing, measure the frame: it must be exactly 100 × 150 mm',
+    'After printing, measure the frame: it must be exactly 150 × 150 mm',
   'calibrationSheet.backInstruction':
-    'Hold the sheet to the light: centre first, then measure the edges of the 100 × 150 mm frame',
+    'Hold the sheet to the light: centre first, then measure the edges of the 150 × 150 mm frame',
 };
 
 export { ar, en };

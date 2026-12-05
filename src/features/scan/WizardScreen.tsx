@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useT } from '@/app/i18n';
 import type { MessageKey } from '@/app/i18n';
-import type { Solution } from '@/domain/calibration/solver';
+import { frontMarks, markSpacingRatio } from '@/domain/calibration/marks';
+import { CALIBRATION_HORIZONTAL_REFERENCE_MM as LINE_MM } from '@/domain/calibration/sheet';
+import { looksScaled } from '@/domain/calibration/solver';
 import { safeFileNameComponent } from '@/domain/fileName';
 import { formatFixed } from '@/domain/format';
 import type { CalibrationOverride, SavedPrinter } from '@/domain/models/printerState';
@@ -21,14 +23,12 @@ import {
   printerTitleKey,
 } from '@/domain/printers/profiles';
 import type { PrinterProfileId } from '@/domain/printers/profiles';
-import { WIZARD_MAX_SIDE } from '@/domain/scan/frame';
-import { solveSheet } from '@/domain/scan/pipeline';
-import { scanSheet } from '@/services/image';
+import { measureSheetSide } from '@/services/image';
 import { saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
-import { Button, Card, Screen, SelectField } from '@/ui';
+import { Button, Card, NumberField, Screen, SelectField } from '@/ui';
 import { PhotoPick, usePickedPhoto } from './PhotoPick';
-import { trim, wizardFailureText } from './scanText';
+import { measureFailureText, trim } from './scanText';
 
 const STEPS = ['pickPrinter', 'printSheet', 'scan', 'result'] as const;
 
@@ -79,7 +79,12 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
   const [step, setStep] = useState(0);
   const [photo, pickPhoto] = usePickedPhoto();
   const [solving, setSolving] = useState(false);
-  const [solution, setSolution] = useState<Solution | undefined>(undefined);
+  /** Photo estimate of both printed 150 mm lines; the user confirms them with a ruler. */
+  const [estimate, setEstimate] = useState<{ readonly edges: 'detected' | 'assumed' } | undefined>(
+    undefined,
+  );
+  const [readX, setReadX] = useState(LINE_MM);
+  const [readY, setReadY] = useState(LINE_MM);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [saved, setSaved] = useState<CalibrationOverride | undefined>(undefined);
   const [sheetError, setSheetError] = useState<string | undefined>(undefined);
@@ -127,16 +132,24 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
   async function processScan(file: File): Promise<void> {
     pickPhoto(file);
     setSolving(true);
-    setSolution(undefined);
+    setEstimate(undefined);
     setFailure(undefined);
     setSaved(undefined);
     setSaveError(undefined);
     try {
-      setSolution(
-        solveSheet(await scanSheet(file, WIZARD_MAX_SIDE), PAPER_SIZES[paper].sizeMM).solution,
-      );
+      const paperMM = PAPER_SIZES[paper].sizeMM;
+      const layout = frontMarks(paperMM);
+      const side = await measureSheetSide(file, paperMM, layout);
+      const [rx, ry] = markSpacingRatio(side.marks, layout);
+      if (looksScaled(rx, ry)) {
+        setFailure(t('calibration.scaledPrint'));
+      } else {
+        setReadX(Math.round(LINE_MM * rx * 10) / 10);
+        setReadY(Math.round(LINE_MM * ry * 10) / 10);
+        setEstimate({ edges: side.edges });
+      }
     } catch (error) {
-      setFailure(wizardFailureText(t, error));
+      setFailure(measureFailureText(t, error));
     } finally {
       setStep(3);
       setSolving(false);
@@ -144,14 +157,21 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
   }
 
   async function save(): Promise<void> {
-    if (!solution || saved) return;
+    if (!estimate || saved) return;
     setSaveError(undefined);
+    // CAL-2: absolute scale from the ruler, the printed line's length against its nominal 150 mm.
+    const scaleX = Math.round((LINE_MM / readX) * 10_000) / 10_000;
+    const scaleY = Math.round((LINE_MM / readY) * 10_000) / 10_000;
+    if (!(readX > 0 && readY > 0) || looksScaled(scaleX, scaleY)) {
+      setSaveError(t('calibration.scaledPrint'));
+      return;
+    }
     // D11: the wizard measures scale only, so the current X/Y offsets are kept, not zeroed.
     const values: CalibrationOverride = {
       xMM: override?.xMM ?? defaults.backOffsetXMM,
       yMM: override?.yMM ?? defaults.backOffsetYMM,
-      scaleX: solution.scaleX,
-      scaleY: solution.scaleY,
+      scaleX,
+      scaleY,
     };
     try {
       await storage().printers.setCalibration(printer.id, values);
@@ -164,7 +184,7 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
 
   function resetScan(): void {
     pickPhoto(undefined);
-    setSolution(undefined);
+    setEstimate(undefined);
     setFailure(undefined);
     setSaved(undefined);
     setSaveError(undefined);
@@ -268,15 +288,37 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
               className="mx-auto max-h-45 rounded-lg object-contain"
             />
           ) : null}
-          {solution && !saved ? (
+          {estimate && !saved ? (
             <>
+              <p className="text-sm">{t('wizard.r.estimate')}</p>
+              {estimate.edges === 'assumed' ? (
+                <p className="text-sm text-warning">{t('wizard.r.assumed')}</p>
+              ) : null}
+              <NumberField
+                label={t('wizard.r.readX')}
+                value={readX}
+                onChange={setReadX}
+                step={0.5}
+                min={100}
+                max={200}
+                unit={t('unit.mm')}
+                fractionDigits={1}
+              />
+              <NumberField
+                label={t('wizard.r.readY')}
+                value={readY}
+                onChange={setReadY}
+                step={0.5}
+                min={100}
+                max={200}
+                unit={t('unit.mm')}
+                fractionDigits={1}
+              />
               <dl className="space-y-1">
                 {(
                   [
-                    ['wizard.r.width', `${trim(solution.measuredFrameWidthMM)} ${t('unit.mm')}`],
-                    ['wizard.r.height', `${trim(solution.measuredFrameHeightMM)} ${t('unit.mm')}`],
-                    ['wizard.r.scaleX', formatFixed(solution.scaleX, 4)],
-                    ['wizard.r.scaleY', formatFixed(solution.scaleY, 4)],
+                    ['wizard.r.scaleX', formatFixed(LINE_MM / readX, 4)],
+                    ['wizard.r.scaleY', formatFixed(LINE_MM / readY, 4)],
                   ] as const
                 ).map(([key, value]) => (
                   <div key={key} className="flex justify-between gap-3">
@@ -287,10 +329,6 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
                   </div>
                 ))}
               </dl>
-              <p className="text-sm">
-                {t('verify.confidence')}{' '}
-                <span dir="ltr">{formatFixed(solution.confidence * 100, 0)}%</span>
-              </p>
               {saveError ? (
                 <p role="alert" className="text-sm text-warning">
                   {saveError}
@@ -315,7 +353,7 @@ function Wizard({ printer, profileId }: { printer: SavedPrinter; profileId: Prin
               <p className="text-sm text-fg-muted">{t('wizard.saved.body')}</p>
             </div>
           ) : null}
-          {solution ? (
+          {estimate ? (
             <Button variant="secondary" className="w-full" onClick={resetScan}>
               {t('wizard.r.rescan')}
             </Button>

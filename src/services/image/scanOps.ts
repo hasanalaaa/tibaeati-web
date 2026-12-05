@@ -1,4 +1,12 @@
+import {
+  CaptureError,
+  MARKS_MAX_SIDE,
+  measureSide,
+  type SideCapture,
+} from '@/domain/calibration/paperMarks';
+import type { MarkLayout } from '@/domain/calibration/marks';
 import { DomainError } from '@/domain/errors';
+import type { Size } from '@/domain/geometry';
 import { detectCards, type DetectedCard } from '@/domain/scan/cards';
 import {
   DOC_QUAD_MAX_SIDE,
@@ -7,7 +15,6 @@ import {
   insetQuad,
 } from '@/domain/scan/docQuad';
 import { enhanceRgba, type EnhanceOptions } from '@/domain/scan/enhance';
-import { detectFrame } from '@/domain/scan/frame';
 import { lumaGrid } from '@/domain/scan/luma';
 import {
   METRICS_MAX_SIDE,
@@ -15,7 +22,6 @@ import {
   measureQuality,
   type QualityMetrics,
 } from '@/domain/scan/metrics';
-import type { ScannedSheet } from '@/domain/scan/pipeline';
 import { QUALITY_MAX_SIDE, analyzeQuality } from '@/domain/scan/quality';
 import { docWarpSize, lanczosWarp, rectToQuad, type Quad } from '@/domain/scan/perspective';
 import { lanczosRotate, type RgbaImage } from '@/domain/scan/resample';
@@ -26,7 +32,13 @@ import { probeImage } from './decode';
 
 /** Pixel analysis jobs; run in the render worker, or on the main thread as a fallback. */
 export type ScanJob =
-  | { readonly kind: 'sheet'; readonly blob: Blob; readonly maxSide: number }
+  /** CAL-2 / VER-2: one side of the calibration sheet, marks expected at `layout`. */
+  | {
+      readonly kind: 'marks';
+      readonly blob: Blob;
+      readonly paper: Size;
+      readonly layout: MarkLayout;
+    }
   | { readonly kind: 'quality'; readonly blob: Blob }
   | { readonly kind: 'enhance'; readonly blob: Blob; readonly options: EnhanceOptions }
   /** quality@2; `cardLongSideMM` turns pixel widths into millimetres on the printed card. */
@@ -64,7 +76,7 @@ export interface DocOutline {
 }
 
 export type ScanResult =
-  ScannedSheet | ScanQualityReport | QualityMetrics | Blob | readonly DetectedCard[] | DocOutline;
+  SideCapture | ScanQualityReport | QualityMetrics | Blob | readonly DetectedCard[] | DocOutline;
 
 async function encodePng(image: RgbaImage): Promise<Blob> {
   const canvas = createCanvas(image.width, image.height);
@@ -116,14 +128,16 @@ async function rgba(
 
 export async function executeScan(job: ScanJob): Promise<ScanResult> {
   switch (job.kind) {
-    case 'sheet': {
-      const img = await rgba(job.blob, job.maxSide * 4, maxJobPixels('analysis'));
-      const grid = lumaGrid(img.data, img.width, img.height, job.maxSide);
-      return {
-        frame: detectFrame(grid, img.width, img.height),
-        width: img.width,
-        height: img.height,
-      };
+    case 'marks': {
+      const img = await rgba(job.blob, MARKS_MAX_SIDE * 2, maxJobPixels('analysis'));
+      const large = lumaGrid(img.data, img.width, img.height, MARKS_MAX_SIDE);
+      const small = lumaGrid(img.data, img.width, img.height, DOC_QUAD_MAX_SIDE);
+      try {
+        return { side: measureSide(small, large, job.paper, job.layout) };
+      } catch (error) {
+        if (error instanceof CaptureError) return { failure: error.failure };
+        throw error;
+      }
     }
     case 'quality': {
       const img = await rgba(job.blob, QUALITY_MAX_SIDE * 4, maxJobPixels('analysis'));

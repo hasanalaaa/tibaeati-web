@@ -15,13 +15,13 @@ const paths = (ops: readonly DrawOp[]) =>
 
 // Geometry of CalibrationSheetService.swift, frozen in millimetres.
 describe('calibration sheet', () => {
-  it('front page: exact 100 x 150 mm frame centred on the paper, solid', () => {
+  it('front page: exact 150 x 150 mm frame centred on the paper, solid', () => {
     const sheet = calibrationSheet(defaultProjectSettings(), 'Brother DCP');
     expectNear(sheet.pageSize.width, A4.width, 1e-9);
     expectNear(sheet.pageSize.height, A4.height, 1e-9);
     const [frame] = rects(sheet.pages[0]);
     if (!frame) throw new Error('frame');
-    expectNear(pointsToMM(frame.rect.width), 100, 1e-9);
+    expectNear(pointsToMM(frame.rect.width), 150, 1e-9);
     expectNear(pointsToMM(frame.rect.height), 150, 1e-9);
     expectNear(frame.rect.x + frame.rect.width / 2, A4.width / 2, 1e-9);
     expectNear(frame.rect.y + frame.rect.height / 2, A4.height / 2, 1e-9);
@@ -39,7 +39,7 @@ describe('calibration sheet', () => {
     const sheet = calibrationSheet(settings, 'P');
     const [frame] = rects(sheet.pages[1]);
     if (!frame) throw new Error('frame');
-    expectNear(pointsToMM(frame.rect.width), 100 * 1.004, 1e-9);
+    expectNear(pointsToMM(frame.rect.width), 150 * 1.004, 1e-9);
     expectNear(pointsToMM(frame.rect.height), 150 * 0.998, 1e-9);
     expectNear(pointsToMM(frame.rect.x + frame.rect.width / 2 - A4.width / 2), 1.5, 1e-9);
     expectNear(pointsToMM(frame.rect.y + frame.rect.height / 2 - A4.height / 2), -0.75, 1e-9);
@@ -59,25 +59,42 @@ describe('calibration sheet', () => {
     });
   });
 
-  it('corner crosses sit 8 mm in with 5 mm arms on both pages', () => {
-    const sheet = calibrationSheet(defaultProjectSettings(), 'P');
-    for (const page of sheet.pages) {
-      const corners = paths(page).find((p) => p.stroke.width === 0.35);
-      expect(corners?.segments).toHaveLength(8);
-      const [first] = corners?.segments ?? [];
-      expectNear(pointsToMM(first?.[0].x ?? 0), 3, 1e-9);
-      expectNear(pointsToMM(first?.[1].x ?? 0), 13, 1e-9);
-      expectNear(pointsToMM(first?.[0].y ?? 0), 8, 1e-9);
+  it('marks: four 4 mm dots 22 mm in plus the orientation dot; the back mirrors and calibrates them', () => {
+    const settings = { ...defaultProjectSettings(), backOffsetXMM: 1.5, backScaleX: 1.004 };
+    const sheet = calibrationSheet(settings, 'P');
+    const dots = (page: readonly DrawOp[]) =>
+      flattenOps(page)
+        .flatMap((o) =>
+          o.kind === 'ellipse' && o.rect.width === mmToPoints(4) && o.fill ? [o] : [],
+        )
+        .map((o) => [
+          pointsToMM(o.rect.x + o.rect.width / 2),
+          pointsToMM(o.rect.y + o.rect.height / 2),
+        ]);
+    const front = dots(sheet.pages[0]);
+    expect(front).toHaveLength(5);
+    expectNear(front[0]?.[0] ?? 0, 22, 1e-9);
+    expectNear(front[0]?.[1] ?? 0, 22, 1e-9);
+    expectNear(front[4]?.[0] ?? 0, 36, 1e-9);
+    const back = dots(sheet.pages[1]);
+    // Long-edge flip: the front's top-left mark is printed top-right on the back, then calibrated.
+    expectNear(back[0]?.[0] ?? 0, 105 + (188 - 105) * 1.004 + 1.5, 1e-6);
+  });
+
+  it('edge rulers run 0–15 mm in from all four edges on both pages', () => {
+    for (const page of calibrationSheet(defaultProjectSettings(), 'P').pages) {
+      const ruler = paths(page).find((p) => p.stroke.width === 0.3);
+      expect(ruler?.segments).toHaveLength(64);
     }
   });
 
   it('labels: Latin numerals literal, Arabic copy as i18n keys, binding edge, sanitised name', () => {
     const sheet = calibrationSheet(defaultProjectSettings(), '  HP: Office/Jet  ');
-    const front = texts(sheet.pages[0]);
+    const front = texts(sheet.pages[0]).filter((t) => t.size !== 6);
     expect(
       front.map((t) => (t.content.kind === 'literal' ? t.content.text : t.content.key)),
     ).toEqual([
-      '100 mm',
+      '150 mm',
       '150 mm',
       CALIBRATION_SHEET_KEYS.frontTitle,
       'HP- Office-Jet',
@@ -92,7 +109,9 @@ describe('calibration sheet', () => {
 
   it('front target: 18 mm cross, 2/4/6 mm rings and a 2.6 pt centre dot', () => {
     const ops = calibrationSheet(defaultProjectSettings(), 'P').pages[0];
-    const ellipses = flattenOps(ops).flatMap((o) => (o.kind === 'ellipse' ? [o] : []));
+    const ellipses = flattenOps(ops)
+      .flatMap((o) => (o.kind === 'ellipse' ? [o] : []))
+      .slice(5);
     expect(ellipses.map((e) => e.rect.width)).toEqual([
       mmToPoints(4),
       mmToPoints(8),

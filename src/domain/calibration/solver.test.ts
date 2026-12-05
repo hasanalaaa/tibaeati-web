@@ -1,17 +1,5 @@
-import {
-  roundHalfAwayFromZero,
-  solve,
-  SolveError,
-  validatedOverride,
-  CONFIDENCE_THRESHOLD,
-} from './solver';
+import { SolveError, validatedOverride } from './solver';
 import type { Solution, SolveFailure } from './solver';
-import type { Rect } from '../geometry';
-
-// Mirrors XCTAssertEqual(_, _, accuracy:): |a - b| <= accuracy.
-function expectNear(actual: number, expected: number, accuracy: number): void {
-  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(accuracy);
-}
 
 function failureOf(fn: () => unknown): SolveFailure {
   try {
@@ -21,16 +9,6 @@ function failureOf(fn: () => unknown): SolveFailure {
     throw error;
   }
   throw new Error('expected a SolveError');
-}
-
-/** The frame rectangle as printed, in scan pixels. */
-function frameRect(pxPerMM: number, driftX = 1, driftY = 1): Rect {
-  return {
-    x: (210 * pxPerMM - 100 * driftX * pxPerMM) / 2,
-    y: (297 * pxPerMM - 150 * driftY * pxPerMM) / 2,
-    width: 100 * driftX * pxPerMM,
-    height: 150 * driftY * pxPerMM,
-  };
 }
 
 function solution(
@@ -53,60 +31,7 @@ function solution(
   };
 }
 
-describe('CalibrationSolverTests', () => {
-  it('testKnownPixelFramesSolveWithinTwoHundredthsOfMillimetre', () => {
-    const cases: readonly { pxPerMM: number; driftX: number; driftY: number }[] = [
-      { pxPerMM: 4, driftX: 1.0, driftY: 1.0 },
-      { pxPerMM: 10, driftX: 0.98, driftY: 1.0 },
-      { pxPerMM: 10, driftX: 1.02, driftY: 1.0 },
-      { pxPerMM: 4, driftX: 1.0, driftY: 0.98 },
-      { pxPerMM: 4, driftX: 1.0, driftY: 1.02 },
-      { pxPerMM: 200 / 52.91667, driftX: 1.01, driftY: 0.99 },
-    ];
-    for (const fixture of cases) {
-      const s = solve({
-        frameRectPx: frameRect(fixture.pxPerMM, fixture.driftX, fixture.driftY),
-        pageWidthPx: 210 * fixture.pxPerMM,
-        pageHeightPx: 297 * fixture.pxPerMM,
-      });
-      expectNear(s.measuredFrameWidthMM, 100 * fixture.driftX, 0.02);
-      expectNear(s.measuredFrameHeightMM, 150 * fixture.driftY, 0.02);
-      expectNear(s.scaleX, 1 / fixture.driftX, 0.001);
-      expectNear(s.scaleY, 1 / fixture.driftY, 0.001);
-      expect(s.confidence).toBeGreaterThanOrEqual(CONFIDENCE_THRESHOLD);
-    }
-  });
-
-  it('testMeasuredSizeReportsRulerTruthNotTheCorrection', () => {
-    const expanded = solve({
-      frameRectPx: frameRect(10, 1.02, 1.02),
-      pageWidthPx: 2100,
-      pageHeightPx: 2970,
-    });
-    expectNear(expanded.measuredFrameWidthMM, 102, 0.02);
-    expectNear(expanded.measuredFrameHeightMM, 153, 0.02);
-
-    const shrunk = solve({
-      frameRectPx: frameRect(10, 0.98, 0.98),
-      pageWidthPx: 2100,
-      pageHeightPx: 2970,
-    });
-    expectNear(shrunk.measuredFrameWidthMM, 98, 0.02);
-    expectNear(shrunk.measuredFrameHeightMM, 147, 0.02);
-  });
-
-  it('testDegenerateRectangleThrowsFrameNotFound', () => {
-    expect(
-      failureOf(() =>
-        solve({
-          frameRectPx: { x: 0, y: 0, width: 4, height: 900 },
-          pageWidthPx: 840,
-          pageHeightPx: 1188,
-        }),
-      ),
-    ).toEqual({ kind: 'frameNotFound' });
-  });
-
+describe('validatedOverride (CalibrationSolverTests)', () => {
   it('testValidatedOverrideAcceptsExactWindowBoundaries', () => {
     expect(() => validatedOverride(solution({ scaleX: 0.97, scaleY: 1.03 }))).not.toThrow();
     expect(() => validatedOverride(solution({ offsetXMM: -15, offsetYMM: 15 }))).not.toThrow();
@@ -128,21 +53,5 @@ describe('CalibrationSolverTests', () => {
 
   it('testValidatedOverrideRefusesLowConfidence', () => {
     expect(() => validatedOverride(solution({ confidence: 0.3 }))).toThrow(SolveError);
-  });
-});
-
-// Extra cases with no Swift counterpart: they pin behaviour the port must keep.
-describe('solver extras (no Swift test)', () => {
-  it('roundHalfAwayFromZero matches Swift rounded()', () => {
-    expect(roundHalfAwayFromZero(2.5)).toBe(3);
-    expect(roundHalfAwayFromZero(-2.5)).toBe(-3);
-    expect(roundHalfAwayFromZero(-0.4)).toBe(-0);
-    expect(roundHalfAwayFromZero(1.4999)).toBe(1);
-  });
-
-  it('refuses a page smaller than 8 px', () => {
-    expect(
-      failureOf(() => solve({ frameRectPx: frameRect(4), pageWidthPx: 8, pageHeightPx: 1188 })),
-    ).toEqual({ kind: 'frameNotFound' });
   });
 });

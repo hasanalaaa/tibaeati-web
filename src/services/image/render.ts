@@ -15,7 +15,12 @@ import type { Quad } from '@/domain/scan/perspective';
 import type { DetectedCard } from '@/domain/scan/cards';
 import type { EnhanceOptions } from '@/domain/scan/enhance';
 import type { QualityMetrics } from '@/domain/scan/metrics';
-import type { ScannedSheet } from '@/domain/scan/pipeline';
+import {
+  CaptureError,
+  type SideCapture,
+  type SideMeasurement,
+} from '@/domain/calibration/paperMarks';
+import type { MarkLayout } from '@/domain/calibration/marks';
 import { warrantsPreflightWarning, type ScanQualityReport } from '@/domain/scan/quality';
 
 export type { RasterFormat, RasterJob, RasterResult, TextRaster, TextStyle } from './canvasOps';
@@ -257,8 +262,18 @@ export function rasterStats(): { readonly peakCanvasPixels: number; readonly job
 }
 
 /** Decodes a photo of a printed test sheet and finds its reference frame (luma grid ≤ `maxSide`). */
-export function scanSheet(blob: Blob, maxSide: number): Promise<ScannedSheet> {
-  return enqueue<ScannedSheet>({ kind: 'scan', job: { kind: 'sheet', blob, maxSide } });
+/** CAL-2 / VER-2: one photographed side's marks in paper millimetres. Throws `CaptureError`. */
+export async function measureSheetSide(
+  blob: Blob,
+  paper: Size,
+  layout: MarkLayout,
+): Promise<SideMeasurement> {
+  const result = await enqueue<SideCapture>({
+    kind: 'scan',
+    job: { kind: 'marks', blob, paper, layout },
+  });
+  if ('failure' in result) throw new CaptureError(result.failure);
+  return result.side;
 }
 
 /** Sharpness / exposure / edge grade of an image (ScanAnalysisService.analyze). */

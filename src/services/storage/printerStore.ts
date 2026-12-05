@@ -5,9 +5,11 @@ import {
   deleteSavedPrinter,
   renameSavedPrinter,
   setPrinterCalibration,
+  recordPrinterVerification,
   setPrinterManualDuplex,
   type ActivePrinterSelection,
   type CalibrationOverride,
+  type VerificationRecord,
 } from '@/domain/models/printerState';
 import { randomId, type NewId } from '@/domain/ids';
 import type { PrinterProfileId } from '@/domain/printers/profiles';
@@ -47,6 +49,8 @@ export function createPrinterStore(
       doc.update((s) => setPrinterCalibration(s, id, calibration)),
     setManualDuplex: (id: string, manualDuplex: boolean) =>
       doc.update((s) => setPrinterManualDuplex(s, id, manualDuplex)),
+    recordVerification: (id: string, record: VerificationRecord) =>
+      doc.update((s) => recordPrinterVerification(s, id, record)),
   };
 }
 

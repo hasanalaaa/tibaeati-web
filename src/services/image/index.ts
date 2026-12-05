@@ -20,7 +20,7 @@ export {
   isLowGrade,
   qualityMetrics,
   scanQuality,
-  scanSheet,
+  measureSheetSide,
   rasterStats,
   renderImageContent,
   renderRaster,

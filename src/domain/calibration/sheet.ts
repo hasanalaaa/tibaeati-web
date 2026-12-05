@@ -7,7 +7,8 @@ import {
   paperPageSizePoints,
   type ProjectSettings,
 } from '../models/projectSettings';
-import { mmToPoints } from '../units';
+import { mmToPoints, pointsToMM } from '../units';
+import { MARK_RADIUS_MM, backMarks, frontMarks, type MarkLayout } from './marks';
 import {
   BLACK,
   DARK_GRAY,
@@ -20,7 +21,8 @@ import {
 } from './sheetPrimitives';
 
 /** CalibrationSheetService.swift:9-10. */
-export const CALIBRATION_HORIZONTAL_REFERENCE_MM = 100;
+/** CAL-2: both sides are 150 mm, so a ruler reading of ±0.5 mm is ±0.3 % on either axis. */
+export const CALIBRATION_HORIZONTAL_REFERENCE_MM = 150;
 export const CALIBRATION_VERTICAL_REFERENCE_MM = 150;
 
 /** i18n keys the calibration sheet needs (the app dictionaries must define them). */
@@ -54,23 +56,50 @@ const text = (
   weight: TextWeight = 'regular',
 ): DrawOp => ({ kind: 'text', content, center, size, weight, color });
 
-function cornerReferences(size: Size): DrawOp {
-  const inset = mmToPoints(8);
-  const arm = mmToPoints(5);
-  const corners: Point[] = [
-    { x: inset, y: inset },
-    { x: size.width - inset, y: inset },
-    { x: inset, y: size.height - inset },
-    { x: size.width - inset, y: size.height - inset },
-  ];
-  return {
-    kind: 'path',
-    stroke: { width: 0.35, color: BLACK, alpha: 0.5 },
-    segments: corners.flatMap((p) => [
-      seg(p.x - arm, p.y, p.x + arm, p.y),
-      seg(p.x, p.y - arm, p.x, p.y + arm),
-    ]),
-  };
+/** CAL-2: the measured marks and the orientation dot, solid black. */
+function markOps(layout: MarkLayout): DrawOp[] {
+  const r = mmToPoints(MARK_RADIUS_MM);
+  return [...layout.marks, layout.orient].map(([x, y]) => ({
+    kind: 'ellipse',
+    rect: { x: mmToPoints(x) - r, y: mmToPoints(y) - r, width: 2 * r, height: 2 * r },
+    fill: BLACK,
+  }));
+}
+
+/** Millimetres the edge rulers run inward from each paper edge. */
+export const EDGE_RULER_MM = 15;
+/** Where along each edge its ruler sits, in mm from the top or left: clear of text and marks. */
+export const EDGE_RULER_AT_MM = 50;
+
+/**
+ * PRN-AREA: a 0–15 mm ruler running inward from the middle of each paper edge. The printer cannot
+ * print near the edge, so the first tick that shows is its unprintable margin on that side.
+ */
+function edgeRulers(size: Size): DrawOp[] {
+  const w = pointsToMM(size.width);
+  const h = pointsToMM(size.height);
+  const mm = mmToPoints;
+  const segments: Segment[] = [];
+  const ops: DrawOp[] = [];
+  const at = EDGE_RULER_AT_MM;
+  for (let d = 0; d <= EDGE_RULER_MM; d += 1) {
+    const len = d % 5 === 0 ? 3 : 1.5;
+    // Top and bottom: ticks across the ruler; left and right likewise.
+    segments.push(seg(mm(at - len / 2), mm(d), mm(at + len / 2), mm(d)));
+    segments.push(seg(mm(at - len / 2), mm(h - d), mm(at + len / 2), mm(h - d)));
+    segments.push(seg(mm(d), mm(at - len / 2), mm(d), mm(at + len / 2)));
+    segments.push(seg(mm(w - d), mm(at - len / 2), mm(w - d), mm(at + len / 2)));
+    if (d > 0 && d % 5 === 0) {
+      const label = literal(String(d));
+      ops.push(
+        text(label, { x: mm(at + 4), y: mm(d) }, 6, DARK_GRAY),
+        text(label, { x: mm(at + 4), y: mm(h - d) }, 6, DARK_GRAY),
+        text(label, { x: mm(d), y: mm(at + 4) }, 6, DARK_GRAY),
+        text(label, { x: mm(w - d), y: mm(at + 4) }, 6, DARK_GRAY),
+      );
+    }
+  }
+  return [{ kind: 'path', segments, stroke: { width: 0.3, color: BLACK, alpha: 1 } }, ...ops];
 }
 
 function referenceFrame(
@@ -102,7 +131,12 @@ function referenceFrame(
   return [
     { kind: 'strokeRect', rect, stroke },
     { kind: 'path', segments: ticks, stroke },
-    text(literal('100 mm'), { x: midX(rect), y: rect.y - mmToPoints(5) }, 9, DARK_GRAY),
+    text(
+      literal(`${String(CALIBRATION_HORIZONTAL_REFERENCE_MM)} mm`),
+      { x: midX(rect), y: rect.y - mmToPoints(5) },
+      9,
+      DARK_GRAY,
+    ),
     {
       kind: 'text',
       content: literal('150 mm'),
@@ -216,15 +250,18 @@ export function calibrationSheet(settings: ProjectSettings, printerName: string)
     rect: { x: 0, y: 0, width: pageSize.width, height: pageSize.height },
     color: WHITE,
   };
+  const paperMM = { width: pointsToMM(pageSize.width), height: pointsToMM(pageSize.height) };
   const front: DrawOp[] = [
     background,
-    cornerReferences(pageSize),
+    ...edgeRulers(pageSize),
+    ...markOps(frontMarks(paperMM)),
     ...referenceFrame(center, 1, 1, true),
     ...frontTarget(center, safeName, duplexEdgeTitleKey(normalized.duplexBindingEdge)),
   ];
   const back: DrawOp[] = [
     background,
-    cornerReferences(pageSize),
+    ...edgeRulers(pageSize),
+    ...markOps(backMarks(paperMM, normalized.duplexBindingEdge, calibration)),
     ...referenceFrame(calibratedCenter, calibration.scaleX, calibration.scaleY, false),
     ...backRuler(
       calibratedCenter,

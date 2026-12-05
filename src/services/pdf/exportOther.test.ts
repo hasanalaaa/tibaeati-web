@@ -117,8 +117,8 @@ describe('calibration sheet PDF', () => {
     }
     const [front, back] = pages;
     if (!front || !back) throw new Error('pages');
-    // The 100 x 150 mm frame is a vector rectangle centred on the page.
-    const w = mmToPoints(100);
+    // The 150 x 150 mm frame is a vector rectangle centred on the page.
+    const w = mmToPoints(150);
     const h = mmToPoints(150);
     const x = 595.275_590_551_181_2 / 2 - w / 2;
     const y = 841.889_763_779_527_7 / 2 - h / 2;

@@ -18,5 +18,5 @@ export const MAXIMUM_RASTER_PIXEL_COUNT = 48_000_000;
 export const EXPORT_RETENTION_MS = 24 * 60 * 60 * 1_000;
 
 /** Calibration sheet reference frame (CalibrationSheetService.horizontalReferenceMM / verticalReferenceMM). */
-export const HORIZONTAL_REFERENCE_MM = 100;
+export const HORIZONTAL_REFERENCE_MM = 150;
 export const VERTICAL_REFERENCE_MM = 150;

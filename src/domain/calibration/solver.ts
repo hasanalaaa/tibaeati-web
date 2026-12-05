@@ -1,6 +1,3 @@
-import { HORIZONTAL_REFERENCE_MM, VERTICAL_REFERENCE_MM } from '../constants';
-import type { Rect } from '../geometry';
-
 /**
  * Solves printer feed calibration from a scanned test sheet (port of the pure
  * maths in CalibrationSolver.swift). Given the pixel rectangle of the known
@@ -53,78 +50,6 @@ export const MAX_MEASURED_SCALE_DEVIATION = 0.02;
 export const looksScaled = (...scales: readonly number[]): boolean =>
   // The epsilon keeps a correction of exactly 1.02 (0.020000000000000018 in floats) acceptable.
   scales.some((s) => Math.abs(s - 1) > MAX_MEASURED_SCALE_DEVIATION + 1e-9);
-
-/** Swift `Double.rounded()`: half away from zero (Math.round rounds negative halves up). */
-export function roundHalfAwayFromZero(x: number): number {
-  return x < 0 ? -Math.round(-x) : Math.round(x);
-}
-
-function ratioConfidence(a: number, b: number): number {
-  if (!(b > 0)) return 0;
-  const ratio = a / b;
-  const distance = Math.abs(1 - ratio);
-  return Math.max(0, Math.min(1, 1 - distance * 3));
-}
-
-export interface SolveInput {
-  /** The frame as seen in the scan, in pixels. */
-  readonly frameRectPx: Rect;
-  /** Full scan size in the same pixel space. */
-  readonly pageWidthPx: number;
-  readonly pageHeightPx: number;
-  /** Printed frame size at 100% scale. */
-  readonly nominalWidthMM?: number;
-  readonly nominalHeightMM?: number;
-  /** Physical paper size. */
-  readonly expectedPageWidthMM?: number;
-  readonly expectedPageHeightMM?: number;
-}
-
-/** Solves from an explicitly provided frame rect (px) inside a scan of known pixel size. */
-export function solve(input: SolveInput): Solution {
-  const {
-    frameRectPx,
-    pageWidthPx,
-    pageHeightPx,
-    nominalWidthMM = HORIZONTAL_REFERENCE_MM,
-    nominalHeightMM = VERTICAL_REFERENCE_MM,
-    expectedPageWidthMM = 210,
-    expectedPageHeightMM = 297,
-  } = input;
-
-  if (!(frameRectPx.width > 8 && frameRectPx.height > 8 && pageWidthPx > 8 && pageHeightPx > 8)) {
-    throw new SolveError({ kind: 'frameNotFound' });
-  }
-
-  // px per mm as printed, from both frame axes...
-  const pxPerMMFromWidth = frameRectPx.width / nominalWidthMM;
-  const pxPerMMFromHeight = frameRectPx.height / nominalHeightMM;
-  // ...and cross-checked against the whole-page expectation.
-  const pxPerMMFromPageX = pageWidthPx / expectedPageWidthMM;
-  const pxPerMMFromPageY = pageHeightPx / expectedPageHeightMM;
-
-  // Agreement between the two independent measurements drives confidence.
-  const agreementX = ratioConfidence(pxPerMMFromWidth, pxPerMMFromPageX);
-  const agreementY = ratioConfidence(pxPerMMFromHeight, pxPerMMFromPageY);
-  const confidence = Math.min(agreementX, agreementY);
-
-  // scaleX/Y are the CORRECTIONS (inverse of the feed drift); the printed size a
-  // ruler reads is therefore nominal ÷ correction.
-  const scaleX = pxPerMMFromPageX / pxPerMMFromWidth;
-  const scaleY = pxPerMMFromPageY / pxPerMMFromHeight;
-  const measuredWidthMM = nominalWidthMM / scaleX;
-  const measuredHeightMM = nominalHeightMM / scaleY;
-
-  return {
-    offsetXMM: 0,
-    offsetYMM: 0,
-    scaleX: roundHalfAwayFromZero(scaleX * 10_000) / 10_000,
-    scaleY: roundHalfAwayFromZero(scaleY * 10_000) / 10_000,
-    measuredFrameWidthMM: roundHalfAwayFromZero(measuredWidthMM * 100) / 100,
-    measuredFrameHeightMM: roundHalfAwayFromZero(measuredHeightMM * 100) / 100,
-    confidence,
-  };
-}
 
 export interface ValidatedOverride {
   readonly x: number;
