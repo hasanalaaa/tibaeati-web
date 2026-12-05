@@ -429,9 +429,6 @@ export function CalibrationPanel({
           [
             ['editor.flipH', 'flipBackHorizontally'],
             ['editor.flipV', 'flipBackVertically'],
-            ['editor.cropMarks', 'showCropMarks'],
-            ['editor.registrationMarks', 'showRegistrationMarks'],
-            ['editor.safeAreaPreview', 'showSafeAreaInPreview'],
           ] as const
         ).map(([label, key]) => (
           <Toggle
@@ -444,6 +441,30 @@ export function CalibrationPanel({
           />
         ))}
       </div>
+      {/* UX-2: marks only matter to a print shop; most users never open this. */}
+      <details className="rounded-2xl bg-input px-3">
+        <summary className="focus-ring flex min-h-11 cursor-pointer items-center font-semibold">
+          {t('editor.printShop')}
+        </summary>
+        <div className="space-y-1 pb-2">
+          {(
+            [
+              ['editor.cropMarks', 'showCropMarks'],
+              ['editor.registrationMarks', 'showRegistrationMarks'],
+              ['editor.safeAreaPreview', 'showSafeAreaInPreview'],
+            ] as const
+          ).map(([label, key]) => (
+            <Toggle
+              key={key}
+              label={t(label)}
+              checked={settings[key]}
+              onChange={(checked) => {
+                dispatch({ type: 'updateSettings', patch: { [key]: checked } });
+              }}
+            />
+          ))}
+        </div>
+      </details>
     </Panel>
   );
 }

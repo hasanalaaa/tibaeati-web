@@ -118,6 +118,8 @@ const WEIGHTS: Readonly<Record<TextWeight, number>> = { regular: 400, semibold: 
 const FONT_STACK = '-apple-system, system-ui, "Segoe UI", Roboto, "Noto Naskh Arabic", sans-serif';
 /** UIFont system line height is ~1.19 x size; the text box is centred on its anchor like Swift. */
 export const TEXT_LINE_HEIGHT = 1.2;
+/** UX-2: room around the measured ink, as a share of the font size. */
+const TEXT_PAD_EM = 0.1;
 
 const fontFor = (size: number, weight: TextWeight): string =>
   `${WEIGHTS[weight]} ${size}px ${FONT_STACK}`;
@@ -308,16 +310,31 @@ export async function executeRaster(job: RasterJob): Promise<RasterResult> {
 /** Shaped text (Arabic included) as a transparent PNG; pdf-lib cannot shape Arabic itself. */
 export async function executeText(text: string, style: TextStyle): Promise<TextRaster> {
   const probe = createCanvas(1, 1);
-  let widthPt: number;
+  let half: { x: number; y: number };
   try {
     const ctx = context2d(probe);
     ctx.font = fontFor(style.size, style.weight);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
-    widthPt = Math.max(1, ctx.measureText(text).width);
+    const m = ctx.measureText(text);
+    // Ink (Arabic marks, tall Latin) can reach past the advance box; keep the box centred on the
+    // anchor and wide enough for both, plus padding, so nothing is clipped.
+    const pad = style.size * TEXT_PAD_EM;
+    half = {
+      x: Math.max(m.width / 2, m.actualBoundingBoxLeft || 0, m.actualBoundingBoxRight || 0) + pad,
+      y:
+        Math.max(
+          (style.size * TEXT_LINE_HEIGHT) / 2,
+          m.actualBoundingBoxAscent || 0,
+          m.actualBoundingBoxDescent || 0,
+        ) + pad,
+    };
   } finally {
     release(probe);
   }
-  const heightPt = style.size * TEXT_LINE_HEIGHT;
+  const widthPt = Math.max(1, 2 * half.x);
+  const heightPt = 2 * half.y;
   const g = canvasGeometry({ width: widthPt, height: heightPt }, style.dpi);
   const canvas = createCanvas(g.pixelWidth, g.pixelHeight);
   try {

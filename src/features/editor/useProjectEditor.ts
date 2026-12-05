@@ -174,7 +174,7 @@ export function useProjectEditor(source: EditorSource) {
 
   const defaultName = useCallback(
     (project: PrintProject) => {
-      const when = new Intl.DateTimeFormat(document.documentElement.lang || 'ar', {
+      const when = new Intl.DateTimeFormat(`${document.documentElement.lang || 'ar'}-u-nu-latn`, {
         dateStyle: 'short',
         timeStyle: 'short',
       }).format(new Date(project.createdAt));

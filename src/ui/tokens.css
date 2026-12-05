@@ -9,13 +9,13 @@
   --c-fg: #181c22;
   --c-fg-muted: #4c5666;
   --c-fg-subtle: #5f6a7b;
-  --c-accent: #17777d;
+  --c-accent: #136a70;
   --c-accent-soft: #d6efed;
   --c-on-accent: #ffffff;
-  --c-success: #2a9d63;
-  --c-warning: #b7791f;
+  --c-success: #186b41;
+  --c-warning: #8f5f17;
   --c-danger: #c53030;
-  --c-focus: #17777d;
+  --c-focus: #136a70;
   --c-input: rgb(0 0 0 / 0.04);
   --c-chrome: rgb(255 255 255 / 0.95);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.05);

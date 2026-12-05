@@ -12,3 +12,11 @@ describe('relativeTime', () => {
     expect(relativeTime('2026-06-12T12:00:00.000Z', NOW, 'ar')).toMatch(/أيام/);
   });
 });
+
+describe('UX-2 Latin digits', () => {
+  it('keeps Latin digits in Arabic', () => {
+    const text = relativeTime('2026-06-12T12:00:00.000Z', NOW, 'ar');
+    expect(text).toMatch(/3/);
+    expect(text).not.toMatch(/[٠-٩]/);
+  });
+});

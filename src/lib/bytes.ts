@@ -8,7 +8,8 @@ export function formatBytes(bytes: number, locale: string): string {
     value /= 1_024;
     unit += 1;
   }
-  return new Intl.NumberFormat(locale, {
+  // UX-2: sizes always in Latin digits, also in Arabic.
+  return new Intl.NumberFormat(`${locale}-u-nu-latn`, {
     style: 'unit',
     unit: UNITS[unit] ?? 'byte',
     unitDisplay: 'short',

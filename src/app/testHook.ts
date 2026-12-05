@@ -3,7 +3,7 @@ import { createCardEntry } from '@/domain/models/cardEntry';
 import { createPrintProject } from '@/domain/models/printProject';
 import type { CardKind } from '@/domain/templates';
 import type { ProjectMode } from '@/domain/modes';
-import { enhanceImage, scanQuality } from '@/services/image';
+import { enhanceImage, scanQuality, textToPng } from '@/services/image';
 import { storage } from '@/services/storage';
 import { syntheticCorpus } from '@/domain/eval/corpus';
 import type { Quad } from '@/domain/eval/match';
@@ -79,13 +79,28 @@ async function evalLabelled(input: {
   );
 }
 
+/** UX-2: does any ink of the rasterised text touch the PNG's border (i.e. was it clipped)? */
+async function textTouchesEdge(text: string, size: number): Promise<boolean> {
+  const png = await textToPng(text, { size, weight: 'bold', color: [0, 0, 0], dpi: 300 });
+  const bitmap = await createImageBitmap(png.blob);
+  const { width: w, height: h } = bitmap;
+  const ctx = new OffscreenCanvas(w, h).getContext('2d');
+  if (!ctx) throw new Error('2d context unavailable');
+  ctx.drawImage(bitmap, 0, 0);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const inked = (x: number, y: number) => (d[(y * w + x) * 4 + 3] ?? 0) > 0;
+  for (let x = 0; x < w; x += 1) if (inked(x, 0) || inked(x, h - 1)) return true;
+  for (let y = 0; y < h; y += 1) if (inked(0, y) || inked(w - 1, y)) return true;
+  return false;
+}
+
 export function installTestHook(): void {
   Object.assign(window, {
     __tibaeatiTest: {
       storage,
       seedCards,
       syntheticImage,
-      render: { enhanceImage, scanQuality },
+      render: { enhanceImage, scanQuality, textTouchesEdge },
       eval: {
         caseIds: () => syntheticCorpus().map((x) => x.id),
         synthetic: evalSynthetic,
