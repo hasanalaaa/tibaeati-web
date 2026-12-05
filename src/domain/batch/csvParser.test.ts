@@ -1,4 +1,4 @@
-import { BatchCSVError, MAXIMUM_INPUT_BYTES, parse, parseData } from './csvParser';
+import { BatchCSVError, MAXIMUM_INPUT_BYTES, parse, parseData, parsePasted } from './csvParser';
 import type { BatchCSVFailure } from './csvParser';
 
 function failureOf(fn: () => unknown): BatchCSVFailure {
@@ -108,5 +108,20 @@ describe('csvParser extras (no Swift test)', () => {
       ['__proto__', '1'],
       ['b', '2'],
     ]);
+  });
+});
+
+describe('pasted rows (BATCH-2)', () => {
+  it('reads tab-separated cells with commas and quoted newlines as Excel copies them', () => {
+    const table = parsePasted('name\tcity\r\nAli, Hasan\t"Basra\nIraq"\r\n"Say ""hi"""\tKut\r\n');
+    expect(table.columns).toEqual(['name', 'city']);
+    expect(table.rows.map((r) => [r.name, r.city])).toEqual([
+      ['Ali, Hasan', 'Basra\nIraq'],
+      ['Say "hi"', 'Kut'],
+    ]);
+  });
+
+  it('falls back to CSV detection when the first line has no tab', () => {
+    expect(parsePasted('a;b\n1;2').rows[0]?.b).toBe('2');
   });
 });

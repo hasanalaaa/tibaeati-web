@@ -56,15 +56,25 @@ function trimWhitespaces(value: string): string {
   return value.replace(WHITESPACE_EDGES, '');
 }
 
-export function parse(input: string): Table {
+/**
+ * BATCH-2: rows copied from Excel, Google Sheets or Numbers arrive tab-separated (cells holding a
+ * newline, tab or quote are quoted as in CSV). A tab in the first line wins over `,` and `;`,
+ * because a pasted cell may contain a plain comma.
+ */
+export function parsePasted(input: string): Table {
+  const firstLine = input.slice(0, input.search(/[\r\n]|$/));
+  return parse(input, firstLine.includes('\t') ? '\t' : undefined);
+}
+
+export function parse(input: string, forcedDelimiter?: '\t'): Table {
   if (utf8Length(input) > MAXIMUM_INPUT_BYTES) throw new BatchCSVError({ kind: 'inputTooLarge' });
   const text = input.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   // Code points, not UTF-16 units, so astral characters stay whole.
   const chars = Array.from(text);
 
-  let delimiter = ',';
+  let delimiter: string = forcedDelimiter ?? ',';
   let quoted = false;
-  for (const character of chars) {
+  for (const character of forcedDelimiter ? [] : chars) {
     if (character === '"') quoted = !quoted;
     if (!quoted) {
       if (character === ',' || character === ';') {

@@ -87,20 +87,48 @@ export function fitText(
 ): { size: number; lines: string[] } | undefined {
   const words = text.split(/\s+/).filter((w) => w !== '');
   if (words.length === 0) return undefined;
-  for (let s = size; s >= TEXT_MIN_SIZE; s -= TEXT_SIZE_STEP) {
-    const lines: string[] = [];
-    let fits = true;
-    for (const word of words) {
-      if (measure(word, s) > maxWidth) {
-        fits = false;
-        break;
-      }
-      const last = lines.at(-1);
+  // BATCH-2: word wrap at any size first; only a token too long for every size breaks by character.
+  for (const breakWords of [false, true]) {
+    for (let s = size; s >= TEXT_MIN_SIZE; s -= TEXT_SIZE_STEP) {
+      const lines = wrap(words, s, maxWidth, measure, breakWords);
+      if (lines && lines.length * s * lineHeight <= maxHeight) return { size: s, lines };
+    }
+  }
+  return undefined;
+}
+
+/** Greedy wrap; a word wider than the line continues the current line character by character. */
+function wrap(
+  words: readonly string[],
+  s: number,
+  maxWidth: number,
+  measure: (line: string, size: number) => number,
+  breakWords: boolean,
+): string[] | undefined {
+  const lines: string[] = [];
+  for (const word of words) {
+    const last = lines.at(-1);
+    if (measure(word, s) <= maxWidth) {
       const joined = last === undefined ? word : `${last} ${word}`;
       if (last !== undefined && measure(joined, s) <= maxWidth) lines[lines.length - 1] = joined;
       else lines.push(word);
+      continue;
     }
-    if (fits && lines.length * s * lineHeight <= maxHeight) return { size: s, lines };
+    if (!breakWords) return undefined;
+    let line = '';
+    if (last !== undefined) {
+      lines.pop();
+      line = `${last} `;
+    }
+    for (const ch of Array.from(word)) {
+      if (measure(ch, s) > maxWidth) return undefined;
+      if (line.trim() !== '' && measure(line + ch, s) > maxWidth) {
+        lines.push(line.trimEnd());
+        line = '';
+      }
+      line += ch;
+    }
+    lines.push(line);
   }
-  return undefined;
+  return lines;
 }

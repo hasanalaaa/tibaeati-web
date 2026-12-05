@@ -192,4 +192,11 @@ describe('overlay plan (web)', () => {
     expect(fit.lines.join(' ')).toBe('واحد اثنان ثلاثة أربعة');
     expect(fitText('x'.repeat(100), 20, 30, 9, measure)).toBeUndefined();
   });
+
+  it('breaks a token too long for any size by character, largest size first (BATCH-2)', () => {
+    const measure = (line: string, size: number) => line.length * size * 0.5;
+    const fit = fitText(`ID ${'x'.repeat(30)}`, 40, 30, 9, measure)!;
+    expect(fit.size).toBe(7);
+    expect(fit.lines).toEqual([`ID ${'x'.repeat(8)}`, 'x'.repeat(11), 'x'.repeat(11)]);
+  });
 });

@@ -76,6 +76,14 @@ function innerPayload(raw: string): string {
   return isQRTemplate(raw) ? raw.slice(4, -1) : raw;
 }
 
+/** BATCH-2: the columns a template uses that are blank in this row (each named once). */
+export function blankFields(raw: string, row: Row): string[] {
+  const names = [...innerPayload(raw).matchAll(/\{([^{}]+)\}/g)]
+    .map((m) => m[1] ?? '')
+    .filter((name) => !name.startsWith('seq:') && Object.hasOwn(row, name));
+  return [...new Set(names)].filter((name) => (row[name] ?? '').trim() === '');
+}
+
 /** Validates a template against the available column names. */
 export function validate(raw: string, columns: ReadonlySet<string>): void {
   const blankRow: Record<string, string> = Object.create(null) as Record<string, string>;

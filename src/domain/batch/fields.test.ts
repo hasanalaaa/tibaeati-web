@@ -1,4 +1,11 @@
-import { BatchFieldError, isQRTemplate, qrPayload, renderText, validate } from './fields';
+import {
+  BatchFieldError,
+  blankFields,
+  isQRTemplate,
+  qrPayload,
+  renderText,
+  validate,
+} from './fields';
 import type { BatchFieldFailure } from './fields';
 
 function failureOf(fn: () => unknown): BatchFieldFailure {
@@ -90,5 +97,14 @@ describe('fields extras (no Swift test)', () => {
       kind: 'unknownColumn',
       name: 'constructor',
     });
+  });
+});
+
+describe('blankFields (BATCH-2)', () => {
+  it('names each used column that is blank in the row, inside QR payloads too', () => {
+    const row = { name: ' ', id: '7', city: '' };
+    expect(blankFields('{name} {seq:001} {name} {id}', row)).toEqual(['name']);
+    expect(blankFields('{qr:https://x/{city}/{id}}', row)).toEqual(['city']);
+    expect(blankFields('plain', row)).toEqual([]);
   });
 });

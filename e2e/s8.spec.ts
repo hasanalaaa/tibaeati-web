@@ -27,4 +27,20 @@ test.describe('@s8 CSV batch', () => {
     await page.waitForTimeout(1500);
     await shot(page, 's8', 'batch-preview');
   });
+
+  test('rows pasted from a spreadsheet preview per row and flag blank fields (BATCH-2)', async ({
+    page,
+  }) => {
+    await openApp(page, '/mode/unifiedOnly');
+    await page.getByRole('button', { name: 'استيراد من CSV' }).first().click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel(/الصق الصفوف من Excel/).fill('name\tid\nAli, Hasan\t7\n\t8\nZainab\t9');
+    await sheet.getByRole('button', { name: 'استخدم الصفوف الملصوقة' }).click();
+    await expect(sheet.getByText('تم قراءة 3 صفوف × 2 أعمدة بنجاح.')).toBeVisible();
+    await sheet.getByLabel('نص الوجه المتغير (اختياري)').fill('{name} · {id}');
+    await expect(sheet.getByText('Ali, Hasan · 7')).toBeVisible();
+    await sheet.getByLabel('معاينة الصف رقم').fill('3');
+    await expect(sheet.getByText('Zainab · 9')).toBeVisible();
+    await expect(sheet.getByText(/1 صف فيها حقل مستخدم فارغ \(الصفوف 2\)/)).toBeVisible();
+  });
 });

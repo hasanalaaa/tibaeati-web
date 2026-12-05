@@ -1,9 +1,20 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useT } from '@/app/i18n';
 import type { Translate } from '@/app/i18n';
-import { BatchCSVError, MAXIMUM_INPUT_BYTES, parseData } from '@/domain/batch/csvParser';
+import {
+  BatchCSVError,
+  MAXIMUM_INPUT_BYTES,
+  parseData,
+  parsePasted,
+} from '@/domain/batch/csvParser';
 import type { Table } from '@/domain/batch/csvParser';
-import { BatchFieldError } from '@/domain/batch/fields';
+import {
+  BatchFieldError,
+  blankFields,
+  isQRTemplate,
+  qrPayload,
+  renderText,
+} from '@/domain/batch/fields';
 import {
   BatchImportError,
   makeBatchProject,
@@ -12,7 +23,7 @@ import {
 } from '@/domain/batch/makeProject';
 import { randomId } from '@/domain/ids';
 import type { CardKind } from '@/domain/templates';
-import { Button, Sheet, TextField } from '@/ui';
+import { Button, NumberField, Sheet, TextField } from '@/ui';
 import { FileButton } from './CardViews';
 import { errorText } from './useProjectEditor';
 import type { ProjectEditor } from './useProjectEditor';
@@ -107,6 +118,9 @@ export function BatchSheet({
   const [qr, setQr] = useState('');
   const [frontArt, setFrontArt] = useState<string | undefined>(undefined);
   const [backArt, setBackArt] = useState<string | undefined>(undefined);
+  const [pasted, setPasted] = useState('');
+  const [previewRow, setPreviewRow] = useState(1);
+  const pasteId = useId();
 
   const loadCsv = async (files: File[]) => {
     const picked = files[0];
@@ -120,6 +134,21 @@ export function BatchSheet({
       const table = parseData(new Uint8Array(await picked.arrayBuffer()));
       validateRowCapacity(table.rows.length);
       setFile({ name: picked.name, table });
+      setPreviewRow(1);
+    } catch (error) {
+      setFailure(batchMessage(t, error));
+    }
+  };
+
+  const loadPasted = () => {
+    setFile(undefined);
+    setFailure(undefined);
+    setValidation(undefined);
+    try {
+      const table = parsePasted(pasted);
+      validateRowCapacity(table.rows.length);
+      setFile({ name: t('batch.pasted.name'), table });
+      setPreviewRow(1);
     } catch (error) {
       setFailure(batchMessage(t, error));
     }
@@ -174,6 +203,23 @@ export function BatchSheet({
     if (v !== value) setValidation(undefined);
   };
   const rows = file?.table.rows.length ?? 0;
+  const templates = [front, back, qr].filter((raw) => raw !== '');
+  // BATCH-2: rows that would print a blank where a column is used, checked before generating.
+  const blankRows =
+    file?.table.rows.flatMap((row, i) =>
+      templates.some((raw) => blankFields(raw, row).length > 0) ? [i + 1] : [],
+    ) ?? [];
+  const sampleRow = file?.table.rows[Math.min(Math.max(previewRow, 1), rows) - 1];
+  const sample = (raw: string): string => {
+    if (raw === '' || !file || !sampleRow) return '—';
+    try {
+      return isQRTemplate(raw)
+        ? `QR: ${qrPayload(raw, sampleRow, previewRow) ?? ''}`
+        : renderText(raw, sampleRow, previewRow, new Set(file.table.columns));
+    } catch {
+      return '—';
+    }
+  };
 
   return (
     <Sheet
@@ -195,6 +241,22 @@ export function BatchSheet({
               onFiles={(f) => void loadCsv(f)}
             />
           </div>
+          <label htmlFor={pasteId} className="block text-sm font-semibold">
+            {t('batch.paste.label')}
+          </label>
+          <textarea
+            id={pasteId}
+            dir="auto"
+            rows={4}
+            value={pasted}
+            onChange={(e) => {
+              setPasted(e.currentTarget.value);
+            }}
+            className="focus-ring w-full rounded-md border border-border bg-input p-3 font-mono text-sm text-fg"
+          />
+          <Button variant="secondary" disabled={pasted.trim() === ''} onClick={loadPasted}>
+            {t('batch.paste.use')}
+          </Button>
           {file ? (
             <p role="status" className="text-sm text-success">
               {t('batch.readOk', { rows, columns: file.table.columns.length })}
@@ -249,6 +311,47 @@ export function BatchSheet({
               }}
             />
             <p className="text-xs text-fg-subtle">{t('batch.syntax')}</p>
+            {templates.length > 0 ? (
+              <div className="space-y-2 rounded-2xl bg-input p-3">
+                <NumberField
+                  label={t('batch.preview.row')}
+                  value={previewRow}
+                  onChange={(v) => {
+                    setPreviewRow(Math.min(Math.max(Math.round(v), 1), rows));
+                  }}
+                  step={1}
+                  min={1}
+                  max={rows}
+                  fractionDigits={0}
+                />
+                <dl className="space-y-1 text-sm">
+                  {(
+                    [
+                      ['batch.frontText', front],
+                      ['batch.backText', back],
+                      ['batch.qr', qr],
+                    ] as const
+                  )
+                    .filter(([, raw]) => raw !== '')
+                    .map(([key, raw]) => (
+                      <div key={key}>
+                        <dt className="text-xs text-fg-muted">{t(key)}</dt>
+                        <dd dir="auto" className="break-all font-semibold">
+                          {sample(raw)}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+              </div>
+            ) : null}
+            {blankRows.length > 0 ? (
+              <p className="text-sm text-warning">
+                {t('batch.blankRows', {
+                  count: blankRows.length,
+                  rows: `${blankRows.slice(0, 8).join('، ')}${blankRows.length > 8 ? '…' : ''}`,
+                })}
+              </p>
+            ) : null}
             <div className="flex gap-3">
               <ArtPicker
                 label={t('batch.frontArt')}
