@@ -10,6 +10,7 @@ import {
   deleteSavedPrinter,
   PrinterStateSchema,
   printerManualDuplex,
+  printerTone,
   renameSavedPrinter,
   setPrinterCalibration,
   recordPrinterVerification,
@@ -52,6 +53,22 @@ describe('saved printers', () => {
     expect(Object.keys(a()?.toneByPaper ?? {})).toEqual(['letter']);
     s = setPrinterTone(s, 'a', 'letter', undefined);
     expect(Object.hasOwn(a() ?? {}, 'toneByPaper')).toBe(false);
+  });
+
+  it("uses the model's measured tone until the user picks one (COLOR default)", () => {
+    let s = twoPrinters();
+    const find = (id: string) => {
+      const p = s.savedPrinters.find((x) => x.id === id);
+      if (!p) throw new Error(id);
+      return p;
+    };
+    // DCP-T720DW: strip cell 4 neutral on every paper; the Canon has no measured default.
+    expect(printerTone(find('a'), 'a4')).toEqual({ gamma: 0.91, contrast: -0.1, warmth: 0 });
+    expect(printerTone(find('a'), 'letter')).toEqual({ gamma: 0.91, contrast: -0.1, warmth: 0 });
+    expect(printerTone(find('b'), 'a4')).toBeUndefined();
+    const neutral = { gamma: 1, contrast: 0, warmth: 0 };
+    s = setPrinterTone(s, 'a', 'a4', neutral);
+    expect(printerTone(find('a'), 'a4')).toEqual(neutral);
   });
 
   it('keeps measured margins and verification history per printer (PRN-AREA, VER-2)', () => {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.1 — 2026-12-08
+
+- Brother DCP-T720DW: prints use a measured colour correction by default (tone strip cell 4,
+  neutral), taken from a 1200 dpi scan of a diagnostic sheet printed on plain A4. It lifts the
+  mid-tones and shadows this printer prints too dark. Picking a cell on the strip replaces it;
+  "Back to default" returns to it.
+
 ## 1.7.0 — 2026-12-05
 
 Output and polish (plan v1.1, phase P4).

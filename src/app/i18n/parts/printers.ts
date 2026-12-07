@@ -60,6 +60,8 @@ const ar = {
   'tone.title': 'ألوان الطابعة',
   'tone.body':
     'اطبع الشريط على الورق الذي تستخدمه، ثم اختر الصف (1–5) والعمود الأقرب للصورة الحقيقية. يُطبَّق على الصور عند التصدير لهذه الطابعة وهذا الورق.',
+  'tone.default':
+    'مُطبَّق الآن التصحيح المقاس لهذا الطراز (الخانة 4، محايد). اطبع الشريط وغيّره إذا شفت خانة أحسن.',
   'tone.paper': 'الورق',
   'tone.print': 'اطبع شريط الألوان',
   'tone.step': 'الصف الأفضل',
@@ -69,9 +71,9 @@ const ar = {
   'tone.temperature.cool': 'بارد',
   'tone.strip.title': 'شريط ألوان طباعتي: اختر الصف والعمود الأفضل',
   'tone.save': 'احفظ الاختيار',
-  'tone.clear': 'ألغِ التصحيح',
+  'tone.clear': 'رجوع للافتراضي',
   'tone.saved': 'حُفظ تصحيح الألوان',
-  'tone.cleared': 'أُلغي تصحيح الألوان',
+  'tone.cleared': 'رجع تصحيح الألوان الافتراضي',
   'tone.error': 'تعذر حفظ أو طباعة شريط الألوان',
   'printers.loadError': 'تعذّر قراءة الطابعات المحفوظة.',
   'printers.actionError': 'تعذّر حفظ التغيير. حاول مرة أخرى.',
@@ -213,6 +215,8 @@ const en: Record<keyof typeof ar, string> = {
   'tone.title': 'Printer colours',
   'tone.body':
     'Print the strip on the paper you use, then pick the row (1–5) and column that look most natural. It is applied to images when exporting for this printer and paper.',
+  'tone.default':
+    'The measured correction for this model is in use (cell 4, neutral). Print the strip and change it if another cell looks better.',
   'tone.paper': 'Paper',
   'tone.print': 'Print colour strip',
   'tone.step': 'Best row',
@@ -222,9 +226,9 @@ const en: Record<keyof typeof ar, string> = {
   'tone.temperature.cool': 'Cool',
   'tone.strip.title': 'Tibaeati colour strip: pick the best row and column',
   'tone.save': 'Save choice',
-  'tone.clear': 'Remove correction',
+  'tone.clear': 'Back to default',
   'tone.saved': 'Colour correction saved',
-  'tone.cleared': 'Colour correction removed',
+  'tone.cleared': 'Back to the default colour correction',
   'tone.error': 'Could not save or print the colour strip',
   'printers.loadError': 'Could not read the saved printers.',
   'printers.actionError': 'Could not save the change. Try again.',

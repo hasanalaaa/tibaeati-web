@@ -5,6 +5,7 @@ import {
   type MarginPreset,
   type ProjectSettings,
 } from '../models/projectSettings';
+import { toneFor, type ToneAdjustment } from './tone';
 
 export const PRINTER_BRANDS = [
   'brother',
@@ -74,6 +75,8 @@ export interface PrinterProfile {
    * file / backs file flow. Only a default: each saved printer can say otherwise.
    */
   readonly manualDuplex: boolean;
+  /** COLOR default for every paper until the user picks from the strip; absent = no correction. */
+  readonly defaultTone?: ToneAdjustment;
 }
 
 // Every built-in profile prints crop marks, never flips the back and has unit back scale.
@@ -105,7 +108,13 @@ const profile = (
 });
 
 export const PRINTER_PROFILES: Readonly<Record<PrinterProfileId, PrinterProfile>> = {
-  brotherDCPT720DW: profile('brotherDCPT720DW', 'brother', 0.15, -0.45, 2.1, 3.2, 'printSafe'),
+  brotherDCPT720DW: {
+    ...profile('brotherDCPT720DW', 'brother', 0.15, -0.45, 2.1, 3.2, 'printSafe'),
+    // Measured 2026-12-08 on the owner's unit, plain A4, 1200 dpi scan of a diagnostic sheet:
+    // mid-tones and shadows print dark (black tops out near sRGB 70), slight cool cast. Strip
+    // cell 4 neutral had the least error against a half-black-point-compensated target.
+    defaultTone: toneFor(4, 'neutral'),
+  },
   brotherDCPSeries: profile('brotherDCPSeries', 'brother', 0.1, -0.35, 2.0, 3.0, 'balanced'),
   brotherMFCSeries: profile('brotherMFCSeries', 'brother', 0.0, -0.3, 2.0, 3.0, 'balanced'),
   brotherHLSeries: profile('brotherHLSeries', 'brother', 0.0, -0.2, 1.8, 2.8, 'balanced'),

@@ -5,7 +5,7 @@ import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import type { GeneratedLayout } from '@/domain/layout/types';
 import { buildLayout } from '@/domain/layout/engine';
 import type { Message } from '@/domain/messages';
-import { activeManualDuplex, activePrinter } from '@/domain/models/printerState';
+import { activeManualDuplex, activePrinter, printerTone } from '@/domain/models/printerState';
 import type { PrintProject } from '@/domain/models/printProject';
 import type { ToneAdjustment } from '@/domain/printers/tone';
 import { clampedExportDPI } from '@/domain/models/projectSettings';
@@ -141,7 +141,7 @@ export function usePreview(projectId: string): PreviewApi {
         const manualDuplex = printers ? activeManualDuplex(printers) : false;
         const printer = printers && activePrinter(printers);
         const margins = printer?.printableMarginsMM;
-        const tone = printer?.toneByPaper?.[project.settings.paperSize];
+        const tone = printer && printerTone(printer, project.settings.paperSize);
         const preflightInput = margins ? { printableMarginsMM: margins } : {};
         const report = inspectPreflight(project, { images, now: new Date(), ...preflightInput });
         setState({

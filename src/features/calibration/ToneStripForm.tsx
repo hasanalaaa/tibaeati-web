@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useT } from '@/app/i18n';
 import type { MessageKey } from '@/app/i18n';
-import type { SavedPrinter } from '@/domain/models/printerState';
+import { printerTone, type SavedPrinter } from '@/domain/models/printerState';
 import { PAPER_SIZES, PAPER_SIZE_IDS, type PaperSizeOption } from '@/domain/models/projectSettings';
 import {
   TONE_STEPS,
@@ -23,16 +23,22 @@ export function ToneStripForm({ printer }: { printer: SavedPrinter }) {
   const [stored, setStored] = useState(printer.toneByPaper ?? {});
   const [paper, setPaper] = useState<PaperSizeOption>('a4');
   const saved = stored[paper];
-  const choice = (saved && toneChoice(saved)) ?? { step: 3, temperature: 'neutral' as const };
+  // Nothing picked yet: show the model's measured default as the current cell.
+  const shown = (next: PaperSizeOption, map: typeof stored) => {
+    const tone = printerTone({ ...printer, toneByPaper: map }, next);
+    return (tone && toneChoice(tone)) ?? { step: 3, temperature: 'neutral' as const };
+  };
+  const usesDefault = !saved && printerTone(printer, paper) !== undefined;
+  const choice = shown(paper, stored);
   const [step, setStep] = useState(String(choice.step));
   const [temperature, setTemperature] = useState<ToneTemperature>(choice.temperature);
   const [busy, setBusy] = useState(false);
 
   function pickPaper(next: PaperSizeOption): void {
     setPaper(next);
-    const c = stored[next] && toneChoice(stored[next]);
-    setStep(String(c ? c.step : 3));
-    setTemperature(c ? c.temperature : 'neutral');
+    const c = shown(next, stored);
+    setStep(String(c.step));
+    setTemperature(c.temperature);
   }
 
   async function printStrip(): Promise<void> {
@@ -57,10 +63,12 @@ export function ToneStripForm({ printer }: { printer: SavedPrinter }) {
       const tone = clear ? undefined : toneFor(Number(step), temperature);
       await storage().printers.setTone(printer.id, paper, tone);
       const { [paper]: _old, ...rest } = stored;
-      setStored(tone ? { ...rest, [paper]: tone } : rest);
+      const next = tone ? { ...rest, [paper]: tone } : rest;
+      setStored(next);
       if (clear) {
-        setStep('3');
-        setTemperature('neutral');
+        const c = shown(paper, next);
+        setStep(String(c.step));
+        setTemperature(c.temperature);
       }
       toast.show(t(clear ? 'tone.cleared' : 'tone.saved'));
     } catch {
@@ -74,6 +82,7 @@ export function ToneStripForm({ printer }: { printer: SavedPrinter }) {
     <Card className="mb-3 space-y-3">
       <h2 className="text-base font-bold">{t('tone.title')}</h2>
       <p className="text-sm text-fg-muted">{t('tone.body')}</p>
+      {usesDefault ? <p className="text-sm text-fg-muted">{t('tone.default')}</p> : null}
       <SelectField
         label={t('tone.paper')}
         value={paper}

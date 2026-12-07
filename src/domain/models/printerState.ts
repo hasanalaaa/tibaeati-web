@@ -221,6 +221,18 @@ export function printerManualDuplex(printer: SavedPrinter): boolean {
 }
 
 /** The active printer's duplex mode; false when no printer is saved. */
+/** The tone a print uses: the user's pick for this paper, else the model's measured default. */
+export function printerTone(
+  printer: SavedPrinter,
+  paper: PaperSizeOption,
+): ToneAdjustment | undefined {
+  const picked = printer.toneByPaper?.[paper];
+  if (picked) return picked;
+  return isPrinterProfileId(printer.profileId)
+    ? PRINTER_PROFILES[printer.profileId].defaultTone
+    : undefined;
+}
+
 export function activeManualDuplex(state: PrinterState): boolean {
   const active = activePrinter(state);
   return active ? printerManualDuplex(active) : false;
