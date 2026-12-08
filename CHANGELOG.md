@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.2 — 2026-12-08
+
+- Brother DCP-T720DW: the back side now prints 0.8 mm right and 1.2 mm down by default, measured
+  from two automatic two-sided sheets. Before, the back landed about that far up and to the left of
+  the front. A calibration you saved for your printer still wins over this default.
+
 ## 1.7.1 — 2026-12-08
 
 - Brother DCP-T720DW: prints use a measured colour correction by default (tone strip cell 4,

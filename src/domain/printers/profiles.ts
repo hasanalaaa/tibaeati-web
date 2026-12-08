@@ -109,10 +109,15 @@ const profile = (
 
 export const PRINTER_PROFILES: Readonly<Record<PrinterProfileId, PrinterProfile>> = {
   brotherDCPT720DW: {
-    ...profile('brotherDCPT720DW', 'brother', 0.15, -0.45, 2.1, 3.2, 'printSafe'),
-    // Measured 2026-12-08 on the owner's unit, plain A4, 1200 dpi scan of a diagnostic sheet:
-    // mid-tones and shadows print dark (black tops out near sRGB 70), slight cool cast. Strip
-    // cell 4 neutral had the least error against a half-black-point-compensated target.
+    // Back offset measured 2026-12-08 on the owner's unit: two automatic long-edge duplex sheets,
+    // each side scanned at 1200 dpi, the other side located through the paper (show-through).
+    // Uncorrected, the back lands 0.4-1.0 mm left and 1.0-1.3 mm up from the front; it also
+    // turns 0.2-0.45 degrees per sheet, which an offset cannot remove.
+    ...profile('brotherDCPT720DW', 'brother', 0.8, 1.2, 2.1, 3.2, 'printSafe'),
+    // Tone measured the same way: mid-tones and shadows print dark, slight cool cast. Strip
+    // cell 4 neutral had the least error against a half-black-point-compensated target. A second
+    // print at High quality crushed the shadows harder and preferred cell 4 warm; the two runs
+    // disagree on warmth, so the default stays neutral.
     defaultTone: toneFor(4, 'neutral'),
   },
   brotherDCPSeries: profile('brotherDCPSeries', 'brother', 0.1, -0.35, 2.0, 3.0, 'balanced'),

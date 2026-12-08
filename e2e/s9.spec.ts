@@ -40,7 +40,7 @@ const savedCalibration = (page: Page): Promise<Calibration | undefined> =>
  * A photo of one side of a printed A4 calibration sheet (5 px/mm): four 4 mm dots 22 mm in from
  * the corners plus the orientation dot. `edges`: the paper lies on a dark table (phone photo);
  * without it the image IS the page (flatbed scan). `back`: the dots sit where the back page prints
- * them (mirrored about the long edge, through the Brother profile's 0.15 / −0.45 mm offsets), plus
+ * them (mirrored about the long edge, through the Brother profile's 0.8 / 1.2 mm offsets), plus
  * `driftXMM` of printer feed drift. `scaleX` stretches the print about the page centre.
  */
 async function sheetPhoto(
@@ -79,8 +79,8 @@ async function sheetPhoto(
         let x = 105 + (nx - 105) * scaleX;
         let y = ny;
         if (back) {
-          x = 210 - nx + 0.15 + driftXMM;
-          y = ny - 0.45;
+          x = 210 - nx + 0.8 + driftXMM;
+          y = ny + 1.2;
         }
         ctx.beginPath();
         ctx.arc(border + x * p, border + y * p, 2 * p, 0, 2 * Math.PI);
@@ -100,10 +100,10 @@ async function sheetPhoto(
 const pick = (side: 'front' | 'back', sheet: number) =>
   `${side === 'front' ? 'اختيار صورة الوجه المطبوع' : 'اختيار صورة الظهر المطبوع'} · الورقة ${String(sheet)}`;
 
-// Back printed 0.6 mm right of where the profile's 0.15 mm put it: full fix −0.6, 75 % step from 0.15.
-const EXPECTED_X = 0.15 + 0.75 * (-0.6 - 0.15);
-// No vertical feed drift, so the profile's −0.45 is itself the misalignment: full fix 0.
-const EXPECTED_Y = -0.45 + 0.75 * (0 + 0.45);
+// Back printed 0.6 mm right of where the profile's 0.8 mm put it: full fix −0.6, 75 % step from 0.8.
+const EXPECTED_X = 0.8 + 0.75 * (-0.6 - 0.8);
+// No vertical feed drift, so the profile's 1.2 is itself the misalignment: full fix 0.
+const EXPECTED_Y = 1.2 + 0.75 * (0 - 1.2);
 
 test.describe('@s9 scan, verification, auto-calibration', () => {
   test('wizard refuses a sheet without dots, then saves the ruler scale and keeps X/Y (D11)', async ({
@@ -136,9 +136,9 @@ test.describe('@s9 scan, verification, auto-calibration', () => {
     const saved = await savedCalibration(page);
     expect(Math.abs((saved?.scaleX ?? 0) - 150 / 151.5)).toBeLessThan(0.0002);
     expect(saved?.scaleY).toBe(1);
-    // The profile's offsets (0.15 / −0.45) survive; Swift wrote 0 here.
-    expect(saved?.xMM).toBe(0.15);
-    expect(saved?.yMM).toBe(-0.45);
+    // The profile's offsets (0.8 / 1.2) survive; Swift wrote 0 here.
+    expect(saved?.xMM).toBe(0.8);
+    expect(saved?.yMM).toBe(1.2);
   });
 
   test('wizard reads a scan saved as PDF by a printer app', async ({ page }) => {
