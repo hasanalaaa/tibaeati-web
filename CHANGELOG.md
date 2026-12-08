@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.3 — 2026-12-08
+
+- Brother DCP-T720DW colour profile refined again from both printed check sheets. On paper, 1.8.2
+  measured 4.0 dE94 on average against the original colours (9.2 unprofiled): greys 2.2, skin
+  1.5, ColorChecker 1.9. This pass uses a finer printer model (it predicts a new print within
+  1.2 dE94, about the scanner's own repeatability) and mostly evens out the greys.
+
 ## 1.8.2 — 2026-12-08
 
 - Brother DCP-T720DW colour profile refined from a printed check sheet: 127 colours printed with
