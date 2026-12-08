@@ -117,7 +117,7 @@ export const PRINTER_PROFILES: Readonly<Record<PrinterProfileId, PrinterProfile>
     ...profile('brotherDCPT720DW', 'brother', 0.8, 1.2, 2.1, 3.2, 'printSafe'),
     // Colour measured 2026-12-08 on the same unit: 2320 patches printed one-sided on plain A4 at
     // High quality, scanned at 1200 dpi, inverted into a smooth 17^3 table by
-    // ~/Desktop/الفحص/build_color_profile.py. Untouched, the printer's greys come out cyan-blue,
+    // ~/Desktop/الفحص/build_color_profile.py, then refined from a printed check sheet (closed loop). Untouched, the printer's greys come out cyan-blue,
     // shadows block up and highlights wash out (in-gamut colours off by 7 dE94 on average).
     colorLut: BROTHER_DCP_T720DW_LUT,
   },

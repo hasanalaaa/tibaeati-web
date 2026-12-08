@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.2 — 2026-12-08
+
+- Brother DCP-T720DW colour profile refined from a printed check sheet: 127 colours printed with
+  and without the 1.8.1 profile were scanned and fed back into the printer model. On that sheet
+  the 1.8.1 profile had already halved the colour error (9.2 to 4.7 dE94 on average; greys 8.3 to
+  3.1, skin 6.5 to 2.3). This pass mainly fixes what was left in the greys: dark greys printed a
+  little too dark and warm, mid-grey a little too dark.
+
 ## 1.8.1 — 2026-12-08
 
 - Brother DCP-T720DW colour profile rebuilt with hue-true gamut mapping (Oklab): strong blues now
