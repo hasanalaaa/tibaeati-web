@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.1 — 2026-12-08
+
+- Brother DCP-T720DW colour profile rebuilt with hue-true gamut mapping (Oklab): strong blues now
+  stay blue instead of leaning purple, and bright greens and yellows keep their saturation
+  instead of fading. Greys and skin tones are unchanged from 1.8.0.
+
 ## 1.8.0 — 2026-12-08
 
 - Brother DCP-T720DW: images now go through a measured colour profile, built from 2320 colour
