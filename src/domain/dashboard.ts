@@ -3,13 +3,15 @@ import type { CalibrationRecord } from './models/journal';
 /** HomeDashboardViewModel.isCalibrationStale window: strictly older than 30 days. */
 export const CALIBRATION_STALE_MS = 30 * 24 * 60 * 60 * 1000;
 
-export type CalibrationStatus = 'none' | 'stale' | 'fresh';
+/** `profile`: no calibration on this device, but the printer's built-in profile was measured. */
+export type CalibrationStatus = 'none' | 'profile' | 'stale' | 'fresh';
 
 export function calibrationStatus(
   record: CalibrationRecord | undefined,
   now: Date,
+  measuredProfile = false,
 ): CalibrationStatus {
-  if (!record) return 'none';
+  if (!record) return measuredProfile ? 'profile' : 'none';
   return now.getTime() - new Date(record.date).getTime() > CALIBRATION_STALE_MS ? 'stale' : 'fresh';
 }
 

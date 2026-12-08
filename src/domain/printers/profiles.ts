@@ -78,6 +78,8 @@ export interface PrinterProfile {
   readonly manualDuplex: boolean;
   /** Measured colour profile, applied after the user's strip tone on every print; absent = none. */
   readonly colorLut?: ColorLut;
+  /** ISO date the built-in values were measured on a real unit; absent = generic family values. */
+  readonly measuredOn?: string;
 }
 
 // Every built-in profile prints crop marks, never flips the back and has unit back scale.
@@ -120,6 +122,7 @@ export const PRINTER_PROFILES: Readonly<Record<PrinterProfileId, PrinterProfile>
     // ~/Desktop/الفحص/build_color_profile.py, then refined from two printed check sheets (closed loop). Untouched, the printer's greys come out cyan-blue,
     // shadows block up and highlights wash out (in-gamut colours off by 7 dE94 on average).
     colorLut: BROTHER_DCP_T720DW_LUT,
+    measuredOn: '2026-12-08',
   },
   brotherDCPSeries: profile('brotherDCPSeries', 'brother', 0.1, -0.35, 2.0, 3.0, 'balanced'),
   brotherMFCSeries: profile('brotherMFCSeries', 'brother', 0.0, -0.3, 2.0, 3.0, 'balanced'),

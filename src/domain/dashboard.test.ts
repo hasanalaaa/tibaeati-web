@@ -32,6 +32,13 @@ describe('HomeDashboardViewModelTests (ported; no autosave slot on the web)', ()
     expect(calibrationStatus(undefined, now)).toBe('none');
   });
 
+  it('a measured built-in profile counts when the device has no calibration of its own', () => {
+    expect(calibrationStatus(undefined, now, true)).toBe('profile');
+    expect(
+      calibrationStatus({ profileId: 'brotherDCPT720DW', date: ago(2 * DAY) }, now, true),
+    ).toBe('fresh');
+  });
+
   it('testRecentCalibrationIsFresh', () => {
     expect(calibrationStatus({ profileId: 'brotherDCPT720DW', date: ago(2 * DAY) }, now)).toBe(
       'fresh',

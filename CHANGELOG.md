@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.3 — 2026-12-08
+
+- Home no longer says "no measured calibration yet" for the Brother DCP-T720DW: its built-in
+  profile (back alignment and colour) was measured on a real unit, so the status reads "Measured
+  profile applied" until you run a calibration of your own on the device.
+
 ## 1.9.2 — 2026-12-08
 
 - The old address (tibaeati.steam-game-vault.workers.dev) is switched off; the app lives only at

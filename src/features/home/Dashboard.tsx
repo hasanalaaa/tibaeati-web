@@ -6,7 +6,7 @@ import type { ResumeCandidate } from '@/domain/dashboard';
 import type { CalibrationRecord } from '@/domain/models/journal';
 import { activePrinter } from '@/domain/models/printerState';
 import type { SavedPrinter } from '@/domain/models/printerState';
-import { isPrinterProfileId, printerTitleKey } from '@/domain/printers/profiles';
+import { PRINTER_PROFILES, isPrinterProfileId, printerTitleKey } from '@/domain/printers/profiles';
 import { relativeTime } from '@/lib/relativeTime';
 import { storage } from '@/services/storage';
 import { Card } from '@/ui';
@@ -54,12 +54,16 @@ export function Dashboard() {
   const { printer, calibration, resume } = data;
   const profileId =
     printer && isPrinterProfileId(printer.profileId) ? printer.profileId : undefined;
-  const status = calibrationStatus(calibration, now);
+  const status = calibrationStatus(
+    calibration,
+    now,
+    profileId !== undefined && PRINTER_PROFILES[profileId].measuredOn !== undefined,
+  );
 
   const statusTone =
     status === 'stale'
       ? 'bg-warning-soft text-warning'
-      : status === 'fresh'
+      : status === 'fresh' || status === 'profile'
         ? 'bg-success-soft text-success'
         : 'bg-input text-fg-muted';
 
@@ -88,11 +92,13 @@ export function Dashboard() {
           <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
           {status === 'none'
             ? t('home.cal.none')
-            : status === 'stale'
-              ? t('home.cal.stale')
-              : t('home.cal.last', {
-                  relative: relativeTime(calibration?.date ?? now.toISOString(), now, language),
-                })}
+            : status === 'profile'
+              ? t('home.cal.profile')
+              : status === 'stale'
+                ? t('home.cal.stale')
+                : t('home.cal.last', {
+                    relative: relativeTime(calibration?.date ?? now.toISOString(), now, language),
+                  })}
         </p>
       </section>
       <section aria-labelledby="home-resume">
