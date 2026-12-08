@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.2 — 2026-12-08
+
+- The old address (tibaeati.steam-game-vault.workers.dev) is switched off; the app lives only at
+  https://tibaeati.pages.dev. The move notice is removed.
+
 ## 1.9.1 — 2026-12-08
 
 - New short address: https://tibaeati.pages.dev. The old address keeps working and shows a notice:

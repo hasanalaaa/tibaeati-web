@@ -14,10 +14,6 @@ const ar = {
   'home.unit.mm': 'مم',
   'home.notice':
     'لنسخ مستنداتك أنت وصورك وتصاميمك. النسخة المطبوعة ليست بديلاً عن الوثيقة الأصلية، ولا يجوز استعمال التطبيق لتغيير بيانات وثيقة رسمية أو تقليدها. لا يحوي التطبيق أي شعار أو قالب حكومي.',
-  'moved.title': 'طباعتي انتقل إلى عنوان جديد: tibaeati.pages.dev',
-  'moved.body':
-    'مشاريعك محفوظة في هذا العنوان ولا تنتقل وحدها. احفظ نسخة احتياطية من الإعدادات، ثم افتح العنوان الجديد واستعدها هناك.',
-  'moved.backup': 'حفظ نسخة احتياطية',
   'install.title': 'جارٍ تثبيت طباعتي على جهازك…',
   'install.body': 'يُحفظ التطبيق كاملاً على جهازك ليعمل بعدها دون إنترنت.',
   'install.ready': 'تم التثبيت',
@@ -92,10 +88,6 @@ const en: Record<keyof typeof ar, string> = {
   'home.unit.mm': 'mm',
   'home.notice':
     'For copies of your own documents, photos and designs. A printed copy does not replace the original, and the app must not be used to alter or imitate an official document. The app contains no government emblem or template.',
-  'moved.title': 'Tibaeati has moved to tibaeati.pages.dev',
-  'moved.body':
-    'Your projects are stored at this address and do not move on their own. Save a backup in Settings, then open the new address and restore it there.',
-  'moved.backup': 'Save a backup',
   'install.title': 'Installing Tibaeati on your device…',
   'install.body': 'The whole app is saved on your device so it works without internet afterwards.',
   'install.ready': 'Installed',

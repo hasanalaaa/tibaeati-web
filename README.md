@@ -1,7 +1,6 @@
 # طباعتي (Tibaeati)
 
 **الرابط:** https://tibaeati.pages.dev
-(العنوان القديم https://tibaeati.steam-game-vault.workers.dev يبقى شغّالاً مع تنبيه بالانتقال.)
 
 ## بالعربية
 
