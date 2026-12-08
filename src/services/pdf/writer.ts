@@ -41,7 +41,7 @@ import type {
   TextWeight,
 } from '@/domain/calibration/sheetPrimitives';
 import { DomainError } from '@/domain/errors';
-import type { ToneAdjustment } from '@/domain/printers/tone';
+import { hasColorWork, type PrintColor } from '@/domain/printers/printColor';
 import type { Rect, Size } from '@/domain/geometry';
 import { probeImageBytes, type ProbedImage } from '../image/decode';
 import { renderImageContent, renderRaster, textToPng } from '../image/render';
@@ -53,8 +53,8 @@ export interface ExportDeps {
   loadBlob(fileName: string): Promise<Blob | undefined>;
   onProgress?: (done: number, total: number) => void;
   signal?: AbortSignal;
-  /** COLOR: the active printer's tone for this paper, applied to raster artwork. */
-  tone?: ToneAdjustment;
+  /** COLOR: the active printer's tone and colour profile, applied to raster artwork. */
+  color?: PrintColor;
 }
 
 export interface WriterOptions {
@@ -239,7 +239,7 @@ export class PdfWriter {
     const blob = await this.deps.loadBlob(source);
     if (!blob) throw new DomainError({ code: 'missingImage', fileName: source });
     const probed = probeImageBytes(await bytesOf(blob.slice(0, PROBE_HEAD_BYTES)));
-    if (probed && !this.deps.tone && passesThrough(probed, rect, fit)) {
+    if (probed && !hasColorWork(this.deps.color) && passesThrough(probed, rect, fit)) {
       // EXP-2: unchanged JPEG artwork keeps its own bytes; a second lossy encode only loses.
       const embedded = await this.doc.embedJpg(await bytesOf(blob));
       this.images.set(key, embedded.ref);
@@ -253,7 +253,7 @@ export class PdfWriter {
         dpi: this.options.dpi,
         // EXP-2: lossless artwork stays lossless.
         lossless: probed?.format === 'png',
-        ...(this.deps.tone ? { tone: this.deps.tone } : {}),
+        ...(hasColorWork(this.deps.color) ? { color: this.deps.color } : {}),
       },
       this.jobOptions(),
     );

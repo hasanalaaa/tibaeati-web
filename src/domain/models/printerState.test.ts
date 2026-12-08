@@ -10,6 +10,7 @@ import {
   deleteSavedPrinter,
   PrinterStateSchema,
   printerManualDuplex,
+  printerColor,
   printerTone,
   renameSavedPrinter,
   setPrinterCalibration,
@@ -20,6 +21,7 @@ import {
   VERIFICATION_HISTORY_LIMIT,
   type PrinterState,
 } from './printerState';
+import { BROTHER_DCP_T720DW_LUT } from '../printers/luts/brotherDCPT720DW';
 
 const at = '2026-01-01T00:00:00.000Z';
 const cal = { xMM: 0.4, yMM: -0.2, scaleX: 1.002, scaleY: 0.998 };
@@ -55,20 +57,21 @@ describe('saved printers', () => {
     expect(Object.hasOwn(a() ?? {}, 'toneByPaper')).toBe(false);
   });
 
-  it("uses the model's measured tone until the user picks one (COLOR default)", () => {
+  it("applies the model's measured colour profile, with the user's strip pick on top (COLOR)", () => {
     let s = twoPrinters();
     const find = (id: string) => {
       const p = s.savedPrinters.find((x) => x.id === id);
       if (!p) throw new Error(id);
       return p;
     };
-    // DCP-T720DW: strip cell 4 neutral on every paper; the Canon has no measured default.
-    expect(printerTone(find('a'), 'a4')).toEqual({ gamma: 0.91, contrast: -0.1, warmth: 0 });
-    expect(printerTone(find('a'), 'letter')).toEqual({ gamma: 0.91, contrast: -0.1, warmth: 0 });
-    expect(printerTone(find('b'), 'a4')).toBeUndefined();
-    const neutral = { gamma: 1, contrast: 0, warmth: 0 };
-    s = setPrinterTone(s, 'a', 'a4', neutral);
-    expect(printerTone(find('a'), 'a4')).toEqual(neutral);
+    // DCP-T720DW has a measured table and no strip pick yet; the Canon has neither.
+    expect(printerTone(find('a'), 'a4')).toBeUndefined();
+    expect(printerColor(find('a'), 'a4')).toEqual({ lut: BROTHER_DCP_T720DW_LUT });
+    expect(printerColor(find('b'), 'a4')).toBeUndefined();
+    const warm = { gamma: 1, contrast: 0, warmth: 0.04 };
+    s = setPrinterTone(s, 'a', 'a4', warm);
+    expect(printerColor(find('a'), 'a4')).toEqual({ tone: warm, lut: BROTHER_DCP_T720DW_LUT });
+    expect(printerColor(find('a'), 'letter')).toEqual({ lut: BROTHER_DCP_T720DW_LUT });
   });
 
   it('keeps measured margins and verification history per printer (PRN-AREA, VER-2)', () => {

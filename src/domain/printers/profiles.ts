@@ -5,7 +5,8 @@ import {
   type MarginPreset,
   type ProjectSettings,
 } from '../models/projectSettings';
-import { toneFor, type ToneAdjustment } from './tone';
+import type { ColorLut } from './printColor';
+import { BROTHER_DCP_T720DW_LUT } from './luts/brotherDCPT720DW';
 
 export const PRINTER_BRANDS = [
   'brother',
@@ -75,8 +76,8 @@ export interface PrinterProfile {
    * file / backs file flow. Only a default: each saved printer can say otherwise.
    */
   readonly manualDuplex: boolean;
-  /** COLOR default for every paper until the user picks from the strip; absent = no correction. */
-  readonly defaultTone?: ToneAdjustment;
+  /** Measured colour profile, applied after the user's strip tone on every print; absent = none. */
+  readonly colorLut?: ColorLut;
 }
 
 // Every built-in profile prints crop marks, never flips the back and has unit back scale.
@@ -114,11 +115,11 @@ export const PRINTER_PROFILES: Readonly<Record<PrinterProfileId, PrinterProfile>
     // Uncorrected, the back lands 0.4-1.0 mm left and 1.0-1.3 mm up from the front; it also
     // turns 0.2-0.45 degrees per sheet, which an offset cannot remove.
     ...profile('brotherDCPT720DW', 'brother', 0.8, 1.2, 2.1, 3.2, 'printSafe'),
-    // Tone measured the same way: mid-tones and shadows print dark, slight cool cast. Strip
-    // cell 4 neutral had the least error against a half-black-point-compensated target. A second
-    // print at High quality crushed the shadows harder and preferred cell 4 warm; the two runs
-    // disagree on warmth, so the default stays neutral.
-    defaultTone: toneFor(4, 'neutral'),
+    // Colour measured 2026-12-08 on the same unit: 2320 patches printed one-sided on plain A4 at
+    // High quality, scanned at 1200 dpi, inverted into a smooth 17^3 table by
+    // ~/Desktop/الفحص/build_color_profile.py. Untouched, the printer's greys come out cyan-blue,
+    // shadows block up and highlights wash out (in-gamut colours off by 7 dE94 on average).
+    colorLut: BROTHER_DCP_T720DW_LUT,
   },
   brotherDCPSeries: profile('brotherDCPSeries', 'brother', 0.1, -0.35, 2.0, 3.0, 'balanced'),
   brotherMFCSeries: profile('brotherMFCSeries', 'brother', 0.0, -0.3, 2.0, 3.0, 'balanced'),

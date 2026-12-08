@@ -5,9 +5,9 @@ import { appErrorOf, appErrorMessage } from '@/domain/errors';
 import type { GeneratedLayout } from '@/domain/layout/types';
 import { buildLayout } from '@/domain/layout/engine';
 import type { Message } from '@/domain/messages';
-import { activeManualDuplex, activePrinter, printerTone } from '@/domain/models/printerState';
+import { activeManualDuplex, activePrinter, printerColor } from '@/domain/models/printerState';
 import type { PrintProject } from '@/domain/models/printProject';
-import type { ToneAdjustment } from '@/domain/printers/tone';
+import type { PrintColor } from '@/domain/printers/printColor';
 import { clampedExportDPI } from '@/domain/models/projectSettings';
 import { normalizeProject } from '@/domain/validation/normalize';
 import { inspectPreflight } from '@/domain/preflight/preflight';
@@ -43,8 +43,8 @@ export interface PreviewData {
   readonly render: RenderPage;
   /** PRN-2: the active printer prints both sides by hand, so the two-file flow comes first. */
   readonly manualDuplex: boolean;
-  /** COLOR: the active printer's tone for this paper; absent = print the artwork as is. */
-  readonly tone?: ToneAdjustment;
+  /** COLOR: the active printer's tone and colour profile; absent = print the artwork as is. */
+  readonly color?: PrintColor;
 }
 
 export type PreviewLoadState =
@@ -141,7 +141,7 @@ export function usePreview(projectId: string): PreviewApi {
         const manualDuplex = printers ? activeManualDuplex(printers) : false;
         const printer = printers && activePrinter(printers);
         const margins = printer?.printableMarginsMM;
-        const tone = printer && printerTone(printer, project.settings.paperSize);
+        const color = printer && printerColor(printer, project.settings.paperSize);
         const preflightInput = margins ? { printableMarginsMM: margins } : {};
         const report = inspectPreflight(project, { images, now: new Date(), ...preflightInput });
         setState({
@@ -153,7 +153,7 @@ export function usePreview(projectId: string): PreviewApi {
             report,
             render: createPageRenderer(project, layout, loadBlob),
             manualDuplex,
-            ...(tone ? { tone } : {}),
+            ...(color ? { color } : {}),
           },
         });
         // Grading decodes every image (seconds on a big project) and only adds a non-blocking
@@ -233,7 +233,7 @@ export function usePreview(projectId: string): PreviewApi {
       const blob = await exportProjectPdf(current.project, current.layout, {
         loadBlob,
         signal,
-        ...(current.tone ? { tone: current.tone } : {}),
+        ...(current.color ? { color: current.color } : {}),
         onProgress: (done, total) => {
           setStatus({ phase: 'running', kind, done, total });
         },
@@ -268,7 +268,7 @@ export function usePreview(projectId: string): PreviewApi {
         {
           loadBlob,
           signal,
-          ...(data.tone ? { tone: data.tone } : {}),
+          ...(data.color ? { color: data.color } : {}),
           onProgress: (done, total) => {
             setStatus({ phase: 'running', kind: 'png', done, total });
           },
@@ -327,7 +327,7 @@ export function usePreview(projectId: string): PreviewApi {
           {
             loadBlob,
             signal,
-            ...(data.tone ? { tone: data.tone } : {}),
+            ...(data.color ? { color: data.color } : {}),
             onProgress: (done, total) => {
               setStatus({ phase: 'running', kind: side, done, total });
             },

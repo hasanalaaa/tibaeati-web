@@ -144,10 +144,10 @@ test.describe('@s5 printers and calibration', () => {
     await page.getByRole('button', { name: 'اطبع شريط الألوان' }).click();
     expect(await readDownloadedPdf(await strip)).toHaveLength(1);
 
-    // Nothing picked yet: the measured DCP-T720DW default (cell 4, neutral) is shown in use.
-    await expect(page.getByText(/التصحيح المقاس لهذا الطراز/)).toBeVisible();
+    // Nothing picked yet: the DCP-T720DW's measured profile is announced, the strip sits at cell 3.
+    await expect(page.getByText(/بروفايل ألوان مقاس/)).toBeVisible();
     await expect(
-      page.getByRole('radiogroup', { name: 'الصف الأفضل' }).getByRole('radio', { name: '4' }),
+      page.getByRole('radiogroup', { name: 'الصف الأفضل' }).getByRole('radio', { name: '3' }),
     ).toBeChecked();
     await page
       .getByRole('radiogroup', { name: 'الصف الأفضل' })

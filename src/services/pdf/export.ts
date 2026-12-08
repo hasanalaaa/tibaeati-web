@@ -16,6 +16,7 @@ import {
 } from '@/domain/models/projectSettings';
 import { personalPhotoSheetOps } from '@/domain/photos/layout';
 import { a4PageSizePoints } from '@/domain/units';
+import type { ColorLut } from '@/domain/printers/printColor';
 import { toneSampleOps, toneStripSheet } from '@/domain/printers/tone';
 import { renderRaster } from '../image/render';
 import { cardPageOps } from './pagePlan';
@@ -104,6 +105,8 @@ export async function exportCalibrationSheetPdf(
 export async function exportToneStripPdf(
   paper: PaperSizeOption,
   deps: CalibrationDeps,
+  /** The printer's measured profile: the strip then shows each tone as this printer will print it. */
+  lut?: ColorLut,
 ): Promise<Blob> {
   const sheet = toneStripSheet(paperPageSizePoints(paper));
   const swatches = new Map<string, Blob>();
@@ -117,7 +120,7 @@ export async function exportToneStripPdf(
         ops: toneSampleOps(swatch.size),
         sources: {},
         format: 'image/png',
-        tone: swatch.tone,
+        color: { tone: swatch.tone, ...(lut ? { lut } : {}) },
       },
       deps.signal ? { signal: deps.signal } : {},
     );

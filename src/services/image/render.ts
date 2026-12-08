@@ -11,7 +11,7 @@ import {
 } from './canvasOps';
 import { EXPORT_JPEG_QUALITY } from './placement';
 import { executeScan, type DocOutline, type ScanJob, type ScanResult } from './scanOps';
-import type { ToneAdjustment } from '@/domain/printers/tone';
+import type { PrintColor } from '@/domain/printers/printColor';
 import type { Quad } from '@/domain/scan/perspective';
 import type { DetectedCard } from '@/domain/scan/cards';
 import type { EnhanceOptions } from '@/domain/scan/enhance';
@@ -217,7 +217,7 @@ export interface ImageContentRequest {
   readonly dpi: number;
   /** PNG instead of JPEG (quality 0.96). */
   readonly lossless?: boolean;
-  readonly tone?: ToneAdjustment;
+  readonly color?: PrintColor;
 }
 
 /** One slot's artwork (placement, rotation and clipping applied) on a white background. */
@@ -244,7 +244,7 @@ export function renderImageContent(
       sources: { content: request.source },
       format: request.lossless ? 'image/png' : 'image/jpeg',
       quality: EXPORT_JPEG_QUALITY,
-      ...(request.tone ? { tone: request.tone } : {}),
+      ...(request.color ? { color: request.color } : {}),
     },
     options,
   );

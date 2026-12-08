@@ -60,8 +60,8 @@ const ar = {
   'tone.title': 'ألوان الطابعة',
   'tone.body':
     'اطبع الشريط على الورق الذي تستخدمه، ثم اختر الصف (1–5) والعمود الأقرب للصورة الحقيقية. يُطبَّق على الصور عند التصدير لهذه الطابعة وهذا الورق.',
-  'tone.default':
-    'مُطبَّق الآن التصحيح المقاس لهذا الطراز (الخانة 4، محايد). اطبع الشريط وغيّره إذا شفت خانة أحسن.',
+  'tone.profile':
+    'لهذا الطراز بروفايل ألوان مقاس يُطبَّق تلقائياً على الصور (طباعة بأعلى جودة على ورق عادي). الشريط يضبط فوقه فقط؛ اتركه على الخانة 3 محايد إذا الألوان طبيعية.',
   'tone.paper': 'الورق',
   'tone.print': 'اطبع شريط الألوان',
   'tone.step': 'الصف الأفضل',
@@ -215,8 +215,8 @@ const en: Record<keyof typeof ar, string> = {
   'tone.title': 'Printer colours',
   'tone.body':
     'Print the strip on the paper you use, then pick the row (1–5) and column that look most natural. It is applied to images when exporting for this printer and paper.',
-  'tone.default':
-    'The measured correction for this model is in use (cell 4, neutral). Print the strip and change it if another cell looks better.',
+  'tone.profile':
+    'This model has a measured colour profile, applied to images automatically (High quality, plain paper). The strip only fine-tunes on top of it; leave it at cell 3, neutral, if colours look natural.',
   'tone.paper': 'Paper',
   'tone.print': 'Print colour strip',
   'tone.step': 'Best row',

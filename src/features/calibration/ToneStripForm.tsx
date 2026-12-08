@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useT } from '@/app/i18n';
 import type { MessageKey } from '@/app/i18n';
-import { printerTone, type SavedPrinter } from '@/domain/models/printerState';
+import { printerColorLut, printerTone, type SavedPrinter } from '@/domain/models/printerState';
 import { PAPER_SIZES, PAPER_SIZE_IDS, type PaperSizeOption } from '@/domain/models/projectSettings';
 import {
   TONE_STEPS,
@@ -23,12 +23,12 @@ export function ToneStripForm({ printer }: { printer: SavedPrinter }) {
   const [stored, setStored] = useState(printer.toneByPaper ?? {});
   const [paper, setPaper] = useState<PaperSizeOption>('a4');
   const saved = stored[paper];
-  // Nothing picked yet: show the model's measured default as the current cell.
+  // Nothing picked yet: the strip's middle cell (no change) is shown.
   const shown = (next: PaperSizeOption, map: typeof stored) => {
     const tone = printerTone({ ...printer, toneByPaper: map }, next);
     return (tone && toneChoice(tone)) ?? { step: 3, temperature: 'neutral' as const };
   };
-  const usesDefault = !saved && printerTone(printer, paper) !== undefined;
+  const lut = printerColorLut(printer);
   const choice = shown(paper, stored);
   const [step, setStep] = useState(String(choice.step));
   const [temperature, setTemperature] = useState<ToneTemperature>(choice.temperature);
@@ -45,10 +45,14 @@ export function ToneStripForm({ printer }: { printer: SavedPrinter }) {
     setBusy(true);
     try {
       const { exportToneStripPdf } = await import('@/services/pdf');
-      const blob = await exportToneStripPdf(paper, {
-        // Only the strip's own keys (tone.strip.title, tone.temperature.*) reach this.
-        translate: (key) => t(key as MessageKey),
-      });
+      const blob = await exportToneStripPdf(
+        paper,
+        {
+          // Only the strip's own keys (tone.strip.title, tone.temperature.*) reach this.
+          translate: (key) => t(key as MessageKey),
+        },
+        lut,
+      );
       await saveFile(blob, `tibaeati-tone-${paper}.pdf`);
     } catch {
       toast.show(t('tone.error'));
@@ -82,7 +86,7 @@ export function ToneStripForm({ printer }: { printer: SavedPrinter }) {
     <Card className="mb-3 space-y-3">
       <h2 className="text-base font-bold">{t('tone.title')}</h2>
       <p className="text-sm text-fg-muted">{t('tone.body')}</p>
-      {usesDefault ? <p className="text-sm text-fg-muted">{t('tone.default')}</p> : null}
+      {lut ? <p className="text-sm text-fg-muted">{t('tone.profile')}</p> : null}
       <SelectField
         label={t('tone.paper')}
         value={paper}

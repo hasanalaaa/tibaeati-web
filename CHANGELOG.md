@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.0 — 2026-12-08
+
+- Brother DCP-T720DW: images now go through a measured colour profile, built from 2320 colour
+  patches printed one-sided on plain A4 at High quality and scanned at 1200 dpi. Untouched, this
+  printer prints greys cyan-blue, blocks up the shadows and washes out the highlights; with the
+  profile, colours the printer can reach print as the original (white stays paper, black stays
+  the deepest black), and the ones it cannot reach are brought in smoothly. It replaces the
+  default strip cell 4 from 1.7.1.
+- The colour strip now fine-tunes on top of the profile instead of standing in for it. If you
+  saved a strip choice before this version, press "Back to default" to see the profile alone.
+- The profile is measured for High quality on plain paper; Normal quality or photo paper will
+  look slightly different.
+
 ## 1.7.2 — 2026-12-08
 
 - Brother DCP-T720DW: the back side now prints 0.8 mm right and 1.2 mm down by default, measured

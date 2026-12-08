@@ -6,6 +6,7 @@ import {
   type MeasuredCalibration,
   type PrinterProfileId,
 } from '../printers/profiles';
+import type { ColorLut, PrintColor } from '../printers/printColor';
 import { ToneAdjustmentSchema, type ToneAdjustment } from '../printers/tone';
 import { PAPER_SIZE_IDS, type PaperSizeOption } from './projectSettings';
 
@@ -221,16 +222,29 @@ export function printerManualDuplex(printer: SavedPrinter): boolean {
 }
 
 /** The active printer's duplex mode; false when no printer is saved. */
-/** The tone a print uses: the user's pick for this paper, else the model's measured default. */
+/** The user's strip pick for this paper; undefined = none. */
 export function printerTone(
   printer: SavedPrinter,
   paper: PaperSizeOption,
 ): ToneAdjustment | undefined {
-  const picked = printer.toneByPaper?.[paper];
-  if (picked) return picked;
+  return printer.toneByPaper?.[paper];
+}
+
+/** The measured colour profile of the printer's model, if it has one. */
+export function printerColorLut(printer: SavedPrinter): ColorLut | undefined {
   return isPrinterProfileId(printer.profileId)
-    ? PRINTER_PROFILES[printer.profileId].defaultTone
+    ? PRINTER_PROFILES[printer.profileId].colorLut
     : undefined;
+}
+
+/** Everything a print does to raster colour on this printer and paper; undefined = nothing. */
+export function printerColor(
+  printer: SavedPrinter,
+  paper: PaperSizeOption,
+): PrintColor | undefined {
+  const tone = printerTone(printer, paper);
+  const lut = printerColorLut(printer);
+  return tone || lut ? { ...(tone ? { tone } : {}), ...(lut ? { lut } : {}) } : undefined;
 }
 
 export function activeManualDuplex(state: PrinterState): boolean {

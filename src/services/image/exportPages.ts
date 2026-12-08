@@ -67,7 +67,7 @@ export async function exportPagesPng(
           sources,
           format,
           quality: EXPORT_JPEG_QUALITY,
-          ...(deps.tone ? { tone: deps.tone } : {}),
+          ...(deps.color ? { color: deps.color } : {}),
         },
         deps.signal ? { signal: deps.signal } : {},
       );
