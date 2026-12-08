@@ -75,5 +75,7 @@ deskewing once (a pure crop below 0.1°). PNG output carries pHYs, JPEG carries 
 
 ## Deploy
 
-`npm run deploy`: builds and runs `wrangler deploy` (Cloudflare static assets from `dist/`, no Worker
-code). CI (`.github/workflows/deploy.yml`) runs checks and e2e only.
+`npm run deploy`: builds, publishes `dist/` to Cloudflare Pages (https://tibaeati.pages.dev, the
+main address), then runs `wrangler deploy` so the old address
+(tibaeati.steam-game-vault.workers.dev, static assets, no Worker code) serves the same build with
+the move notice (`src/app/MovedBanner.tsx`). CI (`.github/workflows/deploy.yml`) runs checks and e2e only.

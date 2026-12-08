@@ -37,6 +37,7 @@ const LabelScreen = import.meta.env.DEV
   ? lazy(() => import('@/features/devlabel/LabelScreen').then((m) => ({ default: m.LabelScreen })))
   : undefined;
 import { AppNav } from './AppNav';
+import { MovedBanner } from './MovedBanner';
 import { NewerDataBanner } from './NewerDataBanner';
 import { useAppearance } from './appearance';
 import { PrivacyShield } from './PrivacyShield';
@@ -72,6 +73,7 @@ function Routes() {
   return (
     <Router hook={useHashLocation}>
       <div className="pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+        <MovedBanner />
         <NewerDataBanner />
         <Suspense fallback={<div role="status" className="min-h-dvh" aria-busy="true" />}>
           <Switch>

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.1 — 2026-12-08
+
+- New short address: https://tibaeati.pages.dev. The old address keeps working and shows a notice:
+  projects are stored per address, so save a backup there and restore it at the new one.
+
 ## 1.9.0 — 2026-12-08
 
 - New look across the app ("press room": paper, ink, process blue) in light and dark. Home opens
