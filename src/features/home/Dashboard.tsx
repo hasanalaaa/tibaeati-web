@@ -56,48 +56,56 @@ export function Dashboard() {
     printer && isPrinterProfileId(printer.profileId) ? printer.profileId : undefined;
   const status = calibrationStatus(calibration, now);
 
+  const statusTone =
+    status === 'stale'
+      ? 'bg-warning-soft text-warning'
+      : status === 'fresh'
+        ? 'bg-success-soft text-success'
+        : 'bg-input text-fg-muted';
+
+  const label = 'block text-xs font-bold text-fg-subtle';
+  const row = 'flex min-h-16 items-center gap-3 px-4 py-3';
+
   return (
-    <div className="mb-5 grid gap-3 sm:grid-cols-2">
-      <section aria-labelledby="home-printer" className="space-y-1">
-        <h2 id="home-printer" className="text-xs font-semibold text-fg-muted">
-          {t('home.printerStatus')}
-        </h2>
-        <Card className="space-y-2">
-          <p className="truncate font-bold">
+    <Card className="rise relative divide-y divide-border p-0 shadow-md">
+      <section
+        aria-labelledby="home-printer"
+        className="flex flex-col items-start gap-1.5 px-4 py-3"
+      >
+        <div className="w-full min-w-0">
+          <h2 id="home-printer" className={label}>
+            {t('home.printerStatus')}
+          </h2>
+          <p className="truncate font-extrabold">
             {printer && profileId
               ? printerDisplayName(printer.nickname, t(printerTitleKey(profileId)))
               : t('home.printer.none')}
           </p>
-          <p
-            className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${
-              status === 'stale'
-                ? 'bg-warning-soft text-warning'
-                : status === 'fresh'
-                  ? 'bg-success-soft text-success'
-                  : 'bg-input text-fg-muted'
-            }`}
-          >
-            {status === 'none'
-              ? t('home.cal.none')
-              : status === 'stale'
-                ? t('home.cal.stale')
-                : t('home.cal.last', {
-                    relative: relativeTime(calibration?.date ?? now.toISOString(), now, language),
-                  })}
-          </p>
-        </Card>
+        </div>
+        <p
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${statusTone}`}
+        >
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+          {status === 'none'
+            ? t('home.cal.none')
+            : status === 'stale'
+              ? t('home.cal.stale')
+              : t('home.cal.last', {
+                  relative: relativeTime(calibration?.date ?? now.toISOString(), now, language),
+                })}
+        </p>
       </section>
-      <section aria-labelledby="home-resume" className="space-y-1">
-        <h2 id="home-resume" className="text-xs font-semibold text-fg-muted">
-          {t('home.resume')}
-        </h2>
+      <section aria-labelledby="home-resume">
         {resume ? (
           <Link
             href={`/project/${resume.id}`}
-            className="focus-ring block rounded-lg text-inherit no-underline"
+            className={`focus-ring rounded-b-lg text-inherit no-underline transition-colors hover:bg-accent-soft/60 ${row}`}
           >
-            <Card interactive className="space-y-1">
-              <p className="truncate font-bold">
+            <div className="min-w-0 flex-1">
+              <h2 id="home-resume" className={label}>
+                {t('home.resume')}
+              </h2>
+              <p className="truncate font-extrabold">
                 {resume.name === '' ? t('project.untitled') : resume.name}
               </p>
               <p className="text-sm text-fg-muted">
@@ -105,15 +113,34 @@ export function Dashboard() {
                   relative: relativeTime(resume.updatedAt, now, language),
                 })}
               </p>
-            </Card>
+            </div>
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="shrink-0 text-accent ltr:-scale-x-100"
+            >
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
           </Link>
         ) : (
-          <Card>
-            <p className="font-bold">{t('home.resume.empty.title')}</p>
-            <p className="text-sm text-fg-muted">{t('home.resume.empty.body')}</p>
-          </Card>
+          <div className={row}>
+            <div className="min-w-0 flex-1">
+              <h2 id="home-resume" className={label}>
+                {t('home.resume')}
+              </h2>
+              <p className="font-extrabold">{t('home.resume.empty.title')}</p>
+              <p className="text-sm text-fg-muted">{t('home.resume.empty.body')}</p>
+            </div>
+          </div>
         )}
       </section>
-    </div>
+    </Card>
   );
 }

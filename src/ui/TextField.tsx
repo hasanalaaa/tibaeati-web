@@ -26,7 +26,7 @@ export function TextField({
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
-        className="focus-ring min-h-11 w-full rounded-md border border-border bg-input px-3 text-fg placeholder:text-fg-subtle"
+        className="focus-ring min-h-11 w-full rounded-md border border-border bg-input px-3 text-fg transition-colors hover:border-fg-subtle/50 focus:border-accent placeholder:text-fg-subtle"
         {...rest}
       />
       {error ? (

@@ -55,7 +55,7 @@ export function NumberField({
         onBlur={() => {
           setDraft(undefined);
         }}
-        className="focus-ring min-h-11 w-24 rounded-md border border-border bg-input px-2 text-center font-semibold tabular-nums text-fg"
+        className="focus-ring min-h-11 w-24 rounded-md border border-border bg-input px-2 text-center font-mono font-semibold tabular-nums text-fg transition-colors hover:border-fg-subtle/50 focus:border-accent"
       />
       {unit ? <span className="w-8 text-sm text-fg-muted">{unit}</span> : null}
     </div>

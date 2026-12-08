@@ -98,11 +98,32 @@ export function OnboardingScreen() {
       data-onboarding
       className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]"
     >
-      <header className="space-y-2">
-        <p className="inline-block rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">
-          {t('onb.stepCounter', { n: index + 1, total: ONBOARDING_STEPS.length })}
-        </p>
-        <h1 className="text-2xl font-bold">{t(`onb.${step}.title`)}</h1>
+      <header className="space-y-3">
+        <div className="flex items-center gap-3">
+          <img
+            src="icons/icon-192.png"
+            alt=""
+            width={48}
+            height={48}
+            className="size-12 rounded-[14px] shadow-md"
+          />
+          <div className="flex-1 space-y-1.5">
+            <p className="text-xs font-semibold text-fg-subtle">
+              {t('onb.stepCounter', { n: index + 1, total: ONBOARDING_STEPS.length })}
+            </p>
+            <div aria-hidden="true" className="flex gap-1.5">
+              {ONBOARDING_STEPS.map((s, i) => (
+                <span
+                  key={s}
+                  className={`h-1.5 flex-1 rounded-full transition-colors ${i <= index ? 'bg-accent' : 'bg-input'}`}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+        <h1 key={step} className="rise pt-2 text-3xl leading-tight font-black">
+          {t(`onb.${step}.title`)}
+        </h1>
         <p className="text-fg-muted">{t(`onb.${step}.subtitle`)}</p>
       </header>
 
@@ -113,7 +134,7 @@ export function OnboardingScreen() {
               <Card className="flex items-center gap-3">
                 <span
                   aria-hidden
-                  className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-lg font-bold text-on-accent"
                 >
                   ✓
                 </span>

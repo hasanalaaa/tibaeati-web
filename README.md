@@ -22,7 +22,8 @@
 
 ### الميزات
 
-- بطاقة موحدة، بطاقة سكن، مختلط، صور شخصية، جوازات ومستندات (صور وPDF).
+- بطاقات ID-1 (85.60 × 53.98 مم) و90 × 60 مم أو الاثنان معاً، صور شخصية 3 × 4 سم، دفاتر ID-3 ومستندات (صور وPDF).
+- للنسخ الشخصية والتصاميم الخاصة فقط: لا يحوي التطبيق شعارات أو قوالب حكومية.
 - محرر بسحب وتكبير وتراجع، تحسين الصور مع درجة جودة، تنبيهات ما قبل الطباعة.
 - معاينة دقيقة، تراكب الوجه والظهر، تصدير PDF/PNG، طباعة بنسبة 100%.
 - دفعات CSV مع نص متغير ورمز QR.
@@ -32,7 +33,7 @@
 
 ## English
 
-Offline-first PWA for printing cards, portraits, passports and documents at exact physical size with
+Offline-first PWA for printing ID-1 and other cards, portraits, ID-3 booklets and documents at exact physical size with
 front/back registration. The first visit shows an install screen with real progress while the whole app is
 saved on the device; afterwards everything works without internet. No server, account or analytics; data
 never leaves the device.

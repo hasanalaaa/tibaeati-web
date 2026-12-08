@@ -41,7 +41,7 @@ export function ToastProvider({
         className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4"
       >
         {message === null ? null : (
-          <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-lg bg-fg px-4 py-2 text-bg shadow-lg">
+          <div className="rise pointer-events-auto flex max-w-md items-center gap-3 rounded-lg bg-fg py-2 ps-4 pe-2 text-bg shadow-lg">
             <span>{message}</span>
             <button
               type="button"

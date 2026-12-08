@@ -1,26 +1,32 @@
-/* Design tokens. Palette derived from the iOS app (PremiumPalette in Extensions.swift).
-   Dark applies via the OS preference unless the user forces light, or when forced dark. */
+/* Design tokens ("press room": paper, ink, process blue). Dark applies via the OS preference unless the user forces light, or when forced dark. */
 :root {
   color-scheme: light;
-  --c-bg: #f2f5f8;
-  --c-surface: rgb(255 255 255 / 0.92);
+  /* Paper, ink and process blue: the materials of a print shop. */
+  --c-bg: #f3f5fa;
+  --c-surface: #ffffff;
   --c-surface-strong: #ffffff;
-  --c-border: rgb(0 0 0 / 0.08);
-  --c-fg: #181c22;
-  --c-fg-muted: #4c5666;
-  --c-fg-subtle: #5f6a7b;
-  --c-accent: #136a70;
-  --c-accent-soft: #d6efed;
+  --c-border: rgb(18 24 41 / 0.1);
+  --c-fg: #121829;
+  --c-fg-muted: #4a5470;
+  --c-fg-subtle: #5d6683;
+  --c-accent: #2a45c8;
+  --c-accent-soft: #e3e8fd;
   --c-on-accent: #ffffff;
-  --c-success: #186b41;
-  --c-warning: #8f5f17;
-  --c-danger: #c53030;
-  --c-focus: #136a70;
-  --c-input: rgb(0 0 0 / 0.04);
-  --c-chrome: rgb(255 255 255 / 0.95);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.05);
-  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.07), 0 12px 28px rgb(0 0 0 / 0.08);
-  --shadow-lg: 0 8px 20px rgb(0 0 0 / 0.1), 0 24px 48px rgb(0 0 0 / 0.12);
+  --c-success: #137049;
+  --c-warning: #8a5a00;
+  --c-danger: #c22a3a;
+  --c-focus: #2a45c8;
+  --c-input: rgb(18 24 41 / 0.045);
+  --c-chrome: rgb(243 245 250 / 0.8);
+  --c-hero-from: #2a45c8;
+  --c-hero-to: #16246e;
+  /* Registration colours: decoration only (crop marks), never text. */
+  --c-reg-cyan: #00a6cf;
+  --c-reg-magenta: #e0287a;
+  --c-reg-yellow: #f5b800;
+  --shadow-sm: 0 1px 2px rgb(18 24 41 / 0.06), 0 1px 1px rgb(18 24 41 / 0.04);
+  --shadow-md: 0 2px 6px rgb(18 24 41 / 0.05), 0 12px 32px -8px rgb(18 24 41 / 0.14);
+  --shadow-lg: 0 8px 20px rgb(18 24 41 / 0.08), 0 32px 64px -12px rgb(18 24 41 / 0.24);
 
   --r-sm: 10px;
   --r-md: 14px;
@@ -42,61 +48,68 @@
   --t-lg: 1.125rem;
   --t-xl: 1.375rem;
   --t-2xl: 1.75rem;
-  --t-3xl: 2.125rem;
+  --t-3xl: 2.25rem;
 
   --touch-min: 44px;
   --content-max: 64rem;
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'SF Arabic', 'SF Pro Text', system-ui, 'Segoe UI',
     'Noto Sans Arabic', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Measurements read like a spec sheet. */
+  --font-mono:
+    ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --c-bg: #080b11;
-    --c-surface: rgb(255 255 255 / 0.07);
-    --c-surface-strong: #161c26;
-    --c-border: rgb(255 255 255 / 0.1);
-    --c-fg: #ffffff;
-    --c-fg-muted: rgb(255 255 255 / 0.72);
-    --c-fg-subtle: rgb(255 255 255 / 0.56);
-    --c-accent: #6cdad3;
-    --c-accent-soft: rgb(108 218 211 / 0.16);
-    --c-on-accent: #07161a;
-    --c-success: #36ba78;
-    --c-warning: #f2a840;
-    --c-danger: #f87171;
-    --c-focus: #6cdad3;
-    --c-input: rgb(255 255 255 / 0.06);
-    --c-chrome: rgb(8 11 17 / 0.94);
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow-md: 0 8px 24px rgb(0 0 0 / 0.42);
-    --shadow-lg: 0 16px 40px rgb(0 0 0 / 0.5);
+    --c-bg: #0a0e1a;
+    --c-surface: #121829;
+    --c-surface-strong: #182036;
+    --c-border: rgb(238 241 251 / 0.1);
+    --c-fg: #eef1fb;
+    --c-fg-muted: rgb(238 241 251 / 0.74);
+    --c-fg-subtle: rgb(238 241 251 / 0.58);
+    --c-accent: #93a6ff;
+    --c-accent-soft: rgb(147 166 255 / 0.16);
+    --c-on-accent: #0a0e1a;
+    --c-success: #3cc489;
+    --c-warning: #f3b34a;
+    --c-danger: #ff7a86;
+    --c-focus: #93a6ff;
+    --c-input: rgb(238 241 251 / 0.06);
+    --c-chrome: rgb(10 14 26 / 0.78);
+    --c-hero-from: #1a2760;
+    --c-hero-to: #0d1430;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45);
+    --shadow-md: 0 10px 28px rgb(0 0 0 / 0.45);
+    --shadow-lg: 0 20px 48px rgb(0 0 0 / 0.55);
   }
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --c-bg: #080b11;
-  --c-surface: rgb(255 255 255 / 0.07);
-  --c-surface-strong: #161c26;
-  --c-border: rgb(255 255 255 / 0.1);
-  --c-fg: #ffffff;
-  --c-fg-muted: rgb(255 255 255 / 0.72);
-  --c-fg-subtle: rgb(255 255 255 / 0.56);
-  --c-accent: #6cdad3;
-  --c-accent-soft: rgb(108 218 211 / 0.16);
-  --c-on-accent: #07161a;
-  --c-success: #36ba78;
-  --c-warning: #f2a840;
-  --c-danger: #f87171;
-  --c-focus: #6cdad3;
-  --c-input: rgb(255 255 255 / 0.06);
-  --c-chrome: rgb(8 11 17 / 0.94);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-md: 0 8px 24px rgb(0 0 0 / 0.42);
-  --shadow-lg: 0 16px 40px rgb(0 0 0 / 0.5);
+  --c-bg: #0a0e1a;
+  --c-surface: #121829;
+  --c-surface-strong: #182036;
+  --c-border: rgb(238 241 251 / 0.1);
+  --c-fg: #eef1fb;
+  --c-fg-muted: rgb(238 241 251 / 0.74);
+  --c-fg-subtle: rgb(238 241 251 / 0.58);
+  --c-accent: #93a6ff;
+  --c-accent-soft: rgb(147 166 255 / 0.16);
+  --c-on-accent: #0a0e1a;
+  --c-success: #3cc489;
+  --c-warning: #f3b34a;
+  --c-danger: #ff7a86;
+  --c-focus: #93a6ff;
+  --c-input: rgb(238 241 251 / 0.06);
+  --c-chrome: rgb(10 14 26 / 0.78);
+  --c-hero-from: #1a2760;
+  --c-hero-to: #0d1430;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45);
+  --shadow-md: 0 10px 28px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 20px 48px rgb(0 0 0 / 0.55);
 }
 
 .focus-ring:focus-visible {

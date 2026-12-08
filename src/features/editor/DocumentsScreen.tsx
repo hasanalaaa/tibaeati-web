@@ -44,12 +44,13 @@ import { outlineUnits } from './scanOutline';
 import { errorText } from './useProjectEditor';
 import type { ProjectEditor } from './useProjectEditor';
 
-const PRADO: Partial<Record<DocumentTemplate, string>> = {
-  passportData: 'https://www.consilium.europa.eu/prado/en/IRQ-AO-04001/index.html',
-  passportOpenPortrait: 'https://www.consilium.europa.eu/prado/en/IRQ-AO-04001/index.html',
-  passportOpenLandscape: 'https://www.consilium.europa.eu/prado/en/IRQ-AO-04001/index.html',
-  drivingLicense: 'https://www.consilium.europa.eu/prado/en/IRQ-FO-01001/index.html',
-};
+// Sizes defined by ISO/IEC 7810 (ID-1 and ID-3); the app ships no document artwork or templates.
+const ISO_7810: ReadonlySet<DocumentTemplate> = new Set([
+  'passportData',
+  'passportOpenPortrait',
+  'passportOpenLandscape',
+  'drivingLicense',
+]);
 const isPassport = (t: DocumentTemplate) => t.startsWith('passport');
 const PREVIEW_DEBOUNCE_MS = 400;
 
@@ -393,15 +394,8 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
               className="font-mono text-lg"
               dir="ltr"
             >{`${formatFixed(size.width, 2)} × ${formatFixed(size.height, 2)} mm`}</p>
-            {PRADO[job.template] ? (
-              <a
-                href={PRADO[job.template]}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="focus-ring text-sm text-accent underline"
-              >
-                {t('docs.sizeReference')}
-              </a>
+            {ISO_7810.has(job.template) ? (
+              <p className="text-sm text-fg-muted">{t('docs.sizeReference')}</p>
             ) : null}
             {isPassport(job.template) ? (
               <div className="flex items-center gap-4">

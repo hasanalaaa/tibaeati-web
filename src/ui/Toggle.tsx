@@ -24,7 +24,7 @@ export function Toggle({ label, checked, onChange, className = '', ...rest }: To
         onChange={(event) => {
           onChange(event.currentTarget.checked);
         }}
-        className="focus-ring relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-border bg-input transition-colors before:absolute before:start-0.5 before:top-0.5 before:size-5.5 before:rounded-full before:bg-fg-muted before:transition-[inset-inline-start] checked:border-accent checked:bg-accent checked:before:start-[calc(100%-1.5rem)] checked:before:bg-on-accent"
+        className="focus-ring relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-fg-subtle/40 bg-input transition-colors before:absolute before:shadow-sm before:start-0.5 before:top-0.5 before:size-5.5 before:rounded-full before:bg-fg-muted before:transition-[inset-inline-start] checked:border-accent checked:bg-accent checked:before:start-[calc(100%-1.5rem)] checked:before:bg-on-accent"
       />
     </label>
   );

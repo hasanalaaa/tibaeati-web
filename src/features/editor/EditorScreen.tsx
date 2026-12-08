@@ -571,7 +571,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
           onClick={() => {
             void flushAndPreview();
           }}
-          className="focus-ring pointer-events-auto flex min-h-14 w-full max-w-68 flex-col items-center justify-center rounded-full bg-accent px-6 py-2 text-on-accent shadow-lg transition active:scale-[0.988] disabled:opacity-55 motion-reduce:transition-none"
+          className="focus-ring pointer-events-auto flex min-h-14 w-full max-w-68 flex-col items-center justify-center rounded-full bg-accent px-6 py-2 text-on-accent shadow-lg transition active:scale-[0.988] disabled:cursor-not-allowed disabled:bg-fg-subtle disabled:active:scale-100 motion-reduce:transition-none"
         >
           <span className="font-bold">{t('editor.generate')}</span>
           <span className="text-xs opacity-90">{t('editor.generate.subtitle')}</span>

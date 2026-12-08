@@ -175,8 +175,8 @@ function PageInspector({
                         y={s.rect.y}
                         width={s.rect.width}
                         height={s.rect.height}
-                        fill={i === picked ? 'rgb(28 137 143 / 0.18)' : 'none'}
-                        stroke="#1c898f"
+                        fill={i === picked ? 'rgb(42 69 200 / 0.18)' : 'none'}
+                        stroke="#2a45c8"
                         strokeWidth="0.8"
                       />
                     ) : null}

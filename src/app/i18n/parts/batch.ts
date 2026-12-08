@@ -1,6 +1,8 @@
 /** CSV batch import (slice S8). Wording from docs/parity/S8-batch.md §5 (Swift BatchImportView). */
 const ar = {
   'batch.title': 'استيراد دفعات CSV',
+  'batch.ownDesigns':
+    'للتصاميم التي تملكها: بطاقات عضوية وشارات وبطاقات أعمال. لا تستعمله مع صور وثائق رسمية.',
   'batch.step1': '١ · ملف البيانات',
   'batch.step1.body':
     'اختر ملف CSV بصيغة UTF-8 (فاصل فاصلة أو فاصلة منقوطة). لملفات Excel: استخدم «حفظ باسم ← CSV UTF-8» أولاً — لا يقرأ التطبيق XLSX مباشرة.',
@@ -50,6 +52,8 @@ const ar = {
 
 const en: Record<keyof typeof ar, string> = {
   'batch.title': 'CSV Batch Import',
+  'batch.ownDesigns':
+    'For designs you own: membership cards, badges, business cards. Do not use it with images of official documents.',
   'batch.step1': '1 · Data file',
   'batch.step1.body':
     'Pick a UTF-8 CSV file (comma or semicolon separated). For Excel workbooks use “Save As → CSV UTF-8” first — XLSX is not read directly.',

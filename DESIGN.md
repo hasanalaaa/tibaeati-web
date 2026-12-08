@@ -1,8 +1,9 @@
 # Design
 
-Arabic-first (RTL), English second, light and dark. Visual language follows the iOS app
-(`Tibaeati/Helpers/Extensions.swift`, `PremiumComponents.swift`): teal accent, soft cards, calm
-neutral surfaces.
+Arabic-first (RTL), English second, light and dark. Visual language "press room": paper surfaces,
+ink text, process-blue accent. Signature: every print format drawn to one shared millimetre scale
+standing on a ruler (`features/home/FormatGlyph.tsx`), and printer's crop marks (`.crop-marks`)
+around interactive tiles. Registration colours (cyan, magenta, yellow) are decoration only.
 
 ## Tokens (`src/ui/tokens.css`)
 
@@ -11,9 +12,9 @@ light, or when `data-theme="dark"` is set (Settings > Appearance writes it).
 
 - Color: `--c-bg`, `--c-surface`, `--c-surface-strong`, `--c-border`, `--c-fg`, `--c-fg-muted`,
   `--c-fg-subtle`, `--c-accent`, `--c-accent-soft`, `--c-on-accent`, `--c-success`, `--c-warning`,
-  `--c-focus`, `--c-input`, `--c-chrome`. Light accent is `#17777d`, a darker step of the iOS teal
-  `#1C898F`, so white button text reaches AA contrast. The brand `#1c898f` is used for the icon and
-  the manifest theme color.
+  `--c-focus`, `--c-input`, `--c-chrome`. Light accent `#2a45c8` (white text 7.5:1), dark accent `#93a6ff`.
+  The brand `#2a45c8` is the manifest theme color. Extra tokens: `--c-hero-from/to` (home hero),
+  `--c-reg-*` (crop-mark colours), `--font-mono` (measurements).
 - Radius `--r-sm..xl`, spacing `--s-1..7` (4px base), type `--t-xs..3xl`, shadows `--shadow-sm/md/lg`.
 - `--touch-min: 44px`, `--content-max: 64rem`, system font stack in `--font-sans` (no web fonts).
 - Tailwind v4 maps the tokens in `src/app/index.css` (`@theme inline`), so utilities such as
@@ -24,6 +25,8 @@ light, or when `data-theme="dark"` is set (Settings > Appearance writes it).
 - `Button` (primary, secondary, ghost), min 44px.
 - `IconButton`: round 44px, `label` is required and becomes `aria-label`.
 - `Card`: surface with border and shadow; `interactive` adds hover/press feedback.
+- Icons in `public/icons` come from one ElevenLabs render (two aligned cards, «ط», crop marks),
+  composed to 512/192/maskable/apple-touch/favicon sizes.
 - `Screen`: page scaffold with a sticky top bar (safe-area aware), optional back button, actions slot.
 - `ui` has no app text and no routing: callers pass translated strings.
 

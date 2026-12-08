@@ -230,6 +230,9 @@ export function BatchSheet({
       variant="full"
     >
       <div className="mx-auto max-w-2xl space-y-4 pb-8">
+        <p role="note" className="rounded-2xl bg-warning-soft p-3 text-sm">
+          {t('batch.ownDesigns')}
+        </p>
         <section className="space-y-2 rounded-3xl border border-border bg-surface p-4">
           <h2 className="font-bold">{t('batch.step1')}</h2>
           <p className="text-sm text-fg-muted">{t('batch.step1.body')}</p>

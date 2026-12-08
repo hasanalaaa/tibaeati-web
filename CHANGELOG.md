@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.9.0 — 2026-12-08
+
+- New look across the app ("press room": paper, ink, process blue) in light and dark. Home opens
+  with a hero and a ruler, and every format is drawn to one shared millimetre scale on a ruler, so
+  an A4 sheet, an ID-1 card and a 3 × 4 cm photo compare at their real relative size. Buttons,
+  cards, sheets, dialogs, menus, fields, switches, the tab bar and onboarding are restyled.
+- New app icon: two aligned cards (front and back) with «ط» and crop marks.
+- Naming: official document names are replaced by their standard sizes. The modes are now
+  "ID-1 card" (85.60 × 53.98 mm, ISO/IEC 7810), "90 × 60 card", "Both sizes" and "ID-3 booklet".
+  Links to official document specimens are removed. Home shows a responsible-use note, and CSV
+  batches say they are for your own designs. Saved projects and backups are unchanged.
+- The disabled "Generate" button is now opaque instead of see-through over the cards.
+
 ## 1.8.3 — 2026-12-08
 
 - Brother DCP-T720DW colour profile refined again from both printed check sheets. On paper, 1.8.2

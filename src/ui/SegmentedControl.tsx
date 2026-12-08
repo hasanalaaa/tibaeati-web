@@ -29,12 +29,12 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={`flex gap-1 rounded-md border border-border bg-input p-1 ${className}`}
+      className={`flex gap-1 rounded-[14px] border border-border bg-input p-1 ${className}`}
     >
       {options.map((option) => (
         <label
           key={option.value}
-          className="relative flex min-h-11 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center rounded-sm px-2 py-1 text-center text-sm font-semibold text-fg-muted has-checked:bg-accent has-checked:text-on-accent has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--c-focus)"
+          className="relative flex min-h-11 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center rounded-[10px] px-2 py-1 text-center text-sm font-semibold text-fg-muted transition-[background-color,color,box-shadow] duration-150 hover:text-fg has-checked:bg-surface-strong has-checked:text-accent has-checked:shadow-md has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--c-focus)"
         >
           <input
             type="radio"

@@ -33,18 +33,18 @@ function BackIcon() {
 export function Screen({ title, backLabel, onBack, actions, children }: ScreenProps) {
   return (
     <div className="min-h-dvh pb-[env(safe-area-inset-bottom)]">
-      <header className="sticky top-0 z-10 border-b border-border bg-chrome pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <header className="sticky top-0 z-10 border-b border-border bg-chrome pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
         <div className="mx-auto flex min-h-14 max-w-(--content-max) items-center gap-2 ps-[max(0.5rem,env(safe-area-inset-left))] pe-[max(0.5rem,env(safe-area-inset-right))]">
           {backLabel && onBack ? (
             <IconButton label={backLabel} onClick={onBack}>
               <BackIcon />
             </IconButton>
           ) : null}
-          <h1 className="flex-1 truncate px-2 text-lg font-bold">{title}</h1>
+          <h1 className="flex-1 truncate px-2 text-[1.0625rem] font-extrabold">{title}</h1>
           {actions}
         </div>
       </header>
-      <main className="mx-auto max-w-(--content-max) py-5 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))]">
+      <main className="mx-auto max-w-(--content-max) pt-6 pb-8 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))]">
         {children}
       </main>
     </div>

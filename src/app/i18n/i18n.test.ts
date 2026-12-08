@@ -128,6 +128,6 @@ describe('interpolation', () => {
         },
         lookup,
       ),
-    ).toBe('Front Unified Card 2');
+    ).toBe('Front ID-1 card 2');
   });
 });

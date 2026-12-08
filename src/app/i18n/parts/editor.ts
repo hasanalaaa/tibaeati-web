@@ -3,16 +3,16 @@ const ar = {
   'common.error': 'خطأ',
   'common.ok': 'حسناً',
   'editor.subtitle.mixed':
-    'أضف الموحدة والسكن في مشروع واحد. يُنشأ PDF متسلسل: الموحدة وجه/ظهر أولاً، ثم السكن وجه/ظهر.',
+    'أضف بطاقات ID-1 و90 × 60 في مشروع واحد. يُنشأ PDF متسلسل: ID-1 وجه/ظهر أولاً، ثم 90 × 60 وجه/ظهر.',
   'editor.subtitle.default': 'نظّم الصور والهوامش والطباعة بدقة ثم انتقل إلى المعاينة النهائية.',
   'editor.progress.completed': 'البطاقات المكتملة',
   'editor.progress.ready': 'جاهز للتوليد',
   'editor.progress.needImage': 'أضف صورة واحدة على الأقل',
-  'editor.template.title': 'قالب رسمي محمي',
+  'editor.template.title': 'قياس مقفل',
   'editor.template.body':
     'لا يقوم التطبيق بتصغير البطاقة أو تمديدها. يتم تعديل الهوامش والمسافات فقط للحفاظ على القياس الأصلي والترتيب الأوتوماتيكي.',
   'editor.template.mixed':
-    'البطاقة الموحدة 85.60 × 53.98 مم ثم بطاقة السكن 90.00 × 60.00 مم · ملف PDF واحد متسلسل',
+    'بطاقة ID-1 بقياس 85.60 × 53.98 مم ثم بطاقة 90.00 × 60.00 مم · ملف PDF واحد متسلسل',
   'editor.idealResolution':
     'الدقة المثالية لكل جهة عند {dpi} DPI، شاملة النزف: {list} بكسل أو أعلى.',
   'editor.preflight.title': 'فحص ما قبل الطباعة',
@@ -156,17 +156,16 @@ const en: Record<keyof typeof ar, string> = {
   'common.error': 'Error',
   'common.ok': 'OK',
   'editor.subtitle.mixed':
-    'Add Unified and Housing in one project. The PDF is sequenced Unified front/back first, then Housing front/back.',
+    'Add ID-1 and 90 × 60 cards in one project. The PDF is sequenced ID-1 front/back first, then 90 × 60 front/back.',
   'editor.subtitle.default':
     'Arrange images, margins, and printing accurately before the final preview.',
   'editor.progress.completed': 'Completed cards',
   'editor.progress.ready': 'Ready',
   'editor.progress.needImage': 'Add one image at least',
-  'editor.template.title': 'Protected official template',
+  'editor.template.title': 'Locked size',
   'editor.template.body':
     'The app never shrinks or stretches the card. Only margins and gaps are adjusted to preserve the original dimensions and automatic arrangement.',
-  'editor.template.mixed':
-    'Unified 85.60 × 53.98 mm then Housing 90.00 × 60.00 mm · one sequential PDF',
+  'editor.template.mixed': 'ID-1 85.60 × 53.98 mm then 90.00 × 60.00 mm · one sequential PDF',
   'editor.idealResolution':
     'Ideal per-side resolution at {dpi} DPI including bleed: {list} pixels or higher.',
   'editor.preflight.title': 'Print preflight',

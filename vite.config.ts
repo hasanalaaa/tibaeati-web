@@ -11,7 +11,7 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 };
 // Served from the root of the Cloudflare site.
 const BASE = '/';
-const BRAND = '#1c898f';
+const BRAND = '#2a45c8';
 
 // style-src has no 'unsafe-inline': Tailwind emits a CSS file and React sets styles through the
 // CSSOM. Injected at build time only, because the dev server needs inline scripts/styles for HMR.
@@ -104,7 +104,7 @@ export default defineConfig({
         start_url: BASE,
         scope: BASE,
         theme_color: BRAND,
-        background_color: '#f2f5f8',
+        background_color: '#f3f5fa',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

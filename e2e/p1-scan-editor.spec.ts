@@ -74,7 +74,7 @@ test.describe('@p1 SCAN-EDITOR', () => {
     expect(Math.abs((h ?? 0) - 60)).toBeLessThan(1.5);
     // The detected card is still snapped to the standard size (whole pixels at 150 dpi).
     await expect(
-      page.locator('li', { hasText: 'البطاقة الموحدة' }).getByText(/85\.[56] × 54\.0 مم/),
+      page.locator('li', { hasText: 'بطاقة ID-1' }).getByText(/85\.[56] × 54\.0 مم/),
     ).toBeVisible();
   });
 });
@@ -115,7 +115,7 @@ test.describe('@p1 SCAN-2 scale state', () => {
     });
     await expect(page.getByText('وُجدت 1 قطعة في 1 صفحة.')).toBeVisible({ timeout: 30_000 });
     // Taken as A4 width, this card would measure about 150 mm and match no card size.
-    await expect(page.locator('li', { hasText: 'البطاقة الموحدة' })).toHaveCount(1);
+    await expect(page.locator('li', { hasText: 'بطاقة ID-1' })).toHaveCount(1);
     await expect(page.getByText('300 نقطة/إنش', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'عرض صفحة المسح' })).toHaveCount(0);
     await expect(page.getByText(/مقاس مفترض/)).toHaveCount(0);

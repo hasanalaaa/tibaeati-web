@@ -58,7 +58,7 @@ test.describe('@s10 shell', () => {
       page
         .getByRole('main')
         .getByRole('link')
-        .filter({ has: page.getByRole('heading', { level: 2 }) }),
+        .filter({ has: page.getByRole('heading', { level: 3 }) }),
     ).toHaveCount(7); // six modes (documents back since DOCS-2) plus the scanned-file section
     await expect(page.getByRole('heading', { name: 'مستندات ومستمسكات أخرى' })).toHaveCount(1);
     await shot(page, 's10', 'home-dashboard');

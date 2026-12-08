@@ -27,15 +27,15 @@ export function Dialog({ open, onClose, title, children, actions }: DialogProps)
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto w-[min(92vw,28rem)] rounded-lg border border-border bg-surface p-0 text-fg shadow-lg backdrop:bg-black/40"
+      className="m-auto w-[min(92vw,28rem)] rounded-xl border border-border bg-surface-strong p-0 text-fg shadow-lg backdrop:bg-[rgb(10_14_26/0.5)] backdrop:backdrop-blur-[2px]"
     >
       {open ? (
-        <div className="p-5">
-          <h2 id={titleId} className="mb-3 text-lg font-bold">
+        <div className="p-6">
+          <h2 id={titleId} className="mb-2 text-xl font-extrabold">
             {title}
           </h2>
           <div className="text-fg-muted">{children}</div>
-          {actions ? <div className="mt-5 flex flex-wrap justify-end gap-2">{actions}</div> : null}
+          {actions ? <div className="mt-6 flex flex-wrap justify-end gap-2">{actions}</div> : null}
         </div>
       ) : null}
     </dialog>

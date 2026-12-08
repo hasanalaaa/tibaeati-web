@@ -4,8 +4,8 @@ import { useT } from './i18n';
 import type { MessageKey } from './i18n';
 
 const stroke = {
-  width: 24,
-  height: 24,
+  width: 22,
+  height: 22,
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
@@ -63,9 +63,13 @@ function NavLink({ item }: { item: Item }) {
     <Link
       href={item.href}
       aria-current={active ? 'page' : undefined}
-      className={`focus-ring flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold no-underline ${active ? 'text-accent' : 'text-fg-muted'}`}
+      className={`group focus-ring flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-semibold no-underline transition-colors ${active ? 'text-accent' : 'text-fg-muted hover:text-fg'}`}
     >
-      {item.icon}
+      <span
+        className={`flex h-7 w-14 items-center justify-center rounded-full transition-colors ${active ? 'bg-accent-soft' : 'group-hover:bg-input'}`}
+      >
+        {item.icon}
+      </span>
       <span>{t(item.label)}</span>
     </Link>
   );
@@ -77,7 +81,7 @@ export function AppNav() {
   return (
     <nav
       aria-label={t('nav.main')}
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-chrome pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-chrome pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150"
     >
       <div className="mx-auto flex max-w-(--content-max)">
         {ITEMS.map((item) => (

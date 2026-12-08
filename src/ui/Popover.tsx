@@ -52,7 +52,7 @@ export function Popover({ label, icon, children }: PopoverProps) {
           id={panelId}
           role="region"
           aria-label={label}
-          className="absolute end-0 top-full z-30 mt-1 w-[min(20rem,calc(100vw-2rem))] rounded-md border border-border bg-surface-strong p-3 text-sm shadow-lg"
+          className="rise absolute end-0 top-full z-30 mt-1 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface-strong p-3 text-sm shadow-lg"
         >
           {children}
         </div>

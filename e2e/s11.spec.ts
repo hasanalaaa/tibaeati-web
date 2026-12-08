@@ -89,8 +89,8 @@ test.describe('@s11 scanned file: many cards in, one file per card out', () => {
     await expect(page.getByText('وُجدت 6 قطعة في 2 صفحة.')).toBeVisible({ timeout: 30_000 });
     // Two pages default to fronts-then-backs pairing: three cards with two sides each.
     await expect(page.getByRole('heading', { name: /^بطاقة \d$/, level: 3 })).toHaveCount(3);
-    await expect(page.locator('li', { hasText: 'البطاقة الموحدة' })).toHaveCount(2);
-    await expect(page.locator('li', { hasText: 'بطاقة السكن' })).toHaveCount(1);
+    await expect(page.locator('li', { hasText: 'بطاقة ID-1' })).toHaveCount(2);
+    await expect(page.locator('li', { hasText: 'بطاقة 90 × 60' })).toHaveCount(1);
     await expect(page.getByAltText('الظهر')).toHaveCount(3);
     await expect(page.getByText('200 نقطة/إنش').first()).toBeVisible();
     await expect(page.getByText('85.6 × 54.0 مم').first()).toBeVisible();

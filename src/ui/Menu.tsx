@@ -75,7 +75,7 @@ export function Menu({ label, items, children }: MenuProps) {
           tabIndex={-1}
           onKeyDown={onKeyDown}
           aria-label={label}
-          className="absolute end-0 top-full z-20 mt-1 min-w-48 rounded-md border border-border bg-surface p-1 shadow-lg"
+          className="rise absolute end-0 top-full z-20 mt-1 min-w-52 rounded-lg border border-border bg-surface-strong p-1.5 shadow-lg"
         >
           {items.map((item) => (
             <button
@@ -87,7 +87,7 @@ export function Menu({ label, items, children }: MenuProps) {
                 setOpen(false);
                 item.onSelect();
               }}
-              className="focus-ring flex min-h-11 w-full cursor-pointer items-center rounded-sm bg-transparent px-3 text-start text-fg hover:bg-input disabled:cursor-not-allowed disabled:opacity-50"
+              className="focus-ring flex min-h-11 w-full cursor-pointer items-center rounded-[10px] bg-transparent px-3 text-start font-medium text-fg hover:bg-accent-soft hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"
             >
               {item.label}
             </button>

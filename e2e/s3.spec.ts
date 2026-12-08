@@ -5,7 +5,7 @@ test.describe('@s3 card editor', () => {
     page,
   }) => {
     await openApp(page, '/mode/unifiedOnly');
-    await expect(page.getByRole('heading', { name: 'البطاقة الموحدة', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'بطاقة ID-1', level: 1 })).toBeVisible();
     expect(await projectCount(page)).toBe(0);
 
     const first = page.locator('article').first();

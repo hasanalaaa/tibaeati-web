@@ -25,7 +25,7 @@ describe('HomeScreen', () => {
       'href',
       '/mode/documents',
     );
-    expect(screen.getByRole('link', { name: /البطاقة الموحدة/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /بطاقة ID-1/ })).toHaveAttribute(
       'href',
       '/mode/unifiedOnly',
     );

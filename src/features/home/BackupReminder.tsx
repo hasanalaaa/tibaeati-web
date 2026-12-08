@@ -64,7 +64,7 @@ export function BackupReminder() {
   return (
     <section
       aria-labelledby="backup-reminder-title"
-      className="mb-4 rounded-lg bg-warning-soft p-4 text-sm"
+      className="relative mb-4 rounded-lg border border-warning/40 bg-surface-strong p-4 text-sm shadow-md"
     >
       <h2 id="backup-reminder-title" className="font-bold">
         {t('home.backup.title')}

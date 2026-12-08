@@ -8,7 +8,12 @@ const ar = {
   'home.backup.now': 'حفظ نسخة احتياطية',
   'home.backup.later': 'لاحقاً',
   'home.dashboard.subtitle':
-    'بطاقات وصور شخصية وجوازات بقياساتها الفعلية. مشاريعك تُحفظ تلقائياً لتكملها بأي وقت.',
+    'بطاقات وصور شخصية ومستندات بقياسها الحقيقي. مشاريعك تُحفظ تلقائياً على جهازك.',
+  'home.thesis': 'كل شيء بقياسه الحقيقي',
+  'home.formats': 'ماذا تطبع اليوم؟',
+  'home.unit.mm': 'مم',
+  'home.notice':
+    'لنسخ مستنداتك أنت وصورك وتصاميمك. النسخة المطبوعة ليست بديلاً عن الوثيقة الأصلية، ولا يجوز استعمال التطبيق لتغيير بيانات وثيقة رسمية أو تقليدها. لا يحوي التطبيق أي شعار أو قالب حكومي.',
   'install.title': 'جارٍ تثبيت طباعتي على جهازك…',
   'install.body': 'يُحفظ التطبيق كاملاً على جهازك ليعمل بعدها دون إنترنت.',
   'install.ready': 'تم التثبيت',
@@ -26,14 +31,14 @@ const ar = {
   'onb.stepCounter': 'خطوة {n} من {total}',
   'onb.welcome.title': 'مرحباً بك في طباعتي',
   'onb.welcome.subtitle':
-    'منصة طباعة البطاقات الرسمية بدقة مختبرية: قياسات مقفلة، ووجه وظهر متطابقان رقمياً ضمن 0.001 مم.',
+    'طباعة البطاقات والصور والمستندات بقياسها الحقيقي: قياسات مقفلة، ووجه وظهر متطابقان رقمياً ضمن 0.001 مم.',
   'onb.printer.title': 'اختر طابعتك',
   'onb.printer.subtitle':
     'اختر ماركة وطابعتك لتُضبط الهوامش والمحاذاة مسبقاً. يمكنك تغييرها لاحقاً من الإعدادات.',
   'onb.calibrate.title': 'اطبع ورقة اختبار',
   'onb.calibrate.subtitle':
     'ورقة الاختبار تقيس سحب الورق لدوبلكس طابعتك فعلياً، فتصلح أي انزياح بين الوجه والظهر من أول طباعة.',
-  'onb.benefit1': 'القياسات الرسمية مقفلة بالميكرومتر ولا تُصغّر أبداً',
+  'onb.benefit1': 'القياسات القياسية مقفلة بالميكرومتر ولا تُصغّر أبداً',
   'onb.benefit2': 'كل ظهر مشتق من وجهه بانحراف رقمي أقل من 0.001 مم',
   'onb.benefit3': 'معايرة فعلية لطابعتك تصحح انزياح الدوبلكس',
   'onb.nickname': 'اسم مألوف للطابعة (اختياري)',
@@ -77,7 +82,12 @@ const en: Record<keyof typeof ar, string> = {
   'home.backup.now': 'Save a backup',
   'home.backup.later': 'Later',
   'home.dashboard.subtitle':
-    'Cards, portraits and passports at their actual print size. Projects save automatically so you can continue anytime.',
+    'Cards, portraits and documents at their true size. Projects save automatically on your device.',
+  'home.thesis': 'Everything at its true size',
+  'home.formats': 'What are you printing?',
+  'home.unit.mm': 'mm',
+  'home.notice':
+    'For copies of your own documents, photos and designs. A printed copy does not replace the original, and the app must not be used to alter or imitate an official document. The app contains no government emblem or template.',
   'install.title': 'Installing Tibaeati on your device…',
   'install.body': 'The whole app is saved on your device so it works without internet afterwards.',
   'install.ready': 'Installed',
@@ -95,14 +105,14 @@ const en: Record<keyof typeof ar, string> = {
   'onb.stepCounter': 'Step {n} of {total}',
   'onb.welcome.title': 'Welcome to Tibaeati',
   'onb.welcome.subtitle':
-    'Official card printing with laboratory-grade precision: locked dimensions and digitally aligned front/back within 0.001 mm.',
+    'Print cards, photos and documents at their true size: locked dimensions and digitally aligned front/back within 0.001 mm.',
   'onb.printer.title': 'Choose your printer',
   'onb.printer.subtitle':
     'Pick your brand and model so margins and alignment are pre-tuned. You can change it later in Settings.',
   'onb.calibrate.title': 'Print a test sheet',
   'onb.calibrate.subtitle':
     "The test sheet measures your printer's actual duplex feed drift, correcting any front/back offset from the very first print.",
-  'onb.benefit1': 'Official dimensions stay micrometre-locked and are never scaled',
+  'onb.benefit1': 'Standard sizes stay micrometre-locked and are never scaled',
   'onb.benefit2': 'Every back is derived from its front within 0.001 mm digital drift',
   'onb.benefit3': 'Real printer calibration corrects duplex feed drift',
   'onb.nickname': 'A familiar printer name (optional)',

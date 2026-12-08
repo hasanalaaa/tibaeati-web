@@ -37,7 +37,7 @@ export function SelectField({
         onChange={(event) => {
           onChange(event.currentTarget.value);
         }}
-        className="focus-ring min-h-11 w-full cursor-pointer rounded-md border border-border bg-input px-3 text-fg"
+        className="focus-ring min-h-11 w-full cursor-pointer rounded-md border border-border bg-input px-3 text-fg transition-colors hover:border-fg-subtle/50 focus:border-accent"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

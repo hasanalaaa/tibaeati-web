@@ -20,7 +20,7 @@ export interface SheetProps {
 
 const FRAME: Record<NonNullable<SheetProps['variant']>, string> = {
   bottom:
-    'fixed inset-x-0 bottom-0 top-auto m-0 max-h-[88dvh] w-full max-w-none rounded-t-xl border-x-0 border-b-0',
+    'fixed inset-x-0 bottom-0 top-auto m-0 max-h-[88dvh] w-full max-w-none rounded-t-xl border-x-0 border-b-0 sm:inset-x-auto sm:start-1/2 sm:max-w-2xl sm:-translate-x-1/2 sm:rtl:translate-x-1/2',
   full: 'fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none rounded-none border-0',
 };
 
@@ -57,12 +57,12 @@ export function Sheet({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className={`${FRAME[variant]} flex-col overflow-hidden border border-border bg-surface-strong p-0 text-fg shadow-lg backdrop:bg-black/40 open:flex`}
+      className={`${FRAME[variant]} flex-col overflow-hidden border border-border bg-surface-strong p-0 text-fg shadow-lg backdrop:bg-[rgb(10_14_26/0.5)] backdrop:backdrop-blur-[2px] open:flex`}
     >
       {open ? (
         <>
           <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-border ps-4 pe-2 pt-[env(safe-area-inset-top)]">
-            <h2 id={titleId} className="flex-1 truncate text-lg font-bold">
+            <h2 id={titleId} className="flex-1 truncate text-lg font-extrabold">
               {title}
             </h2>
             {headerActions}
