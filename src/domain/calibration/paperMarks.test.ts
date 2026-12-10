@@ -60,7 +60,11 @@ function render(
             ? applyHomography(back, px, py)
             : [(px / w) * A4.width, (py / h) * A4.height];
           const onPaper = u >= 0 && v >= 0 && u <= A4.width && v <= A4.height;
-          const dot = printed.some(([mx, my]) => Math.hypot(u - mx, v - my) <= MARK_RADIUS_MM);
+          // Squared distance, off-paper samples skipped: Math.hypot here made the photo render
+          // ~3 s and pushed these tests past Vitest's 5 s timeout on CI.
+          const dot =
+            onPaper &&
+            printed.some(([mx, my]) => (u - mx) ** 2 + (v - my) ** 2 <= MARK_RADIUS_MM ** 2);
           sum += !onPaper ? table : dot ? 25 : 238;
         }
       data[y * w + x] = sum / (n * n);

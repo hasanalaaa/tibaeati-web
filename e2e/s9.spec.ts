@@ -225,7 +225,8 @@ test.describe('@s9 scan, verification, auto-calibration', () => {
     const run = page.getByRole('button', { name: 'قياس الانحراف واستخراج التصحيح' });
     await expect(run).toBeEnabled({ timeout: 15_000 });
     await run.click();
-    await expect(page.getByText('تقرير المطابقة المقاس')).toBeVisible();
+    // Rasterising both PDF pages twice runs past the 5 s default on CI's WebKit.
+    await expect(page.getByText('تقرير المطابقة المقاس')).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: 'تطبيق التصحيح المقترح' }).click();
     await expect(page.getByText('تم تطبيق التصحيح المقيس')).toBeVisible();
     // Page 2 (drifted 0.6 mm) was read as the back; page 1 twice would find no back dots.
