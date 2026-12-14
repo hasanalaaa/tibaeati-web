@@ -26,7 +26,13 @@ import {
 } from '@/services/image';
 import { MAX_DECODE_PIXELS } from '@/services/image/budget';
 import { decodePngRegion, readPngInfo, type DecodedRegion } from '@/services/image/pngRegion';
-import { bounded, openPdf, validatePdf } from '@/services/pdf';
+import {
+  MAX_PDF_IMAGE_PIXELS,
+  bounded,
+  openPdf,
+  oversizeScanPages,
+  validatePdf,
+} from '@/services/pdf';
 import { pdfNativeDpi } from '@/services/pdf/nativeDpi';
 import type { ExportFile } from '@/services/print';
 
@@ -113,11 +119,29 @@ export interface ScanSource {
 export const isPdfFile = (file: File) =>
   file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
 
-async function pdfPages(file: File): Promise<{ pages: PageSource[]; close: () => Promise<void> }> {
+async function pdfPages(
+  file: File,
+  slot: DecodeSlot = {},
+): Promise<{ pages: PageSource[]; close: () => Promise<void> }> {
   await validatePdf(file);
-  const [dpis, { doc, destroy }] = await Promise.all([pdfNativeDpi(file), openPdf(file)]);
+  const stem = file.name.replace(/\.pdf$/i, '') || 'page';
+  const [dpis, oversize, { doc, destroy }] = await Promise.all([
+    pdfNativeDpi(file),
+    oversizeScanPages(file, MAX_PDF_IMAGE_PIXELS, stem),
+    openPdf(file),
+  ]);
   const pages: PageSource[] = [];
   for (let i = 0; i < doc.numPages; i += 1) {
+    // SCAN-PDF: pdf.js would skip this page's image and render white; read the scan itself.
+    const big = oversize[i];
+    if (big?.kind === 'refused') {
+      await destroy();
+      throw new DomainError({ code: 'scanPdfImageUnsupported' });
+    }
+    if (big?.kind === 'image') {
+      pages.push(await imagePage(big.file, DEFAULT_ASSUMED_SHORT_SIDE_MM, slot, big.dpi));
+      continue;
+    }
     const page = await doc.getPage(i + 1);
     const base = page.getViewport({ scale: 1 });
     const native = dpis[i] ?? 0;
@@ -252,6 +276,8 @@ async function imagePage(
   file: File,
   assumedShortSideMM: number,
   slot: DecodeSlot,
+  /** Density known from elsewhere (the PDF page the image came from). */
+  knownDpi?: number,
 ): Promise<PageSource> {
   const probe = await probeImage(file).catch(() => undefined);
   let width = probe?.width ?? 0;
@@ -270,7 +296,7 @@ async function imagePage(
   const res = imageResolution({
     width,
     height,
-    declaredDpi: probe?.dpi,
+    declaredDpi: knownDpi ?? probe?.dpi,
     assumedShortSideMM,
     maxDecodePixels: MAX_DECODE_PIXELS,
     regionDecode: byRegion !== undefined,
@@ -293,9 +319,11 @@ async function imagePage(
           height: region.height * k,
         };
         const exact = Math.abs(k - 1) < 1e-6;
-        const step = exact ? 1 : Math.max(1, Math.floor(k));
-        const decodedPixels = (src.width / step) * (src.height / step);
-        if (k >= 1 - 1e-6 && decodedPixels <= CANVAS_PIXEL_BUDGET) {
+        const pixelsAtStep = (s: number) => (src.width / s) * (src.height / s);
+        // The finest whole-pixel block average that fits one canvas.
+        let step = exact ? 1 : Math.max(1, Math.floor(k));
+        if (pixelsAtStep(step) > CANVAS_PIXEL_BUDGET) step = Math.ceil(k);
+        if (k >= 1 - 1e-6 && pixelsAtStep(step) <= CANVAS_PIXEL_BUDGET) {
           const decoded = await decodePngRegion(file, byRegion, exact ? region : src, { step });
           return renderedCanvas(regionCanvas(decoded, region, !exact));
         }
@@ -483,7 +511,7 @@ export async function openScanSource(
   try {
     for (const file of files) {
       if (isPdfFile(file)) {
-        const pdf = await pdfPages(file);
+        const pdf = await pdfPages(file, slot);
         closers.push(pdf.close);
         pages.push(...pdf.pages);
       } else if (file.type.startsWith('image/')) {
@@ -636,7 +664,8 @@ function sampleRgba(canvas: AnyCanvas): Uint8ClampedArray {
  * for scanned or photographic pages (IMP-2). At most `maxPages` pages.
  */
 export async function pdfPagesAsImages(file: File, maxPages: number): Promise<File[]> {
-  const { pages, close } = await pdfPages(file);
+  const slot: DecodeSlot = {};
+  const { pages, close } = await pdfPages(file, slot);
   const stem = file.name.replace(/\.pdf$/i, '') || 'page';
   const out: File[] = [];
   try {
@@ -659,6 +688,7 @@ export async function pdfPagesAsImages(file: File, maxPages: number): Promise<Fi
       );
     }
   } finally {
+    releaseSlot(slot);
     await close();
   }
   return out;

@@ -213,6 +213,8 @@ export const en: Record<keyof typeof ar, string> = {
   'project.untitled': 'Untitled Project',
   'appError.fileTooLarge': 'The file is larger than the allowed limit.',
   'appError.unsupportedFileType': 'The file type is not supported, or the file is empty.',
+  'appError.scanPdfImageUnsupported':
+    'The scan inside this PDF is too large to read safely in this form. Save the scan as a PNG or JPEG from the scanner app and try that.',
   'appError.invalidBackup': 'The backup file is invalid or damaged. No data was changed.',
   'appError.passphraseRequired': 'This backup is encrypted. Enter its passphrase.',
   'appError.wrongPassphrase': 'Wrong passphrase, or the file is damaged. No data was changed.',

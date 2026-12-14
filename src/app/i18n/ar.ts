@@ -206,6 +206,8 @@ export const ar = {
   'project.untitled': 'مشروع بدون اسم',
   'appError.fileTooLarge': 'الملف أكبر من الحد المسموح.',
   'appError.unsupportedFileType': 'نوع الملف غير مدعوم أو الملف فارغ.',
+  'appError.scanPdfImageUnsupported':
+    'صورة المسح داخل هذا الـPDF أكبر من أن تُقرأ بأمان بهذا الشكل. احفظ المسح من برنامج السكانر كصورة PNG أو JPEG وجرّبه.',
   'appError.invalidBackup': 'ملف النسخة الاحتياطية غير صالح أو تالف. لم يتم تغيير أي بيانات.',
   'appError.passphraseRequired': 'هذه النسخة مشفّرة. أدخل كلمة المرور.',
   'appError.wrongPassphrase': 'كلمة المرور خاطئة أو الملف تالف. لم يتم تغيير أي بيانات.',

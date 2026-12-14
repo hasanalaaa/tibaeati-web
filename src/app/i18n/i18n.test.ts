@@ -41,6 +41,7 @@ const APP_ERROR_CODES: Record<AppErrorCode, true> = {
   invalidBackup: true,
   passphraseRequired: true,
   wrongPassphrase: true,
+  scanPdfImageUnsupported: true,
 };
 const PREFLIGHT_RULES: Record<PreflightRuleKey, true> = {
   missingFiles: true,

@@ -1,5 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { unzipSync } from 'fflate';
+import { Zlib, unzipSync } from 'fflate';
+import {
+  PDFDocument,
+  concatTransformationMatrix,
+  drawObject,
+  popGraphicsState,
+  pushGraphicsState,
+} from 'pdf-lib';
 import { writeTestPng } from '../src/services/image/testPng';
 import { expect, openApp, test } from './fixtures';
 
@@ -11,33 +18,64 @@ import { expect, openApp, test } from './fixtures';
 
 const MM_PER_INCH = 25.4;
 
+/** Gray rows of an A4 page at `dpi`: a dark ID-1 card with a white inset, top-left at (40, 50) mm. */
+function a4Page(dpi: number) {
+  const p = dpi / MM_PER_INCH;
+  const width = Math.round(210 * p);
+  const height = Math.round(297 * p);
+  const card = { x0: 40 * p, y0: 50 * p, x1: (40 + 85.6) * p, y1: (50 + 53.98) * p };
+  const inset = { x0: 45 * p, y0: 55 * p, x1: 65 * p, y1: 80 * p };
+  const row = (y: number) => {
+    const line = new Uint8Array(width).fill(255);
+    if (y >= card.y0 && y < card.y1) {
+      line.fill(60, Math.round(card.x0), Math.round(card.x1));
+      if (y >= inset.y0 && y < inset.y1) line.fill(255, Math.round(inset.x0), Math.round(inset.x1));
+    }
+    return line;
+  };
+  return { width, height, row };
+}
+
 async function a4Scan(
   dpi: number,
   extraChunks: { type: string; data: Uint8Array }[] = [],
 ): Promise<Buffer> {
-  const p = dpi / MM_PER_INCH;
-  const width = Math.round(210 * p);
-  const height = Math.round(297 * p);
-  // The card: 85.6 × 53.98 mm with its top-left corner at (40, 50) mm.
-  const card = { x0: 40 * p, y0: 50 * p, x1: (40 + 85.6) * p, y1: (50 + 53.98) * p };
-  const inset = { x0: 45 * p, y0: 55 * p, x1: 65 * p, y1: 80 * p };
-  const blob = writeTestPng({
-    width,
-    height,
-    colorType: 0,
-    dpi,
-    extraChunks,
-    row: (y) => {
-      const line = new Uint8Array(width).fill(255);
-      if (y >= card.y0 && y < card.y1) {
-        line.fill(60, Math.round(card.x0), Math.round(card.x1));
-        if (y >= inset.y0 && y < inset.y1)
-          line.fill(255, Math.round(inset.x0), Math.round(inset.x1));
-      }
-      return line;
-    },
-  });
+  const blob = writeTestPng({ ...a4Page(dpi), colorType: 0, dpi, extraChunks });
   return Buffer.from(await blob.arrayBuffer());
+}
+
+/** The same page as a scanner's PDF: one Flate gray image filling an A4 page. */
+async function a4ScanPdf(dpi: number): Promise<Buffer> {
+  const { width, height, row } = a4Page(dpi);
+  const parts: Uint8Array[] = [];
+  const z = new Zlib({ level: 1 }, (chunk) => {
+    parts.push(chunk);
+  });
+  for (let y = 0; y < height; y += 1) z.push(row(y));
+  z.push(new Uint8Array(0), true);
+  const data = new Uint8Array(parts.reduce((s, c) => s + c.length, 0));
+  parts.reduce((at, c) => (data.set(c, at), at + c.length), 0);
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([595.28, 841.89]);
+  const ref = doc.context.register(
+    doc.context.stream(data, {
+      Type: 'XObject',
+      Subtype: 'Image',
+      Width: width,
+      Height: height,
+      BitsPerComponent: 8,
+      ColorSpace: 'DeviceGray',
+      Filter: 'FlateDecode',
+    }),
+  );
+  const name = page.node.newXObject('Im0', ref);
+  page.pushOperators(
+    pushGraphicsState(),
+    concatTransformationMatrix(595.28, 0, 0, 841.89, 0, 0),
+    drawObject(name),
+    popGraphicsState(),
+  );
+  return Buffer.from(await doc.save());
 }
 
 const pngSize = (bytes: Uint8Array) => {
@@ -89,5 +127,17 @@ test.describe('@scan-res scanned file keeps the scan density', () => {
     await expect(page.getByText('وُجدت 1 قطعة في 1 صفحة.')).toBeVisible({ timeout: 150_000 });
     await expect(page.getByText(/أقل من دقة الملف/).first()).toBeVisible();
     await expect(page.getByText('498 نقطة/إنش').first()).toBeVisible();
+  });
+
+  test('a scanner PDF with a 139 MP page image is read, not drawn blank', async ({ page }) => {
+    // pdf.js skips images above 50 MP (SEC-2); 1.9.3 found no card on this page.
+    await openApp(page, '/scanned');
+    await page.getByLabel('اختيار ملف PDF أو صور').setInputFiles({
+      name: 'a4-1200.pdf',
+      mimeType: 'application/pdf',
+      buffer: await a4ScanPdf(1200),
+    });
+    await expect(page.getByText('وُجدت 1 قطعة في 1 صفحة.')).toBeVisible({ timeout: 150_000 });
+    await expect(page.getByText('1200 نقطة/إنش').first()).toBeVisible();
   });
 });
