@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased (branch claude/upgrade-audit-1.9.3, not deployed)
+
+- Scanned file: an A4 PNG scanned above ~498 dpi keeps its own density for every cut card
+  (an ID-1 from a 1200 dpi page comes out 4044 × 2550 px); the page is read a region at a time,
+  never whole. Other files say why a card is below the file's density.
+- Scanned file: a scanner PDF whose page image is over 50 MP (A4 at 1200 dpi) is read instead of
+  drawing a blank page; pages that are not plainly one scan are refused with a message.
+- Scanned file: tilted cards are cut at full density (they fell to ~880 dpi at 45°).
+- Backup: a Replace restore no longer deletes projects this version cannot read; the backup date
+  is recorded only once the file was saved or shared; one oversized file in a backup is refused
+  while reading.
+- Exported page images carry their real dpi.
+
 ## 1.9.3 — 2026-12-08
 
 - Home no longer says "no measured calibration yet" for the Brother DCP-T720DW: its built-in
