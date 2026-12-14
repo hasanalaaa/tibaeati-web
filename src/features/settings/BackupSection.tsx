@@ -36,12 +36,26 @@ export function BackupSection() {
     }
   }
 
+  const [ready, setReady] = useState<{ blob: Blob; name: string } | null>(null);
+
+  /** Saves the backup; only a file that actually left the device counts as a backup. */
+  const saveBackup = async (blob: Blob, name: string): Promise<string> => {
+    const outcome = await saveFile(blob, name);
+    if (outcome === 'needsGesture') {
+      setReady({ blob, name });
+      return t('settings.backup.tapToSave');
+    }
+    setReady(null);
+    if (outcome === 'cancelled') return t('settings.backup.notSaved');
+    await storage().backup.markBackedUp();
+    return t('settings.backup.exported');
+  };
+
   const exportAll = () =>
     guarded(async () => {
       const blob = await storage().backup.exportAll(encrypt ? { passphrase } : {});
       const date = new Date().toISOString().slice(0, 10);
-      await saveFile(blob, `tibaeati-backup-${date}.${encrypt ? 'tbk' : 'zip'}`);
-      return t('settings.backup.exported');
+      return saveBackup(blob, `tibaeati-backup-${date}.${encrypt ? 'tbk' : 'zip'}`);
     });
 
   const importFile = (file: File, unlockWith?: string) =>
@@ -95,6 +109,16 @@ export function BackupSection() {
       >
         {t('settings.backup.export')}
       </Button>
+      {ready ? (
+        <Button
+          className="ms-2"
+          onClick={() => {
+            void guarded(() => saveBackup(ready.blob, ready.name));
+          }}
+        >
+          {t('settings.backup.saveNow')}
+        </Button>
+      ) : null}
       <fieldset className="mt-4 border-0 p-0">
         <legend className="mb-2 text-sm font-semibold">{t('settings.backup.mode')}</legend>
         <div className="flex flex-wrap gap-2">

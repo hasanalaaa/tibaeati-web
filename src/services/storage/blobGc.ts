@@ -10,6 +10,13 @@ export const EDITOR_LOCK = 'tibaeati-editor';
 /** Same shape as `isSafeBlobFileName`, unanchored, to find names inside record JSON. */
 const MENTIONED_NAME = /[A-Za-z0-9][A-Za-z0-9_-]{0,119}\.(?:jpg|png|webp|heic|pdf)/g;
 
+/** Every stored-file name a record mentions anywhere, readable or not. */
+export function mentionedBlobNames(raw: unknown): Set<string> {
+  const names = new Set<string>();
+  for (const match of JSON.stringify(raw).matchAll(MENTIONED_NAME)) names.add(match[0]);
+  return names;
+}
+
 export interface SweepResult {
   readonly marked: number;
   readonly deleted: number;

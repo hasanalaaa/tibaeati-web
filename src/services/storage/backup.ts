@@ -5,8 +5,9 @@ import { randomId } from '@/domain/ids';
 import type { NewId } from '@/domain/ids';
 import type { PrintProject } from '@/domain/models/printProject';
 import { isSafeBlobFileName } from './blobFileName';
+import { mentionedBlobNames } from './blobGc';
 import { encryptBackup, isEncryptedBackup, unlockBackup } from './backupCrypto';
-import type { BlobStore } from './blobStore';
+import { maxBytesFor, type BlobStore } from './blobStore';
 import type { BlobRow, ProjectRow, TibaeatiDb } from './db';
 import { KV_DOCS, KV_KEYS, parseKvValue } from './kvDoc';
 import type { KvKey } from './kvDoc';
@@ -55,6 +56,8 @@ export interface BackupDeps {
 export interface ImportResult {
   readonly projects: number;
   readonly blobs: number;
+  /** Backup projects not taken because an unreadable local record has the same id. */
+  readonly keptUnreadable?: number;
 }
 
 interface ParsedArchive {
@@ -182,7 +185,9 @@ async function scanArchive(
       }
       entryBytes += chunk.length;
       total += chunk.length;
-      if (total > MAX_BACKUP_UNCOMPRESSED_BYTES || (!isBlob && entryBytes > MAX_JSON_ENTRY_BYTES)) {
+      // Per-file caps are checked while streaming, so one huge entry is refused before it is held.
+      const entryCap = isBlob ? maxBytesFor(blobName) : MAX_JSON_ENTRY_BYTES;
+      if (total > MAX_BACKUP_UNCOMPRESSED_BYTES || entryBytes > entryCap) {
         fail();
         entry.terminate();
         return;
@@ -328,14 +333,19 @@ export function createBackup(deps: BackupDeps) {
           row.key === 'settings' ? { ...row, value: withLockFrom(row.value, undefined) } : row,
         );
       const zip = await buildArchive(deps, 'all', await readableRows(db), kv, undefined);
-      const archive =
-        options.passphrase === undefined ? zip : await encryptBackup(zip, options.passphrase);
-      // Device-local (not in KV_DOCS): a restored backup must not claim this device was backed up.
+      return options.passphrase === undefined ? zip : await encryptBackup(zip, options.passphrase);
+    },
+
+    /**
+     * Records that a full backup left the device. Call only once the file was actually saved or
+     * shared: a cancelled share sheet is not a backup. Device-local (not in KV_DOCS): a restored
+     * backup must not claim this device was backed up.
+     */
+    async markBackedUp(): Promise<void> {
       await db.kv.put({
         key: LAST_BACKUP_KEY,
         value: (deps.now ?? (() => new Date()))().toISOString(),
       });
-      return archive;
     },
 
     isEncrypted: isEncryptedBackup,
@@ -358,20 +368,43 @@ export function createBackup(deps: BackupDeps) {
       const source = await sourceOf(file, options.passphrase);
       const archive = await readAndStoreFiles(source, (a) => a.scope === 'all');
       let imported = 0;
+      let kept = 0;
       await db.transaction('rw', db.projects, db.projectVersions, db.blobs, db.kv, async () => {
         const deviceSettings = (await db.kv.get('settings'))?.value;
+        // A record this app cannot read (corrupt, or from a newer version) is never deleted or
+        // overwritten by a restore: it is not in any backup, so this would be its only copy.
+        const unreadable = (await db.projects.toArray()).filter(
+          (row) => !parseProjectRecord(row).ok,
+        );
+        const unreadableIds = new Set(unreadable.map((row) => row.id));
         if (options.mode === 'replace') {
+          const keptVersions = (await db.projectVersions.toArray()).filter((v) =>
+            unreadableIds.has(v.projectId),
+          );
+          const keptFiles = new Set(
+            [...unreadable, ...keptVersions].flatMap((row) => [...mentionedBlobNames(row)]),
+          );
           const stale = (await db.blobs.toCollection().primaryKeys()).filter(
-            (name) => !archive.blobNames.has(name),
+            (name) => !archive.blobNames.has(name) && !keptFiles.has(name),
+          );
+          const readableIds = (await db.projects.toCollection().primaryKeys()).filter(
+            (id) => !unreadableIds.has(id),
           );
           await Promise.all([
-            db.projects.clear(),
-            db.projectVersions.clear(),
+            db.projects.bulkDelete(readableIds),
+            db.projectVersions
+              .filter((v) => !unreadableIds.has(v.projectId))
+              .delete()
+              .then(() => undefined),
             db.blobs.bulkDelete(stale),
             db.kv.bulkDelete(KV_KEYS.flatMap((k) => [k, `${k}.corrupt`])),
           ]);
         }
         for (const project of archive.projects) {
+          if (unreadableIds.has(project.id)) {
+            kept += 1;
+            continue;
+          }
           const existing = await db.projects.get(project.id);
           const existingParsed = existing ? parseProjectRecord(existing) : undefined;
           const keepLocal =
@@ -391,7 +424,11 @@ export function createBackup(deps: BackupDeps) {
           });
         }
       });
-      return { projects: imported, blobs: archive.blobNames.size };
+      return {
+        projects: imported,
+        blobs: archive.blobNames.size,
+        ...(kept > 0 ? { keptUnreadable: kept } : {}),
+      };
     },
 
     /** One project with its files, as a file that can move to another device. */

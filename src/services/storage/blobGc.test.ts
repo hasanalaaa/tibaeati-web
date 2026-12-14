@@ -85,6 +85,9 @@ describe('storage usage and backup age', () => {
     ]);
     expect(await s.backup.lastBackupAt()).toBeUndefined();
     await s.backup.exportAll();
+    // DATA-B: a file only counts once it was saved or shared.
+    expect(await s.backup.lastBackupAt()).toBeUndefined();
+    await s.backup.markBackedUp();
     expect(await s.backup.lastBackupAt()).toBe(now().toISOString());
   });
 });

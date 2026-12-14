@@ -230,6 +230,72 @@ describe('backup', () => {
     expect((await s.printers.current()).nickname).toBe('Office');
   });
 
+  it('DATA-Q: a replace restore keeps quarantined records, their history and their files', async () => {
+    const { s } = await seeded();
+    const zip = await backupOf(s).exportAll();
+    const theirFile = await s.blobs.put(jpeg(32), { mimeType: 'image/jpeg' });
+    const future = {
+      id: '33333333-3333-4333-8333-333333333333',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      mode: 'unifiedOnly',
+      schemaVersion: 99,
+      cards: [{ frontImageFileName: theirFile }],
+    };
+    await s.db.projects.put(future);
+    await s.db.projectVersions.add({ projectId: future.id, savedAt: 'x', record: future });
+    const result = await backupOf(s).importAll(zip, { mode: 'replace' });
+    expect(result.projects).toBe(1);
+    expect(await s.db.projects.get(future.id)).toEqual(future);
+    expect(await s.db.projectVersions.where('projectId').equals(future.id).count()).toBe(1);
+    expect(await s.blobs.has(theirFile)).toBe(true);
+  });
+
+  it('DATA-Q: a merge restore never overwrites an unreadable local record with the same id', async () => {
+    const { s, id } = await seeded();
+    const zip = await backupOf(s).exportAll();
+    const broken = {
+      id,
+      updatedAt: '2030-01-01T00:00:00.000Z',
+      mode: 'unifiedOnly',
+      schemaVersion: 99,
+    };
+    await s.db.projects.put(broken);
+    const result = await backupOf(s).importAll(zip, { mode: 'merge' });
+    expect(result).toMatchObject({ projects: 0, keptUnreadable: 1 });
+    expect(await s.db.projects.get(id)).toEqual(broken);
+  });
+
+  it('DATA-B: exporting alone does not count as a backup; markBackedUp does', async () => {
+    const { s } = await seeded();
+    await backupOf(s).exportAll();
+    expect(await backupOf(s).lastBackupAt()).toBeUndefined();
+    await backupOf(s).markBackedUp();
+    expect(await backupOf(s).lastBackupAt()).toMatch(/^2026-/);
+  });
+
+  it('DATA-Z: one stored file over its own cap is refused while streaming', async () => {
+    const s = setup();
+    const huge = new Uint8Array(MAX_IMAGE_BYTES + 1);
+    const zip = zipSync({
+      'manifest.json': strToU8(
+        JSON.stringify({
+          format: 'tibaeati-backup',
+          version: 1,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          appVersion: 't',
+          scope: 'all',
+        }),
+      ),
+      'projects.json': strToU8('[]'),
+      'kv.json': strToU8('[]'),
+      'blobs/00000000-0000-4000-8000-000000000001.jpg': [huge, { level: 6 }],
+    });
+    expect(zip.byteLength).toBeLessThan(1_000_000);
+    expect(
+      await codeOf(backupOf(s).importAll(new Blob([zip.slice().buffer]), { mode: 'merge' })),
+    ).toBe('invalidBackup');
+  });
+
   it('never carries the app lock in a backup, and a restore keeps the device lock', async () => {
     const { s } = await seeded();
     await s.settings.update((x) => ({
