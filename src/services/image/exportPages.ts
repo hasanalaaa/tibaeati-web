@@ -1,3 +1,4 @@
+import { setJpegDpi, setPngDpi } from '@/lib/dpi';
 import { CANVAS_PIXEL_BUDGET } from './budget';
 import type { Size } from '@/domain/geometry';
 import { DomainError } from '@/domain/errors';
@@ -18,6 +19,19 @@ export interface PageImagesResult {
     readonly key: 'export.dpiReduced';
     readonly params: { readonly requested: number; readonly used: number };
   };
+}
+
+/**
+ * OUT-DPI: canvas encoders write 72/96 dpi or nothing, so a page exported at 350 dpi opened at the
+ * wrong physical size in Photos or a print dialog's "actual size". The real density goes in.
+ */
+async function withDpi(blob: Blob, format: RasterFormat, dpi: number): Promise<Blob> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+  const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+  if (!png && !jpeg) return blob; // not an encoded image (test stand-ins): leave as is
+  const tagged = png ? setPngDpi(bytes, dpi) : setJpegDpi(bytes, dpi);
+  return new Blob([tagged.slice().buffer], { type: format });
 }
 
 /** EXP-2 format contract: the dpi a PNG page export will really have, shown before exporting. */
@@ -71,7 +85,7 @@ export async function exportPagesPng(
         },
         deps.signal ? { signal: deps.signal } : {},
       );
-      pages.push(result.blob);
+      pages.push(await withDpi(result.blob, format, result.dpi));
       deps.onProgress?.(pages.length, total);
     }
   }
