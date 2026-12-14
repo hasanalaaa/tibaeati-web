@@ -14,4 +14,12 @@ describe('pdfNativeDpi', () => {
     const dpis = await pdfNativeDpi(new Blob([bytes.slice().buffer]));
     expect(dpis).toEqual([30, 0]); // 351 px over 11.69 in
   });
+
+  it('skips a malformed XObject entry instead of throwing', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([595.28, 841.89]);
+    page.node.newXObject('Bad', doc.context.register(doc.context.obj({ Subtype: 'Image' })));
+    const bytes = await doc.save();
+    expect(await pdfNativeDpi(new Blob([bytes.slice().buffer]))).toEqual([0]);
+  });
 });

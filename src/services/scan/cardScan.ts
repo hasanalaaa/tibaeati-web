@@ -33,6 +33,7 @@ import {
   openPdf,
   oversizeScanPages,
   validatePdf,
+  type OversizePage,
 } from '@/services/pdf';
 import { pdfNativeDpi } from '@/services/pdf/nativeDpi';
 import type { ExportFile } from '@/services/print';
@@ -128,19 +129,34 @@ async function pdfPages(
 ): Promise<{ pages: PageSource[]; close: () => Promise<void> }> {
   await validatePdf(file);
   const stem = file.name.replace(/\.pdf$/i, '') || 'page';
-  const [dpis, oversize, { doc, destroy }] = await Promise.all([
-    pdfNativeDpi(file),
-    oversizeScanPages(file, MAX_PDF_IMAGE_PIXELS, stem),
-    openPdf(file),
-  ]);
+  // One after another, not all at once: each holds the whole file and its object graph, and a
+  // refusal here never leaves a pdf.js document open.
+  const dpis = await pdfNativeDpi(file);
+  const oversize = await oversizeScanPages(file, MAX_PDF_IMAGE_PIXELS, stem);
+  if (oversize.some((p) => p?.kind === 'refused')) {
+    throw new DomainError({ code: 'scanPdfImageUnsupported' });
+  }
+  const { doc, destroy } = await openPdf(file);
   const pages: PageSource[] = [];
+  try {
+    await pdfPageSources(doc, dpis, oversize, slot, pages);
+  } catch (error) {
+    await destroy();
+    throw error;
+  }
+  return { pages, close: () => destroy() };
+}
+
+async function pdfPageSources(
+  doc: Awaited<ReturnType<typeof openPdf>>['doc'],
+  dpis: readonly number[],
+  oversize: readonly (OversizePage | undefined)[],
+  slot: DecodeSlot,
+  pages: PageSource[],
+): Promise<void> {
   for (let i = 0; i < doc.numPages; i += 1) {
     // SCAN-PDF: pdf.js would skip this page's image and render white; read the scan itself.
     const big = oversize[i];
-    if (big?.kind === 'refused') {
-      await destroy();
-      throw new DomainError({ code: 'scanPdfImageUnsupported' });
-    }
     if (big?.kind === 'image') {
       pages.push(await imagePage(big.file, DEFAULT_ASSUMED_SHORT_SIDE_MM, slot, big.dpi));
       continue;
@@ -183,7 +199,6 @@ async function pdfPages(
       },
     });
   }
-  return { pages, close: () => destroy() };
 }
 
 /**
