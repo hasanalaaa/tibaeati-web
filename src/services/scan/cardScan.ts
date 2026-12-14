@@ -15,6 +15,7 @@ import {
   type ResolutionLimit,
   type ScaleState,
 } from '@/domain/scan/resolution';
+import { planStrips, rowsPerStrip, stripBox, type StripSource } from '@/domain/scan/strips';
 import { setJpegDpi, setPngDpi } from '@/lib/dpi';
 import { context2d, createCanvas, encode, release } from '@/services/image/canvasOps';
 import {
@@ -48,6 +49,8 @@ const OVERVIEW_MAX_PIXELS = 4_500_000;
 const VECTOR_DPI = 600;
 /** Below this the rotation is noise from detection; a pure crop keeps pixels bit-exact. */
 const STRAIGHT_RADIANS = (0.1 * Math.PI) / 180;
+/** Source kept around a card when cutting it, on each side. */
+const CUT_MARGIN_MM = 0.5;
 const JPEG_QUALITY = 0.95;
 const MM_PER_INCH = 25.4;
 
@@ -420,14 +423,14 @@ async function extract(
     height: standard ? (landscape ? standard.heightMM : standard.widthMM) : measured.height,
     angle: Math.abs(rect.angle) < STRAIGHT_RADIANS ? 0 : rect.angle,
   };
+  if (mm.angle !== 0) return extractTilted(source, mm);
   const corners = rectCorners(mm);
   const xs = corners.map((c) => c[0]);
   const ys = corners.map((c) => c[1]);
-  const margin = 0.5;
-  const x0 = Math.max(0, Math.min(...xs) - margin);
-  const y0 = Math.max(0, Math.min(...ys) - margin);
-  const x1 = Math.min(source.widthMM, Math.max(...xs) + margin);
-  const y1 = Math.min(source.heightMM, Math.max(...ys) + margin);
+  const x0 = Math.max(0, Math.min(...xs) - CUT_MARGIN_MM);
+  const y0 = Math.max(0, Math.min(...ys) - CUT_MARGIN_MM);
+  const x1 = Math.min(source.widthMM, Math.max(...xs) + CUT_MARGIN_MM);
+  const y1 = Math.min(source.heightMM, Math.max(...ys) + CUT_MARGIN_MM);
   const { dpi, limit } = cardDpi({
     usableDpi: source.nativeDpi,
     decodeLimited: source.decodeLimited,
@@ -450,32 +453,14 @@ async function extract(
   const cy = px(mm.cy, dpi) - region.y;
 
   const rendered = await source.render(region, dpi);
-  const canvas = createCanvas(
-    mm.angle === 0 ? width : region.width,
-    mm.angle === 0 ? height : region.height,
-  );
+  const canvas = createCanvas(width, height);
   try {
     const ctx = context2d(canvas);
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    let png: Blob;
-    if (mm.angle === 0) {
-      // Whole-pixel offset: a straight copy, no resampling.
-      ctx.drawImage(rendered.image, Math.round(width / 2 - cx), Math.round(height / 2 - cy));
-      png = await encode(canvas, 'image/png');
-    } else {
-      // The one resampling a tilted card goes through: Lanczos-3 in the render worker.
-      ctx.drawImage(rendered.image, 0, 0);
-      png = await warpCard({
-        rgba: ctx.getImageData(0, 0, region.width, region.height).data,
-        width: region.width,
-        height: region.height,
-        out: { width, height },
-        cx,
-        cy,
-        angle: mm.angle,
-      });
-    }
+    // Whole-pixel offset: a straight copy, no resampling.
+    ctx.drawImage(rendered.image, Math.round(width / 2 - cx), Math.round(height / 2 - cy));
+    const png = await encode(canvas, 'image/png');
     return {
       png,
       dpi,
@@ -485,6 +470,90 @@ async function extract(
     };
   } finally {
     rendered.dispose();
+    release(canvas);
+  }
+}
+
+/**
+ * SCAN-TILT: a tilted card, deskewed with its one Lanczos-3 resampling in the render worker. The
+ * density is capped by the card itself, not by its bounding box: the source is read in strips
+ * (`domain/scan/strips`) that each fit one canvas and join without a seam.
+ */
+async function extractTilted(source: PageSource, mm: RotatedRect): Promise<ExtractedCard> {
+  let { dpi, limit } = cardDpi({
+    usableDpi: source.nativeDpi,
+    decodeLimited: source.decodeLimited,
+    regionWidthMM: mm.width + 2 * CUT_MARGIN_MM,
+    regionHeightMM: mm.height + 2 * CUT_MARGIN_MM,
+    canvasPixels: CANVAS_PIXEL_BUDGET,
+  });
+  const size = (d: number) => ({
+    width: Math.max(1, Math.round(px(mm.width, d))),
+    height: Math.max(1, Math.round(px(mm.height, d))),
+  });
+  let { width, height } = size(dpi);
+  let rows = rowsPerStrip(width, height, mm.angle, CANVAS_PIXEL_BUDGET);
+  if (rows === 0) {
+    // Even one row's source would not fit a canvas (a very wide free-size piece): go lower.
+    const box = stripBox(width, 1, mm.angle);
+    dpi *= Math.sqrt(CANVAS_PIXEL_BUDGET / (box.w * box.h)) * 0.98;
+    limit = 'canvas';
+    ({ width, height } = size(dpi));
+    rows = Math.max(1, rowsPerStrip(width, height, mm.angle, CANVAS_PIXEL_BUDGET));
+  }
+  const pageW = Math.ceil(px(source.widthMM, dpi));
+  const pageH = Math.ceil(px(source.heightMM, dpi));
+  const strips = planStrips(width, height, px(mm.cx, dpi), px(mm.cy, dpi), mm.angle, rows);
+
+  const warpStrip = async (strip: StripSource): Promise<Blob | undefined> => {
+    const x = Math.max(0, strip.x0);
+    const y = Math.max(0, strip.y0);
+    const w = Math.min(pageW, strip.x1) - x;
+    const h = Math.min(pageH, strip.y1) - y;
+    if (w <= 0 || h <= 0) return undefined; // wholly off the page: stays white
+    const rendered = await source.render({ x, y, width: w, height: h }, dpi);
+    return onWhite(rendered, (canvas) =>
+      warpCard({
+        rgba: context2d(canvas).getImageData(0, 0, w, h).data,
+        width: w,
+        height: h,
+        out: { width, height: strip.rows },
+        cx: strip.cx - x,
+        cy: strip.cy - y,
+        angle: mm.angle,
+      }),
+    );
+  };
+
+  const result = (png: Blob): ExtractedCard => ({
+    png,
+    dpi,
+    limit,
+    widthMM: (width / dpi) * MM_PER_INCH,
+    heightMM: (height / dpi) * MM_PER_INCH,
+  });
+  const [only] = strips;
+  if (strips.length === 1 && only) {
+    const png = await warpStrip(only);
+    if (png) return result(png);
+  }
+  const canvas = createCanvas(width, height);
+  try {
+    const ctx = context2d(canvas);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, width, height);
+    for (const strip of strips) {
+      const png = await warpStrip(strip);
+      if (!png) continue;
+      const bitmap = await createImageBitmap(png);
+      try {
+        ctx.drawImage(bitmap, 0, strip.row);
+      } finally {
+        bitmap.close();
+      }
+    }
+    return result(await encode(canvas, 'image/png'));
+  } finally {
     release(canvas);
   }
 }

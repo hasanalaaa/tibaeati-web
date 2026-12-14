@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { lanczosRotate } from './resample';
+import { planStrips, rowsPerStrip, stripBox } from './strips';
+
+function noise(width: number, height: number, seed = 7) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  let x = seed;
+  for (let i = 0; i < data.length; i += 1) {
+    x = (x * 1103515245 + 12345) >>> 0;
+    data[i] = i % 4 === 3 ? 255 : x >>> 24;
+  }
+  return { data, width, height };
+}
+
+/** The sub-image [x0, x1) × [y0, y1), clamped to the source; outside stays transparent black. */
+function crop(src: ReturnType<typeof noise>, x0: number, y0: number, x1: number, y1: number) {
+  const ax = Math.max(0, x0);
+  const ay = Math.max(0, y0);
+  const bx = Math.min(src.width, x1);
+  const by = Math.min(src.height, y1);
+  const w = bx - ax;
+  const h = by - ay;
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y += 1) {
+    data.set(
+      src.data.subarray(((y + ay) * src.width + ax) * 4, ((y + ay) * src.width + bx) * 4),
+      y * w * 4,
+    );
+  }
+  return { image: { data, width: w, height: h }, ax, ay };
+}
+
+describe('SCAN-TILT strips', () => {
+  for (const deg of [0.5, 7, 45, -30, 90]) {
+    it(`joined strips equal one pass, bit for bit, at ${String(deg)}°`, () => {
+      const src = noise(160, 140);
+      const angle = (deg * Math.PI) / 180;
+      const [W, H, cx, cy] = [61, 37, 80.3, 69.8];
+      const whole = lanczosRotate(src, W, H, cx, cy, angle);
+      const joined = new Uint8ClampedArray(W * H * 4);
+      for (const strip of planStrips(W, H, cx, cy, angle, 6)) {
+        const { image, ax, ay } = crop(src, strip.x0, strip.y0, strip.x1, strip.y1);
+        const part = lanczosRotate(image, W, strip.rows, strip.cx - ax, strip.cy - ay, angle);
+        joined.set(part.data, strip.row * W * 4);
+      }
+      expect(joined).toEqual(whole.data);
+    });
+  }
+
+  it('an ID-1 card at 1200 dpi tilted 45° fits 12 MP strips', () => {
+    const rows = rowsPerStrip(4044, 2550, Math.PI / 4, 12_000_000);
+    expect(rows).toBeGreaterThan(500);
+    expect(rows).toBeLessThan(2550);
+    const box = stripBox(4044, rows, Math.PI / 4);
+    expect(box.w * box.h).toBeLessThanOrEqual(12_000_000);
+  });
+
+  it('a straight or slightly tilted card needs one strip', () => {
+    expect(rowsPerStrip(4044, 2550, 0, 12_000_000)).toBe(2550);
+    expect(rowsPerStrip(4044, 2550, (2 * Math.PI) / 180, 12_000_000)).toBe(2550);
+  });
+
+  it('says 0 when even one row cannot fit', () => {
+    expect(rowsPerStrip(20_000, 100, Math.PI / 4, 12_000_000)).toBe(0);
+  });
+});

@@ -36,6 +36,40 @@ function a4Page(dpi: number) {
   return { width, height, row };
 }
 
+/** Gray rows of an A4 page at `dpi` with a dark ID-1 card centred at (100, 120) mm, turned `deg`. */
+function a4TiltedPage(dpi: number, deg: number) {
+  const p = dpi / MM_PER_INCH;
+  const width = Math.round(210 * p);
+  const height = Math.round(297 * p);
+  const [cx, cy, hw, hh] = [100 * p, 120 * p, (85.6 / 2) * p, (53.98 / 2) * p];
+  const a = (deg * Math.PI) / 180;
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const row = (y: number) => {
+    const line = new Uint8Array(width).fill(255);
+    const dy = y + 0.5 - cy;
+    // x where the point lies inside the turned rectangle: |u| ≤ hw and |v| ≤ hh.
+    let lo = 0;
+    let hi = width;
+    for (const [k, b, half] of [
+      [c, dy * s, hw],
+      [-s, dy * c, hh],
+    ] as const) {
+      // u = (x - cx)·k + b must be within ±half.
+      if (Math.abs(k) < 1e-12) {
+        if (Math.abs(b) > half) return line;
+        continue;
+      }
+      const e1 = (-half - b) / k + cx;
+      const e2 = (half - b) / k + cx;
+      lo = Math.max(lo, Math.min(e1, e2));
+      hi = Math.min(hi, Math.max(e1, e2));
+    }
+    if (hi > lo) line.fill(60, Math.max(0, Math.round(lo)), Math.min(width, Math.round(hi)));
+    return line;
+  };
+  return { width, height, row };
+}
+
 async function a4Scan(
   dpi: number,
   extraChunks: { type: string; data: Uint8Array }[] = [],
@@ -114,6 +148,20 @@ test.describe('@scan-res scanned file keeps the scan density', () => {
       // 85.60 × 53.98 mm at 1200 dpi, cut at the standard size.
       expect(pngSize(png)).toEqual({ width: 4044, height: 2550, dpi: 1200 });
     }
+  });
+
+  test('a card turned 30° on an A4 1200 PNG still comes out at 1200', async ({ page }) => {
+    // 1.9.3 capped a tilted card by its bounding box: about 1000 dpi at 30°, 880 at 45°.
+    await openApp(page, '/scanned');
+    const blob = writeTestPng({ ...a4TiltedPage(1200, 30), colorType: 0, dpi: 1200 });
+    await page.getByLabel('اختيار ملف PDF أو صور').setInputFiles({
+      name: 'a4-1200-tilted.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(await blob.arrayBuffer()),
+    });
+    await expect(page.getByText('وُجدت 1 قطعة في 1 صفحة.')).toBeVisible({ timeout: 150_000 });
+    await expect(page.getByText('1200 نقطة/إنش').first()).toBeVisible();
+    await expect(page.getByText(/أقل من دقة الملف/)).toHaveCount(0);
   });
 
   test('a gamma-tagged A4 PNG at 600 dpi is cut lower and says why', async ({ page }) => {
