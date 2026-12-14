@@ -44,6 +44,8 @@ export interface DecodedRegion {
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /** Bytes read from the file at a time. */
 const SLICE = 1 << 20;
+/** Compressed bytes inflated per step: at most ~16 MiB out even for a blank page (~1000:1). */
+const INFLATE_STEP = 16 * 1024;
 /** sRGB gamma as gAMA stores it (1 / 2.2 × 100 000), with rounding slack. */
 const SRGB_GAMMA = 45455;
 
@@ -332,7 +334,11 @@ export async function decodePngRegion(
     for (let at = 0; at < chunk.length && !finished(); at += SLICE) {
       if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
       const end = Math.min(chunk.length, at + SLICE);
-      inflater.push(await bytes(blob, chunk.start + at, chunk.start + end));
+      const slice = await bytes(blob, chunk.start + at, chunk.start + end);
+      // fflate inflates a whole push at once; small pushes keep a blank page's burst small.
+      for (let i = 0; i < slice.length && !finished(); i += INFLATE_STEP) {
+        inflater.push(slice.subarray(i, Math.min(slice.length, i + INFLATE_STEP)));
+      }
     }
   }
   if (!finished()) throw new Error('PNG ended before the requested rows');

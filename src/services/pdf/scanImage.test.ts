@@ -160,7 +160,7 @@ describe('SCAN-PDF oversize scan pages', () => {
     expect([...out.rgba.subarray(20, 24)]).toEqual([...rgb(9, 10), 255]);
   });
 
-  it('a JPEG (DCT) scan is passed through as a .jpg with its density written in', async () => {
+  it('a JPEG (DCT) scan is passed through untouched, its density beside it', async () => {
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
     const pdf = await pdfWith([
       { width: W, height: H, data: jpeg, dict: { Filter: 'DCTDecode', ColorSpace: 'DeviceRGB' } },
@@ -168,9 +168,49 @@ describe('SCAN-PDF oversize scan pages', () => {
     const [page] = await oversizeScanPages(pdf, CAP);
     if (page?.kind !== 'image') throw new Error('expected an image');
     expect(page.file.type).toBe('image/jpeg');
-    const bytes = new Uint8Array(await page.file.arrayBuffer());
-    expect(String.fromCharCode(...bytes.subarray(6, 10))).toBe('JFIF');
-    expect((bytes[14] ?? 0) * 256 + (bytes[15] ?? 0)).toBe(Math.round(page.dpi));
+    // No JFIF header added: it would make an Adobe RGB-coded JPEG decode as YCbCr.
+    expect([...new Uint8Array(await page.file.arrayBuffer())]).toEqual([...jpeg]);
+    expect(page.dpi).toBeCloseTo(W / (A4[0] / 72), 6);
+  });
+
+  it('takes a one-element DecodeParms array; refuses RGB-coded JPEG and malformed parameters', async () => {
+    const raw = grayRows();
+    // PNG-predicted rows (filter 0 on each) of the same gray image.
+    const predicted = new Uint8Array(H * (W + 1));
+    for (let y = 0; y < H; y += 1) predicted.set(raw.subarray(y * W, (y + 1) * W), y * (W + 1) + 1);
+    const flate = { Filter: ['FlateDecode'], ColorSpace: 'DeviceGray' };
+    const ok = await pdfWith([
+      {
+        width: W,
+        height: H,
+        data: zlibSync(predicted),
+        dict: {
+          ...flate,
+          DecodeParms: [{ Predictor: 15, Colors: 1, BitsPerComponent: 8, Columns: W }],
+        },
+      },
+    ]);
+    const [taken] = await oversizeScanPages(ok, CAP);
+    if (taken?.kind !== 'image') throw new Error('expected an image');
+    expect((await decodedGray(taken.file)).values).toEqual([...raw]);
+
+    const rgbCoded = await pdfWith([
+      {
+        width: W,
+        height: H,
+        data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+        dict: { Filter: 'DCTDecode', ColorSpace: 'DeviceRGB', DecodeParms: { ColorTransform: 0 } },
+      },
+    ]);
+    expect((await oversizeScanPages(rgbCoded, CAP))[0]).toMatchObject({
+      kind: 'refused',
+      reason: 'encoding',
+    });
+
+    const twoParms = await pdfWith([
+      { width: W, height: H, data: zlibSync(raw), dict: { ...flate, DecodeParms: [{}, {}] } },
+    ]);
+    expect((await oversizeScanPages(twoParms, CAP))[0]).toMatchObject({ kind: 'refused' });
   });
 
   it('refuses, with a reason, anything that is not plainly one full-page scan', async () => {

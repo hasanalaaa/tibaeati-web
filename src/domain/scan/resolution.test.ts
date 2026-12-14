@@ -119,4 +119,17 @@ describe('SCAN-RES scanned page resolution', () => {
     expect(p.widthMM).toBeCloseTo(297, 1);
     expect(p.heightMM).toBeCloseTo(210, 1);
   });
+
+  it('a density known from the PDF page is trusted even outside flatbed sizes (A2)', () => {
+    const p = imageResolution({
+      width: Math.round(pixelsAt(420, 600)),
+      height: Math.round(pixelsAt(594, 600)),
+      knownDpi: 600,
+      assumedShortSideMM: 210,
+      maxDecodePixels: MAX_DECODE_PIXELS,
+      regionDecode: true,
+    });
+    expect(p.scale).toBe('known');
+    expect(p.widthMM).toBeCloseTo(420, 0);
+  });
 });

@@ -35,6 +35,8 @@ export interface ImageResolutionInput {
   readonly height: number;
   /** Declared density (PNG pHYs, JPEG JFIF), when present. */
   readonly declaredDpi?: number | undefined;
+  /** Density known for certain (the PDF page an image came from): used as is, never second-guessed. */
+  readonly knownDpi?: number | undefined;
   readonly assumedShortSideMM: number;
   /** Pixels the browser decoder may produce for the whole page. */
   readonly maxDecodePixels: number;
@@ -65,12 +67,14 @@ const fitScale = (width: number, height: number, maxPixels: number): number =>
  * short side is taken as `assumedShortSideMM`.
  */
 export function imageResolution(input: ImageResolutionInput): ImageResolution {
-  const { width, height, declaredDpi, assumedShortSideMM } = input;
+  const { width, height, assumedShortSideMM, knownDpi } = input;
+  const declaredDpi = knownDpi ?? input.declaredDpi;
   const short = Math.min(width, height);
   const declaredShortMM = declaredDpi ? (short / declaredDpi) * MM_PER_INCH : 0;
   const known =
-    declaredShortMM >= PLAUSIBLE_SHORT_SIDE_MM.min &&
-    declaredShortMM <= PLAUSIBLE_SHORT_SIDE_MM.max;
+    (knownDpi !== undefined && knownDpi > 0) ||
+    (declaredShortMM >= PLAUSIBLE_SHORT_SIDE_MM.min &&
+      declaredShortMM <= PLAUSIBLE_SHORT_SIDE_MM.max);
   const fileDpi = known && declaredDpi ? declaredDpi : short / (assumedShortSideMM / MM_PER_INCH);
   const k = input.regionDecode ? 1 : fitScale(width, height, input.maxDecodePixels);
   return {

@@ -235,7 +235,15 @@ function releaseSlot(slot: DecodeSlot): void {
 }
 
 /** Region-decoded pixels drawn on a canvas of exactly `region`, white where the page ends. */
-function regionCanvas(decoded: DecodedRegion, region: Region, scaled: boolean): AnyCanvas {
+/** Part of a decoded block, in its own pixels (may run past its edge: the browser clips it). */
+interface SubRect {
+  readonly sx: number;
+  readonly sy: number;
+  readonly sw: number;
+  readonly sh: number;
+}
+
+function regionCanvas(decoded: DecodedRegion, region: Region, from?: SubRect): AnyCanvas {
   const canvas = createCanvas(region.width, region.height);
   try {
     const ctx = context2d(canvas);
@@ -243,7 +251,7 @@ function regionCanvas(decoded: DecodedRegion, region: Region, scaled: boolean): 
     ctx.fillRect(0, 0, region.width, region.height);
     if (decoded.width === 0 || decoded.height === 0) return canvas;
     const data = new ImageData(decoded.rgba, decoded.width, decoded.height);
-    if (!scaled) {
+    if (!from) {
       // Through a canvas so transparent pixels land on white, not replace it.
       const tmp = createCanvas(decoded.width, decoded.height);
       try {
@@ -259,7 +267,7 @@ function regionCanvas(decoded: DecodedRegion, region: Region, scaled: boolean): 
       context2d(tmp).putImageData(data, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(tmp, 0, 0, region.width, region.height);
+      ctx.drawImage(tmp, from.sx, from.sy, from.sw, from.sh, 0, 0, region.width, region.height);
     } finally {
       release(tmp);
     }
@@ -314,7 +322,8 @@ async function imagePage(
   const res = imageResolution({
     width,
     height,
-    declaredDpi: knownDpi ?? probe?.dpi,
+    declaredDpi: probe?.dpi,
+    knownDpi,
     assumedShortSideMM,
     maxDecodePixels: MAX_DECODE_PIXELS,
     regionDecode: byRegion !== undefined,
@@ -337,13 +346,38 @@ async function imagePage(
           height: region.height * k,
         };
         const exact = Math.abs(k - 1) < 1e-6;
-        const pixelsAtStep = (s: number) => (src.width / s) * (src.height / s);
+        const pixelsAtStep = (s: number) => (src.width / s + 5) * (src.height / s + 5);
         // The finest whole-pixel block average that fits one canvas.
         let step = exact ? 1 : Math.max(1, Math.floor(k));
         if (pixelsAtStep(step) > CANVAS_PIXEL_BUDGET) step = Math.ceil(k);
-        if (k >= 1 - 1e-6 && pixelsAtStep(step) <= CANVAS_PIXEL_BUDGET) {
-          const decoded = await decodePngRegion(file, byRegion, exact ? region : src, { step });
-          return renderedCanvas(regionCanvas(decoded, region, !exact));
+        if (exact) {
+          return renderedCanvas(
+            regionCanvas(await decodePngRegion(file, byRegion, region), region),
+          );
+        }
+        if (k >= 1 && pixelsAtStep(step) <= CANVAS_PIXEL_BUDGET) {
+          // Decode whole blocks a little past the rect (real neighbours for the resampler), then
+          // draw exactly the rect: every region maps page pixels the same way, so the strips of
+          // a tilted card line up even when k is not a whole number.
+          const pad = 2 * step;
+          const x0 = Math.max(0, Math.floor(src.x) - pad);
+          const y0 = Math.max(0, Math.floor(src.y) - pad);
+          const x1 = Math.min(width, Math.ceil(src.x + src.width) + pad);
+          const y1 = Math.min(height, Math.ceil(src.y + src.height) + pad);
+          const decoded = await decodePngRegion(
+            file,
+            byRegion,
+            { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
+            { step },
+          );
+          return renderedCanvas(
+            regionCanvas(decoded, region, {
+              sx: (src.x - x0) / step,
+              sy: (src.y - y0) / step,
+              sw: src.width / step,
+              sh: src.height / step,
+            }),
+          );
         }
       }
       const bitmap = await decodedIn(slot, file);

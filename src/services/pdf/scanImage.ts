@@ -5,11 +5,12 @@ import {
   PDFDocument,
   PDFName,
   PDFNumber,
+  type PDFPage,
   PDFRawStream,
   PDFRef,
   type PDFObject,
 } from 'pdf-lib';
-import { setJpegDpi, setPngDpi } from '@/lib/dpi';
+import { setPngDpi } from '@/lib/dpi';
 
 /**
  * SCAN-PDF: a scanned PDF whose page image is larger than pdf.js may decode (SEC-2 cap, 50 MP)
@@ -47,6 +48,18 @@ function components(doc: PDFDocument, space: PDFObject | undefined): number | un
     return count === 1 || count === 3 ? count : undefined;
   }
   return undefined;
+}
+
+/** DecodeParms as a dict (a one-element array is the same), undefined when absent. */
+function decodeParms(dict: PDFDict): PDFDict | undefined | 'invalid' {
+  const raw = dict.lookup(n('DecodeParms'));
+  if (raw === undefined) return undefined;
+  if (raw instanceof PDFDict) return raw;
+  if (raw instanceof PDFArray && raw.size() === 1) {
+    const only = raw.lookup(0);
+    return only instanceof PDFDict ? only : 'invalid';
+  }
+  return 'invalid';
 }
 
 const FILTER_NAMES = new Set(['FlateDecode', 'DCTDecode']);
@@ -129,7 +142,13 @@ function flateAsPng(
         }
       }
     });
-    inflate.push(data, true);
+    // Small slices: fflate inflates a whole push at once, and a white page compresses ~1000:1.
+    for (let at = 0; at < data.length; at += INFLATE_SLICE) {
+      inflate.push(
+        data.subarray(at, Math.min(data.length, at + INFLATE_SLICE)),
+        at + INFLATE_SLICE >= data.length,
+      );
+    }
     z.push(new Uint8Array(0), true);
   }
   const signature = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -142,6 +161,9 @@ function flateAsPng(
   }
   return out;
 }
+
+/** Compressed bytes inflated per step (at most ~16 MiB out, even for a blank page). */
+const INFLATE_SLICE = 16 * 1024;
 
 /** Aspect ratios this close count as the same page (a scanner's rounding). */
 const ASPECT_TOLERANCE = 0.01;
@@ -157,78 +179,97 @@ export async function oversizeScanPages(
 ): Promise<(OversizePage | undefined)[]> {
   const doc = await PDFDocument.load(await pdf.arrayBuffer(), { updateMetadata: false });
   return doc.getPages().map((page, index): OversizePage | undefined => {
-    const xobjects = page.node.Resources()?.lookupMaybe(n('XObject'), PDFDict);
-    const images: PDFRawStream[] = [];
-    for (const [name] of xobjects?.entries() ?? []) {
-      const stream = xobjects?.lookup(name);
-      if (stream instanceof PDFRawStream && stream.dict.get(n('Subtype')) === n('Image')) {
-        images.push(stream);
-      }
+    try {
+      return oversizePage(doc, page, index, maxPixels, stem);
+    } catch {
+      // A malformed object pdf-lib cannot read: refuse with a reason, never fail the whole file.
+      return { kind: 'refused', reason: 'encoding', pixels: 0 };
     }
-    const sized = images.map((s) => ({
-      stream: s,
-      width: numberOf(s.dict, 'Width') ?? 0,
-      height: numberOf(s.dict, 'Height') ?? 0,
-    }));
-    const big = sized.filter((s) => s.width * s.height > maxPixels);
-    const first = big[0];
-    if (!first) return undefined;
-    const pixels = first.width * first.height;
-    const refuse = (reason: ScanImageRefusal): OversizePage => ({
-      kind: 'refused',
-      reason,
-      pixels,
-    });
-    if (images.length !== 1) return refuse('several');
-    const rotate = page.getRotation().angle % 360;
-    if (rotate !== 0) return refuse('rotated');
-    const { width: pw, height: ph } = page.getSize();
-    if (Math.abs(first.width / first.height / (pw / ph) - 1) > ASPECT_TOLERANCE) {
-      return refuse('notFullPage');
+  });
+}
+
+function oversizePage(
+  doc: PDFDocument,
+  page: PDFPage,
+  index: number,
+  maxPixels: number,
+  stem: string,
+): OversizePage | undefined {
+  const xobjects = page.node.Resources()?.lookupMaybe(n('XObject'), PDFDict);
+  const images: PDFRawStream[] = [];
+  for (const [name] of xobjects?.entries() ?? []) {
+    const stream = xobjects?.lookup(name);
+    if (stream instanceof PDFRawStream && stream.dict.get(n('Subtype')) === n('Image')) {
+      images.push(stream);
     }
-    const { dict } = first.stream;
-    if (
-      dict.get(n('SMask')) !== undefined ||
-      dict.get(n('Mask')) !== undefined ||
-      dict.get(n('ImageMask')) !== undefined ||
-      dict.get(n('Decode')) !== undefined
-    ) {
-      return refuse('mask');
-    }
-    const colors = components(doc, dict.get(n('ColorSpace')));
-    if (colors === undefined) return refuse('colorSpace');
-    const filter = filterOf(dict);
-    const bits = numberOf(dict, 'BitsPerComponent') ?? 8;
-    const dpi = first.width / (pw / 72);
-    const data = first.stream.getContents();
-    if (filter === 'DCTDecode') {
-      const bytes = setJpegDpi(data, dpi);
-      const file = new File([bytes.slice().buffer], `${stem}-${String(index + 1)}.jpg`, {
-        type: 'image/jpeg',
-      });
-      return { kind: 'image', file, dpi };
-    }
-    if (filter !== 'FlateDecode' || ![1, 2, 4, 8, 16].includes(bits)) return refuse('encoding');
-    if (colors === 3 && bits < 8) return refuse('encoding');
-    const parms = dict.lookupMaybe(n('DecodeParms'), PDFDict);
-    const predictor = parms ? (numberOf(parms, 'Predictor') ?? 1) : 1;
-    if (predictor !== 1 && predictor < 10) return refuse('encoding');
-    if (
-      predictor >= 10 &&
-      parms &&
-      ((numberOf(parms, 'Colors') ?? 1) !== colors ||
-        (numberOf(parms, 'BitsPerComponent') ?? 8) !== bits ||
-        (numberOf(parms, 'Columns') ?? 1) !== first.width)
-    ) {
-      return refuse('encoding');
-    }
-    const png = setPngDpi(
-      flateAsPng(data, first.width, first.height, bits, colors, predictor >= 10),
-      dpi,
-    );
-    const file = new File([png.slice().buffer], `${stem}-${String(index + 1)}.png`, {
-      type: 'image/png',
+  }
+  const sized = images.map((s) => ({
+    stream: s,
+    width: numberOf(s.dict, 'Width') ?? 0,
+    height: numberOf(s.dict, 'Height') ?? 0,
+  }));
+  const big = sized.filter((s) => s.width * s.height > maxPixels);
+  const first = big[0];
+  if (!first) return undefined;
+  const pixels = first.width * first.height;
+  const refuse = (reason: ScanImageRefusal): OversizePage => ({
+    kind: 'refused',
+    reason,
+    pixels,
+  });
+  if (images.length !== 1) return refuse('several');
+  const rotate = page.getRotation().angle % 360;
+  if (rotate !== 0) return refuse('rotated');
+  const { width: pw, height: ph } = page.getSize();
+  if (Math.abs(first.width / first.height / (pw / ph) - 1) > ASPECT_TOLERANCE) {
+    return refuse('notFullPage');
+  }
+  const { dict } = first.stream;
+  if (
+    dict.get(n('SMask')) !== undefined ||
+    dict.get(n('Mask')) !== undefined ||
+    dict.get(n('ImageMask')) !== undefined ||
+    dict.get(n('Decode')) !== undefined
+  ) {
+    return refuse('mask');
+  }
+  const colors = components(doc, dict.get(n('ColorSpace')));
+  if (colors === undefined) return refuse('colorSpace');
+  const filter = filterOf(dict);
+  const bits = numberOf(dict, 'BitsPerComponent') ?? 8;
+  const dpi = first.width / (pw / 72);
+  const data = first.stream.getContents();
+  const parms = decodeParms(dict);
+  if (parms === 'invalid') return refuse('encoding');
+  if (filter === 'DCTDecode') {
+    // pdf.js honours ColorTransform 0 (RGB-coded); a browser JPEG decoder may not.
+    if (parms && numberOf(parms, 'ColorTransform') === 0) return refuse('encoding');
+    // The bytes go through untouched: a JFIF header added here would make an Adobe RGB-coded
+    // JPEG decode as YCbCr. The density travels beside the file (`dpi`).
+    const file = new File([data.slice().buffer], `${stem}-${String(index + 1)}.jpg`, {
+      type: 'image/jpeg',
     });
     return { kind: 'image', file, dpi };
+  }
+  if (filter !== 'FlateDecode' || ![1, 2, 4, 8, 16].includes(bits)) return refuse('encoding');
+  if (colors === 3 && bits < 8) return refuse('encoding');
+  const predictor = parms ? (numberOf(parms, 'Predictor') ?? 1) : 1;
+  if (predictor !== 1 && predictor < 10) return refuse('encoding');
+  if (
+    predictor >= 10 &&
+    parms &&
+    ((numberOf(parms, 'Colors') ?? 1) !== colors ||
+      (numberOf(parms, 'BitsPerComponent') ?? 8) !== bits ||
+      (numberOf(parms, 'Columns') ?? 1) !== first.width)
+  ) {
+    return refuse('encoding');
+  }
+  const png = setPngDpi(
+    flateAsPng(data, first.width, first.height, bits, colors, predictor >= 10),
+    dpi,
+  );
+  const file = new File([png.slice().buffer], `${stem}-${String(index + 1)}.png`, {
+    type: 'image/png',
   });
+  return { kind: 'image', file, dpi };
 }
