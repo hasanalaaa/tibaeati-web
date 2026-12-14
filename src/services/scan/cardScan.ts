@@ -8,6 +8,13 @@ import {
   type RotatedRect,
 } from '@/domain/scan/cards';
 import { isPhotographic } from '@/domain/scan/photographic';
+import {
+  MAX_SCAN_DPI,
+  cardDpi,
+  imageResolution,
+  type ResolutionLimit,
+  type ScaleState,
+} from '@/domain/scan/resolution';
 import { setJpegDpi, setPngDpi } from '@/lib/dpi';
 import { context2d, createCanvas, encode, release } from '@/services/image/canvasOps';
 import {
@@ -17,7 +24,8 @@ import {
   probeImage,
   warpCard,
 } from '@/services/image';
-import { MAX_DECODE_PIXELS, fitScale } from '@/services/image/budget';
+import { MAX_DECODE_PIXELS } from '@/services/image/budget';
+import { decodePngRegion, readPngInfo, type DecodedRegion } from '@/services/image/pngRegion';
 import { bounded, openPdf, validatePdf } from '@/services/pdf';
 import { pdfNativeDpi } from '@/services/pdf/nativeDpi';
 import type { ExportFile } from '@/services/print';
@@ -32,7 +40,6 @@ const OVERVIEW_DPI = 200;
 const OVERVIEW_MAX_PIXELS = 4_500_000;
 /** Pages with no embedded image (born-digital PDFs) are rendered this sharp. */
 const VECTOR_DPI = 600;
-const MAX_DPI = 1200;
 /** Below this the rotation is noise from detection; a pure crop keeps pixels bit-exact. */
 const STRAIGHT_RADIANS = (0.1 * Math.PI) / 180;
 const JPEG_QUALITY = 0.95;
@@ -59,10 +66,8 @@ interface Rendered {
  * the image file; `assumed` when an image says nothing, and its short side is taken as a paper
  * width (plan §5.1-4). The user sees which, and can change the assumed width.
  */
-export type ScaleState = 'known' | 'assumed';
+export type { ScaleState };
 
-/** Flatbed glass and paper short sides fall in this range; outside it a declared density is junk. */
-const PLAUSIBLE_SHORT_SIDE_MM = { min: 50, max: 330 };
 export const DEFAULT_ASSUMED_SHORT_SIDE_MM = 210;
 
 /** One scanned page, whatever file it came from. Regions are in whole pixels at `dpi`. */
@@ -70,6 +75,8 @@ interface PageSource {
   readonly widthMM: number;
   readonly heightMM: number;
   readonly nativeDpi: number;
+  /** The page is decoded downscaled: cards from it are below the file's own density. */
+  readonly decodeLimited: boolean;
   readonly scale: ScaleState;
   render(region: Region, dpi: number): Promise<Rendered>;
 }
@@ -89,6 +96,8 @@ export interface ExtractedCard {
   /** Upright, deskewed, lossless master. */
   readonly png: Blob;
   readonly dpi: number;
+  /** Why `dpi` is below the page's own density (`source`: it is not). */
+  readonly limit: ResolutionLimit;
   readonly widthMM: number;
   readonly heightMM: number;
 }
@@ -116,6 +125,7 @@ async function pdfPages(file: File): Promise<{ pages: PageSource[]; close: () =>
       widthMM: (base.width / 72) * MM_PER_INCH,
       heightMM: (base.height / 72) * MM_PER_INCH,
       nativeDpi: native > 0 ? native : VECTOR_DPI,
+      decodeLimited: false,
       scale: 'known',
       async render(region, dpi) {
         const viewport = page.getViewport({
@@ -182,10 +192,61 @@ function releaseSlot(slot: DecodeSlot): void {
   );
 }
 
+/** Region-decoded pixels drawn on a canvas of exactly `region`, white where the page ends. */
+function regionCanvas(decoded: DecodedRegion, region: Region, scaled: boolean): AnyCanvas {
+  const canvas = createCanvas(region.width, region.height);
+  try {
+    const ctx = context2d(canvas);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, region.width, region.height);
+    if (decoded.width === 0 || decoded.height === 0) return canvas;
+    const data = new ImageData(decoded.rgba, decoded.width, decoded.height);
+    if (!scaled) {
+      // Through a canvas so transparent pixels land on white, not replace it.
+      const tmp = createCanvas(decoded.width, decoded.height);
+      try {
+        context2d(tmp).putImageData(data, 0, 0);
+        ctx.drawImage(tmp, 0, 0);
+      } finally {
+        release(tmp);
+      }
+      return canvas;
+    }
+    const tmp = createCanvas(decoded.width, decoded.height);
+    try {
+      context2d(tmp).putImageData(data, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(tmp, 0, 0, region.width, region.height);
+    } finally {
+      release(tmp);
+    }
+    return canvas;
+  } catch (error) {
+    release(canvas);
+    throw error;
+  }
+}
+
+/** A canvas-backed `Rendered`. */
+const renderedCanvas = (canvas: AnyCanvas): Rendered => ({
+  image: canvas,
+  width: canvas.width,
+  height: canvas.height,
+  dispose: () => {
+    release(canvas);
+  },
+});
+
 /**
  * A loose image is measured by its declared density when that gives a plausible page; otherwise
  * its short side is taken as `assumedShortSideMM` (A4 by default: what a flatbed scans).
  * ponytail: EXIF XResolution is not read; scanner apps write JFIF or pHYs, cameras write 72 dpi.
+ *
+ * SCAN-RES: a page too big to decode whole (A4 above ~498 dpi) loses density before any card is
+ * cut. A plain PNG is then read from the file a region at a time (`pngRegion`): the overview by
+ * block averaging, each card at the file's own density. Other formats keep the downscaled decode,
+ * and the card says so (`limit: 'decode'`).
  */
 async function imagePage(
   file: File,
@@ -202,22 +263,43 @@ async function imagePage(
     ({ width, height } = bitmap);
     bitmap.close();
   }
-  const declared = probe?.dpi;
-  const declaredShortMM = declared ? (Math.min(width, height) / declared) * MM_PER_INCH : 0;
-  const known =
-    declaredShortMM >= PLAUSIBLE_SHORT_SIDE_MM.min &&
-    declaredShortMM <= PLAUSIBLE_SHORT_SIDE_MM.max;
-  const fileDpi =
-    known && declared ? declared : Math.min(width, height) / (assumedShortSideMM / MM_PER_INCH);
-  const widthMM = (width / fileDpi) * MM_PER_INCH;
-  // A very large image is decoded downscaled (decodeImage); its usable resolution drops with it.
-  const nativeDpi = fileDpi * fitScale(width, height, MAX_DECODE_PIXELS);
+  const oversize = width * height > MAX_DECODE_PIXELS;
+  const png = oversize && probe?.format === 'png' ? await readPngInfo(file) : undefined;
+  const byRegion =
+    png?.regionReadable === true && png.width === width && png.height === height ? png : undefined;
+  const res = imageResolution({
+    width,
+    height,
+    declaredDpi: probe?.dpi,
+    assumedShortSideMM,
+    maxDecodePixels: MAX_DECODE_PIXELS,
+    regionDecode: byRegion !== undefined,
+  });
+  const { widthMM, heightMM, fileDpi } = res;
   return {
     widthMM,
-    heightMM: (height / fileDpi) * MM_PER_INCH,
-    nativeDpi,
-    scale: known ? 'known' : 'assumed',
+    heightMM,
+    nativeDpi: res.usableDpi,
+    decodeLimited: res.decodeLimited,
+    scale: res.scale,
     async render(region, dpi) {
+      if (byRegion) {
+        // File pixels per output pixel.
+        const k = fileDpi / dpi;
+        const src = {
+          x: region.x * k,
+          y: region.y * k,
+          width: region.width * k,
+          height: region.height * k,
+        };
+        const exact = Math.abs(k - 1) < 1e-6;
+        const step = exact ? 1 : Math.max(1, Math.floor(k));
+        const decodedPixels = (src.width / step) * (src.height / step);
+        if (k >= 1 - 1e-6 && decodedPixels <= CANVAS_PIXEL_BUDGET) {
+          const decoded = await decodePngRegion(file, byRegion, exact ? region : src, { step });
+          return renderedCanvas(regionCanvas(decoded, region, !exact));
+        }
+      }
       const bitmap = await decodedIn(slot, file);
       // Source pixels per output pixel, from the bitmap actually decoded.
       const k = bitmap.width / (widthMM / MM_PER_INCH) / dpi;
@@ -243,14 +325,7 @@ async function imagePage(
         release(canvas);
         throw error;
       }
-      return {
-        image: canvas,
-        width: canvas.width,
-        height: canvas.height,
-        dispose: () => {
-          release(canvas);
-        },
-      };
+      return renderedCanvas(canvas);
     },
   };
 }
@@ -325,8 +400,13 @@ async function extract(
   const y0 = Math.max(0, Math.min(...ys) - margin);
   const x1 = Math.min(source.widthMM, Math.max(...xs) + margin);
   const y1 = Math.min(source.heightMM, Math.max(...ys) + margin);
-  const regionIn2 = ((x1 - x0) / MM_PER_INCH) * ((y1 - y0) / MM_PER_INCH);
-  const dpi = Math.min(source.nativeDpi, MAX_DPI, Math.sqrt(CANVAS_PIXEL_BUDGET / regionIn2));
+  const { dpi, limit } = cardDpi({
+    usableDpi: source.nativeDpi,
+    decodeLimited: source.decodeLimited,
+    regionWidthMM: x1 - x0,
+    regionHeightMM: y1 - y0,
+    canvasPixels: CANVAS_PIXEL_BUDGET,
+  });
 
   const left = Math.floor(px(x0, dpi));
   const top = Math.floor(px(y0, dpi));
@@ -371,6 +451,7 @@ async function extract(
     return {
       png,
       dpi,
+      limit,
       widthMM: (width / dpi) * MM_PER_INCH,
       heightMM: (height / dpi) * MM_PER_INCH,
     };
@@ -561,7 +642,7 @@ export async function pdfPagesAsImages(file: File, maxPages: number): Promise<Fi
   try {
     for (const [i, page] of pages.slice(0, maxPages).entries()) {
       const areaIn2 = (page.widthMM / MM_PER_INCH) * (page.heightMM / MM_PER_INCH);
-      const dpi = Math.min(page.nativeDpi, MAX_DPI, Math.sqrt(CANVAS_PIXEL_BUDGET / areaIn2));
+      const dpi = Math.min(page.nativeDpi, MAX_SCAN_DPI, Math.sqrt(CANVAS_PIXEL_BUDGET / areaIn2));
       const rendered = await page.render(fullRegion(page, dpi), dpi);
       const { bytes, jpeg } = await onWhite(rendered, async (canvas) => {
         const photo = isPhotographic(sampleRgba(canvas));

@@ -715,6 +715,9 @@ export function ScannedScreen() {
                         <span dir="ltr">
                           {t('scanned.dpi', { dpi: Math.round(first.card.dpi) })}
                         </span>
+                        {first.card.limit === 'source'
+                          ? null
+                          : ` · ${t(`scanned.limit.${first.card.limit}`)}`}
                         {first.manual ? ` · ${t('scanned.manual')}` : null}
                         {result.pages[first.page]?.page.scale === 'assumed'
                           ? ` · ${t('scanned.scale.tag')}`
