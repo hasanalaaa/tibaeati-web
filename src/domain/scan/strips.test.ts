@@ -63,4 +63,14 @@ describe('SCAN-TILT strips', () => {
   it('says 0 when even one row cannot fit', () => {
     expect(rowsPerStrip(20_000, 100, Math.PI / 4, 12_000_000)).toBe(0);
   });
+
+  it('every planned strip rect fits the canvas cap after rounding (CI: 30° cut failed by a few px)', () => {
+    for (const deg of [7, 30, 45, -60]) {
+      const angle = (deg * Math.PI) / 180;
+      const rows = rowsPerStrip(4044, 2550, angle, 12_000_000);
+      for (const st of planStrips(4044, 2550, 2397.3, 2834.9, angle, rows)) {
+        expect((st.x1 - st.x0) * (st.y1 - st.y0)).toBeLessThanOrEqual(12_000_000);
+      }
+    }
+  });
 });

@@ -43,9 +43,10 @@ export function rowsPerStrip(
   angle: number,
   maxPixels: number,
 ): number {
+  // planStrips rounds the rect outward on both sides (floor/ceil): one more pixel each way.
   const fits = (rows: number) => {
     const box = stripBox(width, rows, angle);
-    return box.w * box.h <= maxPixels;
+    return (box.w + 1) * (box.h + 1) <= maxPixels;
   };
   if (!fits(1)) return 0;
   let lo = 1;
