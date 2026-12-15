@@ -8,6 +8,7 @@ import {
   pushGraphicsState,
 } from 'pdf-lib';
 import { writeTestPng } from '../src/services/image/testPng';
+import type { Page } from '@playwright/test';
 import { expect, openApp, test } from './fixtures';
 
 /**
@@ -112,6 +113,18 @@ async function a4ScanPdf(dpi: number): Promise<Buffer> {
   return Buffer.from(await doc.save());
 }
 
+/** Waits for the page result; on failure the report shows what the screen said instead. */
+async function expectFound(page: Page, text: string) {
+  await expect
+    .poll(
+      async () =>
+        (await page.locator('[role=status], [role=alert]').allInnerTexts()).join(' | ') ||
+        '(nothing shown)',
+      { timeout: 150_000, intervals: [1_000] },
+    )
+    .toContain(text);
+}
+
 const pngSize = (bytes: Uint8Array) => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let ppm = 0;
@@ -132,7 +145,7 @@ test.describe('@scan-res scanned file keeps the scan density', () => {
       mimeType: 'image/png',
       buffer: await a4Scan(1200),
     });
-    await expect(page.getByText('وُجدت 1 قطعة في 1 صفحة.')).toBeVisible({ timeout: 150_000 });
+    await expectFound(page, 'وُجدت 1 قطعة في 1 صفحة.');
     await expect(page.getByText('1200 نقطة/إنش').first()).toBeVisible();
     await expect(page.getByText('85.6 × 54.0 مم').first()).toBeVisible();
     await expect(page.getByText(/أقل من دقة الملف/)).toHaveCount(0);
@@ -159,7 +172,7 @@ test.describe('@scan-res scanned file keeps the scan density', () => {
       mimeType: 'image/png',
       buffer: Buffer.from(await blob.arrayBuffer()),
     });
-    await expect(page.getByText('وُجدت 1 قطعة في 1 صفحة.')).toBeVisible({ timeout: 150_000 });
+    await expectFound(page, 'وُجدت 1 قطعة في 1 صفحة.');
     await expect(page.getByText('1200 نقطة/إنش').first()).toBeVisible();
     await expect(page.getByText(/أقل من دقة الملف/)).toHaveCount(0);
   });
@@ -172,7 +185,7 @@ test.describe('@scan-res scanned file keeps the scan density', () => {
       // Gamma 1/2.0 (not sRGB): the browser applies it, so the region reader steps aside.
       buffer: await a4Scan(600, [{ type: 'gAMA', data: new Uint8Array([0, 0, 0xc3, 0x50]) }]),
     });
-    await expect(page.getByText('وُجدت 1 قطعة في 1 صفحة.')).toBeVisible({ timeout: 150_000 });
+    await expectFound(page, 'وُجدت 1 قطعة في 1 صفحة.');
     await expect(page.getByText(/أقل من دقة الملف/).first()).toBeVisible();
     await expect(page.getByText('498 نقطة/إنش').first()).toBeVisible();
   });
@@ -185,7 +198,7 @@ test.describe('@scan-res scanned file keeps the scan density', () => {
       mimeType: 'application/pdf',
       buffer: await a4ScanPdf(1200),
     });
-    await expect(page.getByText('وُجدت 1 قطعة في 1 صفحة.')).toBeVisible({ timeout: 150_000 });
+    await expectFound(page, 'وُجدت 1 قطعة في 1 صفحة.');
     await expect(page.getByText('1200 نقطة/إنش').first()).toBeVisible();
   });
 });
