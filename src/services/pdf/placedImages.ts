@@ -15,8 +15,9 @@ import {
  * content stream is read for `q`/`Q`/`cm`/`Do` only, following Forms, and each image's density is
  * its pixels over the length it is drawn at, on each axis.
  *
- * Bounded: at most `MAX_TOKENS` tokens and `MAX_DEPTH` nested Forms per page; anything this reader
- * does not understand throws, and the caller falls back to the old estimate.
+ * Bounded per page, Forms included: `MAX_TOKENS` tokens, `MAX_FORM_DRAWS` Form draws and
+ * `MAX_DEPTH` nesting levels; past any of them it throws, and the caller falls back to the old
+ * estimate.
  */
 
 type Matrix = readonly [number, number, number, number, number, number];
@@ -34,8 +35,16 @@ export interface PlacedImage {
 }
 
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+/** For the whole page, Forms included: a Form drawn many times is walked many times. */
 const MAX_TOKENS = 2_000_000;
+const MAX_FORM_DRAWS = 1_000;
 const MAX_DEPTH = 8;
+
+/** What is left to spend on one page. */
+interface Budget {
+  tokens: number;
+  forms: number;
+}
 
 /** `m` applied after `inner` (PDF row-vector convention: inner × m). */
 const multiply = (inner: Matrix, m: Matrix): Matrix => [
@@ -68,12 +77,11 @@ type Token =
   | { kind: 'other' };
 
 /** Tokens of a content stream; strings, arrays and dicts come out as `other`. */
-function* tokens(bytes: Uint8Array): Generator<Token> {
+function* tokens(bytes: Uint8Array, budget: Budget): Generator<Token> {
   let i = 0;
   const n = bytes.length;
-  let count = 0;
   while (i < n) {
-    if ((count += 1) > MAX_TOKENS) throw new Error('content stream too long');
+    if ((budget.tokens -= 1) < 0) throw new Error('content stream too long');
     const b = bytes[i] ?? 0;
     if (isSpace(b)) {
       i += 1;
@@ -122,12 +130,8 @@ function* tokens(bytes: Uint8Array): Generator<Token> {
       let j = i + 1;
       while (j < n && !isSpace(bytes[j] ?? 0) && !isDelim(bytes[j] ?? 0)) j += 1;
       const raw = String.fromCharCode(...bytes.subarray(i + 1, j));
-      yield {
-        kind: 'name',
-        value: raw.replace(/#([0-9a-fA-F]{2})/g, (_, h: string) =>
-          String.fromCharCode(parseInt(h, 16)),
-        ),
-      };
+      // As written: PDFName.of decodes #xx itself, the way the dict keys were parsed.
+      yield { kind: 'name', value: raw };
       i = j;
       continue;
     }
@@ -191,6 +195,7 @@ function walk(
   base: Matrix,
   depth: number,
   out: PlacedImage[],
+  budget: Budget,
 ): void {
   if (depth > MAX_DEPTH) throw new Error('Forms nested too deep');
   const xobjects = resources?.lookupMaybe(PDFName.of('XObject'), PDFDict);
@@ -198,7 +203,7 @@ function walk(
   let ctm = base;
   let operands: Token[] = [];
   for (const bytes of streams) {
-    for (const token of tokens(bytes)) {
+    for (const token of tokens(bytes, budget)) {
       if (token.kind !== 'op') {
         operands.push(token);
         continue;
@@ -231,6 +236,7 @@ function walk(
               });
             }
           } else if (subtype === PDFName.of('Form')) {
+            if ((budget.forms -= 1) < 0) throw new Error('too many Form draws');
             const formResources =
               obj.dict.lookupMaybe(PDFName.of('Resources'), PDFDict) ?? resources;
             walk(
@@ -240,6 +246,7 @@ function walk(
               multiply(matrixOf(obj.dict), ctm),
               depth + 1,
               out,
+              budget,
             );
           }
         }
@@ -256,16 +263,28 @@ export function placedImages(
 ): PlacedImage[] {
   const out: PlacedImage[] = [];
   const streams = contentBytes(context, pageNode.get(PDFName.of('Contents')));
-  walk(context, streams, pageNode.Resources(), IDENTITY, 0, out);
+  walk(context, streams, pageNode.Resources(), IDENTITY, 0, out, {
+    tokens: MAX_TOKENS,
+    forms: MAX_FORM_DRAWS,
+  });
   return out;
 }
 
+/** Images within this share of the largest drawn area count as covering the same page. */
+const SAME_AREA = 0.95;
+
 /**
- * The page's scan density: the image covering the most of the page, at its lower axis density
- * (never more than it really has). 0 when no image is drawn.
+ * The page's scan density: among the images covering (nearly) the most of the page, the densest
+ * one, at its lower axis density (never more than it really has). Compact "MRC" scans draw a
+ * low-resolution colour background and a full-resolution text mask over the same area; the mask
+ * carries the detail. 0 when no image is drawn.
  */
 export function scanDpiOf(images: readonly PlacedImage[]): number {
-  let best: PlacedImage | undefined;
-  for (const image of images) if (!best || image.areaPt > best.areaPt) best = image;
-  return best ? Math.min(best.dpiX, best.dpiY) : 0;
+  const largest = Math.max(0, ...images.map((image) => image.areaPt));
+  return Math.max(
+    0,
+    ...images
+      .filter((image) => image.areaPt >= largest * SAME_AREA)
+      .map((image) => Math.min(image.dpiX, image.dpiY)),
+  );
 }

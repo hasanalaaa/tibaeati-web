@@ -179,6 +179,8 @@ function fillsPage(doc: PDFDocument, page: PDFPage, w: number, h: number, pw: nu
   const [only] = placed;
   if (placed.length !== 1 || !only) return false;
   const [a, b, c, d, e, f] = only.matrix;
+  // Measured from the page's own origin: a MediaBox need not start at 0,0.
+  const box = page.getMediaBox();
   const near = (x: number, y: number, size: number) => Math.abs(x - y) <= size * ASPECT_TOLERANCE;
   // Upright, filling [0, pw] × [0, ph]: a = pw, d = ph, no skew, origin at the corner.
   return (
@@ -186,8 +188,8 @@ function fillsPage(doc: PDFDocument, page: PDFPage, w: number, h: number, pw: nu
     near(d, ph, ph) &&
     near(b, 0, ph) &&
     near(c, 0, pw) &&
-    near(e, 0, pw) &&
-    near(f, 0, ph)
+    near(e, box.x, pw) &&
+    near(f, box.y, ph)
   );
 }
 

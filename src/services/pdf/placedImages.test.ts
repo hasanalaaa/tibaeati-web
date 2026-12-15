@@ -1,4 +1,13 @@
-import { PDFDocument, degrees } from 'pdf-lib';
+import {
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  concatTransformationMatrix,
+  degrees,
+  drawObject,
+  popGraphicsState,
+  pushGraphicsState,
+} from 'pdf-lib';
 import { pdfNativeDpi } from './nativeDpi';
 import { solidPng } from './testPdf';
 
@@ -98,12 +107,84 @@ describe('SCAN-PDF-DPI image density from where it is drawn (C1)', () => {
     ).toBe(30);
   });
 
-  it('an image in the resources that is never drawn counts for nothing', async () => {
+  it('an image not found in the content stream keeps the old estimate (annotations, patterns)', async () => {
     expect(
       await dpiOf(async (doc, page) => {
         const image = await scan(doc);
         page.node.newXObject('Unused', image.ref);
       }),
-    ).toBe(0);
+    ).toBe(30);
+  });
+
+  it('MRC compact scan: a 30 dpi background and a 120 dpi text mask over the page give 120', async () => {
+    expect(
+      await dpiOf(async (doc, page) => {
+        page.drawImage(await scan(doc), { x: 0, y: 0, width: A4[0], height: A4[1] });
+        const mask = doc.context.register(
+          doc.context.stream(new Uint8Array(Math.ceil(992 / 8) * 1403), {
+            Type: 'XObject',
+            Subtype: 'Image',
+            Width: 992,
+            Height: 1403,
+            BitsPerComponent: 1,
+            ImageMask: true,
+          }),
+        );
+        const name = page.node.newXObject('Mask', mask);
+        page.pushOperators(
+          pushGraphicsState(),
+          concatTransformationMatrix(A4[0], 0, 0, A4[1], 0, 0),
+          drawObject(name),
+          popGraphicsState(),
+        );
+      }),
+    ).toBe(120);
+  });
+
+  it('reads #xx names as written in the file', async () => {
+    expect(
+      await dpiOf(async (doc, page) => {
+        const image = await scan(doc);
+        // The dict key /Im#2341 is the name "Im#41"; the content refers to it the same way.
+        page.node.Resources()?.set(PDFName.of('XObject'), doc.context.obj({}));
+        const xobjects = page.node.Resources()?.lookup(PDFName.of('XObject'), PDFDict);
+        xobjects?.set(PDFName.of('Im#2341'), image.ref);
+        const content = doc.context.register(
+          doc.context.stream('q 595.28 0 0 841.89 0 0 cm /Im#2341 Do Q'),
+        );
+        page.node.set(PDFName.of('Contents'), content);
+      }),
+    ).toBe(30);
+  });
+
+  it('a Form drawn thousands of times over gives up fast and keeps the old estimate', async () => {
+    const started = Date.now();
+    const dpi = await dpiOf(async (doc, page) => {
+      const image = await scan(doc);
+      page.node.newXObject('Scan', image.ref);
+      let child = doc.context.register(
+        doc.context.stream('q 595.28 0 0 841.89 0 0 cm /I Do Q', {
+          Type: 'XObject',
+          Subtype: 'Form',
+          BBox: [0, 0, 595.28, 841.89],
+          Resources: { XObject: { I: image.ref } },
+        }),
+      );
+      for (let level = 0; level < 7; level += 1) {
+        child = doc.context.register(
+          doc.context.stream('/F Do '.repeat(12), {
+            Type: 'XObject',
+            Subtype: 'Form',
+            BBox: [0, 0, 595.28, 841.89],
+            Resources: { XObject: { F: child } },
+          }),
+        );
+      }
+      const top = page.node.newXObject('Top', child);
+      page.pushOperators(drawObject(top));
+    });
+    expect(Date.now() - started).toBeLessThan(10_000);
+    // 12^7 walks were refused; the page-size estimate (the image in its resources) stands.
+    expect(dpi).toBe(30);
   });
 });

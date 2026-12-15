@@ -13,7 +13,9 @@ export async function pdfNativeDpi(pdf: Blob): Promise<number[]> {
   const IMAGE = PDFName.of('Image');
   return doc.getPages().map((page) => {
     try {
-      return Math.round(scanDpiOf(placedImages(doc.context, page.node)));
+      const placed = placedImages(doc.context, page.node);
+      // No image found drawn (an annotation, a pattern, an odd Contents): the old estimate.
+      if (placed.length > 0) return Math.round(scanDpiOf(placed));
     } catch {
       // Fall through to the page-size estimate.
     }

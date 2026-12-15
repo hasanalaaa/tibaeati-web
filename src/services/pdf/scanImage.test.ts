@@ -294,4 +294,30 @@ describe('SCAN-PDF oversize scan pages', () => {
       reason: 'notFullPage',
     });
   });
+
+  it('C1: a page whose MediaBox does not start at 0,0 still counts as filled', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage(A4);
+    page.setMediaBox(10, 10, A4[0], A4[1]);
+    const ref = doc.context.register(
+      doc.context.stream(zlibSync(grayRows()), {
+        Type: 'XObject',
+        Subtype: 'Image',
+        Width: W,
+        Height: H,
+        BitsPerComponent: 8,
+        ColorSpace: 'DeviceGray',
+        Filter: 'FlateDecode',
+      }),
+    );
+    const name = page.node.newXObject('Im0', ref);
+    page.pushOperators(
+      pushGraphicsState(),
+      concatTransformationMatrix(A4[0], 0, 0, A4[1], 10, 10),
+      drawObject(name),
+      popGraphicsState(),
+    );
+    const bytes = await doc.save();
+    expect((await oversizeScanPages(new Blob([bytes.slice().buffer]), CAP))[0]?.kind).toBe('image');
+  });
 });
