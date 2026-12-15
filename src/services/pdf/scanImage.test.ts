@@ -256,9 +256,42 @@ describe('SCAN-PDF oversize scan pages', () => {
     const ref = doc.context.register(PDFRawStream.of(dict, zlibSync(raw)));
     const page = doc.addPage(A4);
     const name = page.node.newXObject('Im0', ref);
-    page.pushOperators(drawObject(name));
+    page.pushOperators(
+      pushGraphicsState(),
+      concatTransformationMatrix(A4[0], 0, 0, A4[1], 0, 0),
+      drawObject(name),
+      popGraphicsState(),
+    );
     const bytes = await doc.save();
     const [result] = await oversizeScanPages(new Blob([bytes.slice().buffer]), CAP);
     expect(result?.kind).toBe('image');
+  });
+
+  it('C1: an A4-shaped image drawn at half size is not the page', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage(A4);
+    const ref = doc.context.register(
+      doc.context.stream(zlibSync(grayRows()), {
+        Type: 'XObject',
+        Subtype: 'Image',
+        Width: W,
+        Height: H,
+        BitsPerComponent: 8,
+        ColorSpace: 'DeviceGray',
+        Filter: 'FlateDecode',
+      }),
+    );
+    const name = page.node.newXObject('Im0', ref);
+    page.pushOperators(
+      pushGraphicsState(),
+      concatTransformationMatrix(A4[0] / 2, 0, 0, A4[1] / 2, 0, 0),
+      drawObject(name),
+      popGraphicsState(),
+    );
+    const bytes = await doc.save();
+    expect((await oversizeScanPages(new Blob([bytes.slice().buffer]), CAP))[0]).toMatchObject({
+      kind: 'refused',
+      reason: 'notFullPage',
+    });
   });
 });

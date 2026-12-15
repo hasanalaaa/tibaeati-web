@@ -1,14 +1,22 @@
 import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream } from 'pdf-lib';
+import { placedImages, scanDpiOf } from './placedImages';
 
 /**
- * Resolution of the scan inside each page: the largest image's pixels over the page size.
- * 0 for a page with no image (vector or text only). Rendering a page at its native dpi keeps
- * every scanned pixel; rendering below it throws detail away.
+ * Resolution of the scan inside each page: the image covering the most of the page, its pixels
+ * over the length it is drawn at (`placedImages`, C1). 0 for a page with no image (vector or text
+ * only). Rendering a page at its native dpi keeps every scanned pixel; rendering below it throws
+ * detail away. A content stream the reader cannot follow falls back to the old estimate: the
+ * largest image's pixels over the page's longest side.
  */
 export async function pdfNativeDpi(pdf: Blob): Promise<number[]> {
   const doc = await PDFDocument.load(await pdf.arrayBuffer(), { updateMetadata: false });
   const IMAGE = PDFName.of('Image');
   return doc.getPages().map((page) => {
+    try {
+      return Math.round(scanDpiOf(placedImages(doc.context, page.node)));
+    } catch {
+      // Fall through to the page-size estimate.
+    }
     const { width, height } = page.getSize();
     const longestInch = Math.max(width, height) / 72;
     const xobjects = page.node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict);

@@ -11,6 +11,7 @@ import {
   type PDFObject,
 } from 'pdf-lib';
 import { setPngDpi } from '@/lib/dpi';
+import { placedImages } from './placedImages';
 
 /**
  * SCAN-PDF: a scanned PDF whose page image is larger than pdf.js may decode (SEC-2 cap, 50 MP)
@@ -165,6 +166,31 @@ function flateAsPng(
 /** Compressed bytes inflated per step (at most ~16 MiB out, even for a blank page). */
 const INFLATE_SLICE = 16 * 1024;
 
+/** True unless the content stream shows the image drawn elsewhere than over the whole page. */
+function fillsPage(doc: PDFDocument, page: PDFPage, w: number, h: number, pw: number, ph: number) {
+  let placed;
+  try {
+    placed = placedImages(doc.context, page.node).filter(
+      (p) => p.widthPx === w && p.heightPx === h,
+    );
+  } catch {
+    return true; // unreadable stream: the aspect check above stands, as before
+  }
+  const [only] = placed;
+  if (placed.length !== 1 || !only) return false;
+  const [a, b, c, d, e, f] = only.matrix;
+  const near = (x: number, y: number, size: number) => Math.abs(x - y) <= size * ASPECT_TOLERANCE;
+  // Upright, filling [0, pw] × [0, ph]: a = pw, d = ph, no skew, origin at the corner.
+  return (
+    near(a, pw, pw) &&
+    near(d, ph, ph) &&
+    near(b, 0, ph) &&
+    near(c, 0, pw) &&
+    near(e, 0, pw) &&
+    near(f, 0, ph)
+  );
+}
+
 /** Aspect ratios this close count as the same page (a scanner's rounding). */
 const ASPECT_TOLERANCE = 0.01;
 
@@ -224,6 +250,9 @@ function oversizePage(
   if (Math.abs(first.width / first.height / (pw / ph) - 1) > ASPECT_TOLERANCE) {
     return refuse('notFullPage');
   }
+  // Where it is drawn, when the content stream can be read (C1): an A4-shaped image drawn at
+  // half size is not the page, and its density would come out halved.
+  if (!fillsPage(doc, page, first.width, first.height, pw, ph)) return refuse('notFullPage');
   const { dict } = first.stream;
   if (
     dict.get(n('SMask')) !== undefined ||
