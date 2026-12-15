@@ -1,6 +1,6 @@
 import type { Dispatch, ReactNode } from 'react';
 import { useT } from '@/app/i18n';
-import { AVAILABLE_EXPORT_DPIS } from '@/domain/constants';
+import { AVAILABLE_EXPORT_DPIS, FIXED_PDF_IMAGE_DPI } from '@/domain/constants';
 import { formatFixed, formatTrimmed } from '@/domain/format';
 import { buildLayout } from '@/domain/layout/engine';
 import { registrationStatus } from '@/domain/layout/types';
@@ -515,6 +515,9 @@ export function ExportPanel({
       <p className="text-sm text-fg-muted">
         {t('editor.export.help', { dpi, quality: t(exportQualityKey(settings)) })}
       </p>
+      {dpi > FIXED_PDF_IMAGE_DPI ? (
+        <p className="text-sm text-fg-muted">{t('editor.export.veryHigh')}</p>
+      ) : null}
     </Panel>
   );
 }

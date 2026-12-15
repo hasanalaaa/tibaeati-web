@@ -2,6 +2,7 @@
 
 ## Unreleased (branch claude/upgrade-audit-1.9.3, not deployed)
 
+- PDF export: choose up to 1200 DPI. Above 600, card artwork keeps its own resolution and is never enlarged; a very large 1200 DPI file stops with a clear message instead of crashing the tab. 600 and below are unchanged.
 - Scanned file: an A4 PNG scanned above ~498 dpi keeps its own density for every cut card
   (an ID-1 from a 1200 dpi page comes out 4044 × 2550 px); the page is read a region at a time,
   never whole. Other files say why a card is below the file's density.

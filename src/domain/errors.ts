@@ -19,6 +19,7 @@ export type AppError =
   | { readonly code: 'fileTooLarge' }
   | { readonly code: 'unsupportedFileType' }
   | { readonly code: 'scanPdfImageUnsupported' }
+  | { readonly code: 'exportTooLarge' }
   | { readonly code: 'invalidBackup' }
   | { readonly code: 'passphraseRequired' }
   | { readonly code: 'wrongPassphrase' };

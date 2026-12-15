@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Zlib, unzipSync } from 'fflate';
 import {
   PDFDocument,
+  PDFName,
   concatTransformationMatrix,
   drawObject,
   popGraphicsState,
@@ -160,6 +161,44 @@ test.describe('@scan-res scanned file keeps the scan density', () => {
         : raw;
       // 85.60 × 53.98 mm at 1200 dpi, cut at the standard size.
       expect(pngSize(png)).toEqual({ width: 4044, height: 2550, dpi: 1200 });
+    }
+  });
+
+  test('N2: a 1200 dpi card goes into a PDF at 1200 when the user picks 1200', async ({
+    page,
+  }, info) => {
+    // 1.9.3 offered 600 at most and rendered every card at 600 in the PDF.
+    await openApp(page, '/scanned');
+    await page.getByLabel('اختيار ملف PDF أو صور').setInputFiles({
+      name: 'a4-1200.png',
+      mimeType: 'image/png',
+      buffer: await a4Scan(1200),
+    });
+    await expectFound(page, 'وُجدت 1 قطعة في 1 صفحة.');
+    await page.getByRole('button', { name: 'إنشاء مشروع طباعة منها' }).click();
+    await expect(page).toHaveURL(/#\/project\//, { timeout: 30_000 });
+
+    const dpi = page.getByLabel('DPI', { exact: true });
+    await expect(dpi.locator('option', { hasText: '1200 DPI' })).toHaveCount(1);
+    await dpi.selectOption('1200');
+    await expect(page.getByText(/1200 DPI تفيد مع الصور الممسوحة/)).toBeVisible();
+    await page.getByRole('button', { name: /توليد/ }).click();
+    await expect(page.getByRole('heading', { name: 'المعاينة النهائية', level: 1 })).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect(page.getByText('1200 DPI').first()).toBeVisible();
+
+    if (info.project.name === 'chromium') {
+      const download = page.waitForEvent('download', { timeout: 120_000 });
+      await page.getByRole('button', { name: 'حفظ PDF', exact: true }).click();
+      const pdf = await PDFDocument.load(readFileSync(await (await download).path()));
+      const widths = pdf.context
+        .enumerateIndirectObjects()
+        .map(([, o]) => (o as { dict?: { get(k: unknown): unknown } }).dict)
+        .filter((d) => d !== undefined && String(d.get(PDFName.of('Subtype'))) === '/Image')
+        .map((d) => Number(String(d?.get(PDFName.of('Width')))));
+      // 85.60 mm at 1200 dpi: the card's own pixels, not resampled down to 600 (2022).
+      expect(widths).toContain(4044);
     }
   });
 

@@ -1,6 +1,6 @@
 import type { PDFDocument } from 'pdf-lib';
 import { calibrationSheet } from '@/domain/calibration/sheet';
-import { MAXIMUM_EXPORTED_IMAGE_DPI } from '@/domain/constants';
+import { FIXED_PDF_IMAGE_DPI } from '@/domain/constants';
 import { documentPageOps, documentPlan, type SourcePdfPage } from '@/domain/documents/layout';
 import { DomainError } from '@/domain/errors';
 import { isLayoutEmpty, type GeneratedLayout } from '@/domain/layout/types';
@@ -94,7 +94,7 @@ export async function exportCalibrationSheetPdf(
     ...(deps.signal ? { signal: deps.signal } : {}),
   };
   const writer = new PdfWriter(doc, writerDeps, {
-    dpi: MAXIMUM_EXPORTED_IMAGE_DPI,
+    dpi: FIXED_PDF_IMAGE_DPI,
     translate: (key) => deps.translate(key),
   });
   for (const ops of sheet.pages) await writer.addPage(sheet.pageSize, ops);
@@ -149,7 +149,7 @@ export async function exportPersonalPhotosPdf(
     title: GENERIC_PDF_TITLE,
     subject: '10 personal photos, 30 x 40 mm, A4, print at 100%',
   });
-  const writer = new PdfWriter(doc, deps, { dpi: MAXIMUM_EXPORTED_IMAGE_DPI });
+  const writer = new PdfWriter(doc, deps, { dpi: FIXED_PDF_IMAGE_DPI });
   await writer.addPage(
     a4PageSizePoints(),
     personalPhotoSheetOps(photo.imageFileName, photo.placement),
@@ -211,7 +211,7 @@ async function buildDocumentPdf(
     title: GENERIC_PDF_TITLE,
     subject: 'Actual-size document copies. Print at 100%.',
   });
-  const writer = new PdfWriter(doc, deps, { dpi: MAXIMUM_EXPORTED_IMAGE_DPI }, sources);
+  const writer = new PdfWriter(doc, deps, { dpi: FIXED_PDF_IMAGE_DPI }, sources);
   const pick = only === undefined ? undefined : Math.min(Math.max(0, only), plan.pages.length - 1);
   for (const [index, slots] of plan.pages.entries()) {
     const size = plan.sizes[index];

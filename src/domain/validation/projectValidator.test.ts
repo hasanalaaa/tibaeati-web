@@ -44,7 +44,8 @@ describe('ValidatorBoundsTests', () => {
 
   it('testExportDPIClampedToSupportedWindow', () => {
     expectNear(normalizeSettings(withSettings({ exportDPI: 10 })).exportDPI, 150, 1e-9);
-    expectNear(normalizeSettings(withSettings({ exportDPI: 1200 })).exportDPI, 600, 1e-9);
+    expectNear(normalizeSettings(withSettings({ exportDPI: 1200 })).exportDPI, 1200, 1e-9);
+    expectNear(normalizeSettings(withSettings({ exportDPI: 5000 })).exportDPI, 1200, 1e-9);
     expectNear(normalizeSettings(withSettings({ exportDPI: 333.3 })).exportDPI, 333.3, 1e-9);
   });
 

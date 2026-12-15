@@ -1,3 +1,4 @@
+import { FIXED_PDF_IMAGE_DPI } from '../constants';
 import { DomainError, appErrorMessage } from '../errors';
 import { formatFixed } from '../format';
 import { randomId, type NewId } from '../ids';
@@ -208,6 +209,8 @@ export function inspectPreflight(project: PrintProject, input: PreflightInput): 
     issues.push(issue('one-sided', 'warning', 'oneSided', { detail: { count: incompleteCount } }));
   }
 
+  // Above 600 the export keeps artwork at its own resolution, so 600 is still the bar to warn at.
+  const warnDpi = Math.min(dpi, FIXED_PDF_IMAGE_DPI);
   const isLowResolution = (
     fileName: string | undefined,
     kind: CardKind,
@@ -223,8 +226,8 @@ export function inspectPreflight(project: PrintProject, input: PreflightInput): 
         : [facts.pixelHeight, facts.pixelWidth];
     const size = exactSizeMM(LOCKED_TEMPLATES[kind]);
     const scale = normalizePlacement(placement).scale;
-    const requiredWidth = millimetresToPixels(size.width + settings.bleedMM * 2, dpi) * scale;
-    const requiredHeight = millimetresToPixels(size.height + settings.bleedMM * 2, dpi) * scale;
+    const requiredWidth = millimetresToPixels(size.width + settings.bleedMM * 2, warnDpi) * scale;
+    const requiredHeight = millimetresToPixels(size.height + settings.bleedMM * 2, warnDpi) * scale;
     return pixelWidth + 8 < requiredWidth || pixelHeight + 8 < requiredHeight;
   };
   let lowResolutionCount = 0;
@@ -246,7 +249,7 @@ export function inspectPreflight(project: PrintProject, input: PreflightInput): 
   if (lowResolutionCount > 0) {
     issues.push(
       issue('low-resolution', 'warning', 'lowResolution', {
-        detail: { count: lowResolutionCount, dpi: Math.trunc(dpi) },
+        detail: { count: lowResolutionCount, dpi: Math.trunc(warnDpi) },
       }),
     );
   }

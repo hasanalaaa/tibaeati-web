@@ -40,10 +40,12 @@ import type {
   TextContent,
   TextWeight,
 } from '@/domain/calibration/sheetPrimitives';
+import { FIXED_PDF_IMAGE_DPI, PDF_IMAGE_BYTE_BUDGET } from '@/domain/constants';
 import { DomainError } from '@/domain/errors';
 import { hasColorWork, type PrintColor } from '@/domain/printers/printColor';
 import type { Rect, Size } from '@/domain/geometry';
 import { probeImageBytes, type ProbedImage } from '../image/decode';
+import { artworkDpi, nativeArtworkDpi } from '../image/placement';
 import { renderImageContent, renderRaster, textToPng } from '../image/render';
 import type { JobOptions } from '../image/render';
 import { imageMatrix, pdfPageMatrix, toPdfPoint, toPdfRect, type Matrix } from './coords';
@@ -129,6 +131,8 @@ export async function loadSourcePdf(deps: ExportDeps, fileName: string): Promise
 /** Shared resources for one export: each artwork, font and source page is embedded once. */
 export class PdfWriter {
   private readonly images = new Map<string, PDFRef>();
+  /** Bytes of image data embedded so far (see `countImageBytes`). */
+  private imageBytes = 0;
   private readonly embeddedPages = new Map<string, PDFRef>();
   private readonly fonts = new Map<TextWeight, PDFFont>();
   private readonly texts = new Map<string, { ref: PDFRef; width: number; height: number }>();
@@ -241,7 +245,9 @@ export class PdfWriter {
     const probed = probeImageBytes(await bytesOf(blob.slice(0, PROBE_HEAD_BYTES)));
     if (probed && !hasColorWork(this.deps.color) && passesThrough(probed, rect, fit)) {
       // EXP-2: unchanged JPEG artwork keeps its own bytes; a second lossy encode only loses.
-      const embedded = await this.doc.embedJpg(await bytesOf(blob));
+      const original = await bytesOf(blob);
+      this.countImageBytes(original.byteLength);
+      const embedded = await this.doc.embedJpg(original);
       this.images.set(key, embedded.ref);
       return embedded.ref;
     }
@@ -250,7 +256,16 @@ export class PdfWriter {
         source: blob,
         fit,
         sizePt: { width: rect.width, height: rect.height },
-        dpi: this.options.dpi,
+        dpi: artworkDpi(
+          this.options.dpi,
+          probed
+            ? nativeArtworkDpi(
+                fit,
+                { width: probed.width, height: probed.height },
+                { width: rect.width, height: rect.height },
+              )
+            : undefined,
+        ),
         // EXP-2: lossless artwork stays lossless.
         lossless: probed?.format === 'png',
         ...(hasColorWork(this.deps.color) ? { color: this.deps.color } : {}),
@@ -258,9 +273,22 @@ export class PdfWriter {
       this.jobOptions(),
     );
     const bytes = await bytesOf(rendered.blob);
+    this.countImageBytes(bytes.byteLength);
     const embedded = isPng(bytes) ? await this.doc.embedPng(bytes) : await this.doc.embedJpg(bytes);
     this.images.set(key, embedded.ref);
     return embedded.ref;
+  }
+
+  /**
+   * pdf-lib keeps the whole document in memory and copies it again on save, so a 1200 dpi export
+   * of many large cards can kill a phone tab. Stop with a clear message first; 600 and below are
+   * unchanged.
+   */
+  private countImageBytes(bytes: number): void {
+    this.imageBytes += bytes;
+    if (this.options.dpi > FIXED_PDF_IMAGE_DPI && this.imageBytes > PDF_IMAGE_BYTE_BUDGET) {
+      throw new DomainError({ code: 'exportTooLarge' });
+    }
   }
 
   private async embeddedPage(

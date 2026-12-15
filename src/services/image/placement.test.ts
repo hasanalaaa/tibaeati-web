@@ -2,6 +2,8 @@ import { CANVAS_PIXEL_BUDGET } from './budget';
 import { a4PageSizePoints, mmToPoints } from '@/domain/units';
 import { PERSONAL_PHOTO_RECT, photoImageRect } from '@/domain/photos/layout';
 import {
+  artworkDpi,
+  nativeArtworkDpi,
   canvasGeometry,
   cardImageDrawRect,
   contentPlacement,
@@ -138,5 +140,30 @@ describe('pixel budget', () => {
     );
     const dpi = recommendedPreviewDPI(a4, 3, 600, 200);
     expect(a4.width * a4.height * (dpi / 72) ** 2 * 200).toBeLessThanOrEqual(24_000_001);
+  });
+});
+
+describe('N2 artwork dpi above 600', () => {
+  it('follows the request up to 600 and the artwork above it', () => {
+    expect(artworkDpi(600, 100)).toBe(600);
+    expect(artworkDpi(1200, undefined)).toBe(1200);
+    expect(artworkDpi(1200, 1500)).toBe(1200);
+    expect(artworkDpi(1200, 899.2)).toBe(900);
+    expect(artworkDpi(1200, 300)).toBe(600);
+  });
+
+  it('measures the artwork where it lands, turns and zoom included', () => {
+    const slot = { width: mmToPoints(85.6), height: mmToPoints(53.98) };
+    const fit = (quarterTurns: number, scale = 1) =>
+      ({ kind: 'card', placement: { scale, offsetX: 0, offsetY: 0 }, quarterTurns }) as const;
+    expect(nativeArtworkDpi(fit(0), { width: 4044, height: 2550 }, slot)).toBeCloseTo(1200, 0);
+    // Portrait artwork turned a quarter fills the same card at the same density.
+    expect(nativeArtworkDpi(fit(1), { width: 2550, height: 4044 }, slot)).toBeCloseTo(1200, 0);
+    // Zoomed in 2×: half the source pixels cover the card.
+    expect(nativeArtworkDpi(fit(0, 2), { width: 4044, height: 2550 }, slot)).toBeCloseTo(600, 0);
+  });
+
+  it('keeps page images at 600 even when the PDF asks for 1200', () => {
+    expect(effectiveExportDPI(a4PageSizePoints(), 1200)).toBe(600);
   });
 });

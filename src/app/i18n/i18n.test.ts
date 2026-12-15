@@ -42,6 +42,7 @@ const APP_ERROR_CODES: Record<AppErrorCode, true> = {
   passphraseRequired: true,
   wrongPassphrase: true,
   scanPdfImageUnsupported: true,
+  exportTooLarge: true,
 };
 const PREFLIGHT_RULES: Record<PreflightRuleKey, true> = {
   missingFiles: true,

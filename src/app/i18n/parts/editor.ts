@@ -69,6 +69,8 @@ const ar = {
   'editor.export.dpiOption': '{dpi} DPI',
   'editor.export.help':
     'الدقة الحالية {dpi} DPI - {quality}. كلما زادت الدقة زاد حجم الملف ووقت التصدير.',
+  'editor.export.veryHigh':
+    '1200 DPI تفيد مع الصور الممسوحة بدقة 1200. الصورة الأقل دقة تُكتب بدقتها الأصلية دون تكبير. الملف قد يصل إلى 4 أضعاف حجمه عند 600، وصور الصفحات تبقى 600.',
   'editor.cards.title': 'البطاقات',
   'editor.kind.count': 'عدد',
   'editor.bulk.importFronts': 'استيراد أوجه',
@@ -222,6 +224,8 @@ const en: Record<keyof typeof ar, string> = {
   'editor.export.dpiOption': '{dpi} DPI',
   'editor.export.help':
     'Current resolution: {dpi} DPI. Higher quality creates larger files and longer export times.',
+  'editor.export.veryHigh':
+    '1200 DPI helps with artwork scanned at 1200. Lower-resolution artwork is written at its own resolution, never enlarged. The file can be up to 4 times its size at 600, and page images stay at 600.',
   'editor.cards.title': 'Cards',
   'editor.kind.count': 'Count',
   'editor.bulk.importFronts': 'Import fronts',
