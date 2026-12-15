@@ -218,13 +218,15 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
       const target = event.target as HTMLElement | null;
       const typing = target?.closest('input, textarea, [contenteditable="true"]');
       const key = event.key.toLowerCase();
+      // QA-E5: with a sheet open, undo/redo belong to that sheet, not to the project behind it.
+      const sheetOpen = document.querySelector('dialog[open]') !== null;
       if (key === 's') {
         event.preventDefault();
         void editor.saveNow();
-      } else if (!typing && key === 'z') {
+      } else if (!typing && !sheetOpen && key === 'z') {
         event.preventDefault();
         dispatch({ type: event.shiftKey ? 'redo' : 'undo' });
-      } else if (!typing && key === 'y') {
+      } else if (!typing && !sheetOpen && key === 'y') {
         event.preventDefault();
         dispatch({ type: 'redo' });
       }
@@ -239,7 +241,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
       const files = imageFiles(event.clipboardData?.files);
-      if (files.length === 0) return;
+      if (files.length === 0 || document.querySelector('dialog[open]') !== null) return;
       event.preventDefault();
       void bulk(files, { order: 'sequential' });
     };

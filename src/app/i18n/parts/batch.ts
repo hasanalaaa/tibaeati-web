@@ -46,6 +46,8 @@ const ar = {
   'batch.err.tooManyRowsShort': '{count} صف يتجاوز حد {max} بطاقة.',
   'batch.err.notCsvShort': '«{name}» ليس CSV.',
   'batch.err.unknownColumn': 'القالب يشير إلى عمود «{column}» غير موجود في الملف.',
+  'batch.err.qrTooLong':
+    'نص رمز QR في السطر {row} أطول من أن يُطبع بوضوح على البطاقة. اختصر النص أو استخدم رابطاً أقصر.',
   'batch.err.invalidTemplate': 'قالب غير صالح ({reason}).',
   'batch.err.templateImage': 'تعذّر قراءة صورة القالب.',
 } as const;
@@ -98,6 +100,8 @@ const en: Record<keyof typeof ar, string> = {
   'batch.err.tooManyRowsShort': '{count} rows exceed the {max}-card limit.',
   'batch.err.notCsvShort': '“{name}” is not CSV.',
   'batch.err.unknownColumn': "A template references “{column}” which doesn't exist in the file.",
+  'batch.err.qrTooLong':
+    'The QR text in row {row} is too long to print clearly on the card. Shorten it or use a shorter link.',
   'batch.err.invalidTemplate': 'Invalid template ({reason}).',
   'batch.err.templateImage': "Couldn't read the template image.",
 };

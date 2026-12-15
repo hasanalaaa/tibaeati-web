@@ -196,11 +196,22 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
       const result = await editor.importFiles(files);
       if (result.storageFull) toast.show(t('appError.storageFull'));
       else if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));
+      // QA-D2: the import took a while; build on the job as it is now, not as it was at the tap,
+      // so edits made meanwhile (copies, turns, a finished crop) are kept.
+      const latest = latestJob.current;
+      const space = Math.max(0, MAX_IMPORTED_PDF_PAGES - latest.pages.length);
       // A PDF can expand into more pages than the files counted against `room`.
       const added = result.images
-        .slice(0, room)
+        .slice(0, space)
         .map((img) => newPage({ kind: 'image', fileName: img.fileName }));
-      if (added.length > 0) setPages([...job.pages, ...added]);
+      // QA-D4: say so when pages were left out, instead of dropping them silently.
+      if (added.length < result.images.length) toast.show(t('docs.limit.sourcePages'));
+      if (added.length > 0) {
+        dispatch({
+          type: 'setDocumentJob',
+          job: { ...latest, pages: [...latest.pages, ...added] },
+        });
+      }
       return added;
     } finally {
       setBusy(undefined);
@@ -288,10 +299,20 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
       const pages = Array.from({ length: count }, (_, i) =>
         newPage({ kind: 'pdf', fileName, page: i + 1 }),
       );
-      const wasEmpty = job.pages.length === 0;
-      setJob({
-        pages: [...job.pages, ...pages],
-        ...(wasEmpty && mode === 'documents' ? { originalPDFPages: true } : {}),
+      // QA-D2: as above, append to the job as it is after the wait.
+      const latest = latestJob.current;
+      if (latest.pages.length + pages.length > MAX_IMPORTED_PDF_PAGES) {
+        toast.show(t('docs.limit.sourcePages'));
+        return;
+      }
+      const wasEmpty = latest.pages.length === 0;
+      dispatch({
+        type: 'setDocumentJob',
+        job: {
+          ...latest,
+          pages: [...latest.pages, ...pages],
+          ...(wasEmpty && mode === 'documents' ? { originalPDFPages: true } : {}),
+        },
       });
     } catch (error) {
       toast.show(errorText(t, error));

@@ -279,13 +279,22 @@ function reduceProject(project: PrintProject, action: EditorAction): PrintProjec
     }
     case 'sameBack':
       return { ...project, cards: withSameBack(project.cards, action.kind, action.image) };
-    case 'adoptBatch':
-      return {
-        ...project,
-        mode: action.project.mode,
-        cards: action.project.cards,
-        name: project.name === '' ? action.project.name : project.name,
-      };
+    case 'adoptBatch': {
+      // QA-E2: in a mixed project the batch replaces only its own kind's cards.
+      const kinds = new Set(action.project.cards.map((c) => c.kind));
+      return project.mode === 'mixed'
+        ? {
+            ...project,
+            cards: [...project.cards.filter((c) => !kinds.has(c.kind)), ...action.project.cards],
+            name: project.name === '' ? action.project.name : project.name,
+          }
+        : {
+            ...project,
+            mode: action.project.mode,
+            cards: action.project.cards,
+            name: project.name === '' ? action.project.name : project.name,
+          };
+    }
     case 'setPersonalPhoto':
       return { ...project, personalPhoto: action.photo };
     case 'setDocumentJob':
@@ -398,6 +407,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'rename': {
       if (state.project.name === action.name) return state;
       if (action.silent === true) {
+        // QA-E8: the default name fills an empty name only; never one typed meanwhile.
+        if (state.project.name.trim() !== '') return state;
         return { ...state, project: { ...state.project, name: action.name } };
       }
       return commit(state, { ...state.project, name: action.name }, 'rename');

@@ -72,6 +72,8 @@ export async function exportProjectPdf(
     await writer.addPage(layout.pageSize, cardPageOps(slots, project, layout.pageSize));
     deps.onProgress?.(index + 1, pages.length);
   }
+  // QA-P3: saving a large file takes seconds; a Cancel pressed during the last page still counts.
+  deps.signal?.throwIfAborted();
   return savePdf(doc);
 }
 

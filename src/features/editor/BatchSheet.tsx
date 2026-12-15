@@ -1,3 +1,4 @@
+import { MAXIMUM_CARDS_PER_PROJECT } from '@/domain/constants';
 import { useId, useState } from 'react';
 import { useT } from '@/app/i18n';
 import type { Translate } from '@/app/i18n';
@@ -62,9 +63,9 @@ function batchMessage(t: Translate, error: unknown, short = false): string {
   }
   if (error instanceof BatchFieldError) {
     const f = error.failure;
-    return f.kind === 'unknownColumn'
-      ? t('batch.err.unknownColumn', { column: f.name })
-      : t('batch.err.invalidTemplate', { reason: f.reason });
+    if (f.kind === 'unknownColumn') return t('batch.err.unknownColumn', { column: f.name });
+    if (f.kind === 'qrTooLong') return t('batch.err.qrTooLong', { row: f.row });
+    return t('batch.err.invalidTemplate', { reason: f.reason });
   }
   return errorText(t, error);
 }
@@ -171,6 +172,20 @@ export function BatchSheet({
     setValidation(undefined);
     if (frontArt === undefined) {
       setValidation(t('batch.err.needFrontArt'));
+      return;
+    }
+    // QA-E2: in a mixed project the other kind's cards stay, so they count toward the limit.
+    const others =
+      state.project.mode === 'mixed'
+        ? state.project.cards.filter((c) => c.kind !== kind).length
+        : 0;
+    if (others > 0 && others + file.table.rows.length > MAXIMUM_CARDS_PER_PROJECT) {
+      setValidation(
+        t('batch.err.tooManyRowsShort', {
+          count: file.table.rows.length,
+          max: MAXIMUM_CARDS_PER_PROJECT - others,
+        }),
+      );
       return;
     }
     try {

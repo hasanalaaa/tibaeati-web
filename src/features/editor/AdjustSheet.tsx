@@ -403,25 +403,25 @@ export function AdjustSheet({
           <h3 className="font-semibold">{t('adjust.precision')}</h3>
           <div dir="ltr" className="mx-auto grid w-fit grid-cols-3 gap-2">
             <span />
-            {arrow(t('adjust.precision'), 'M12 19V5m-6 6 6-6 6 6', () => {
+            {arrow(t('adjust.nudge.up'), 'M12 19V5m-6 6 6-6 6 6', () => {
               nudge(0, -NUDGE_STEP);
             })}
             <span />
-            {arrow(t('adjust.precision'), 'M19 12H5m6-6-6 6 6 6', () => {
+            {arrow(t('adjust.nudge.left'), 'M19 12H5m6-6-6 6 6 6', () => {
               nudge(-NUDGE_STEP, 0);
             })}
             {arrow(
-              t('adjust.precision'),
+              t('adjust.nudge.centre'),
               'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v4m0 12v4M2 12h4m12 0h4',
               () => {
                 commit(centre(placement));
               },
             )}
-            {arrow(t('adjust.precision'), 'M5 12h14m-6-6 6 6-6 6', () => {
+            {arrow(t('adjust.nudge.right'), 'M5 12h14m-6-6 6 6-6 6', () => {
               nudge(NUDGE_STEP, 0);
             })}
             <span />
-            {arrow(t('adjust.precision'), 'M12 5v14m-6-6 6 6 6-6', () => {
+            {arrow(t('adjust.nudge.down'), 'M12 5v14m-6-6 6 6 6-6', () => {
               nudge(0, NUDGE_STEP);
             })}
             <span />

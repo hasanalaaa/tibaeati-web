@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
+import { PDFDocument, PDFRawStream, StandardFonts, degrees } from 'pdf-lib';
 import { CALIBRATION_SHEET_KEYS } from '@/domain/calibration/sheet';
 import { DocumentLayoutError } from '@/domain/documents/layout';
 import {
@@ -325,5 +325,33 @@ describe('DocumentStudioTests (PDF part)', () => {
     await expect(exportDocumentPdf(badJob, 'a4', deps)).rejects.toMatchObject({
       error: { code: 'readFailed', fileName: 'bad.pdf' },
     });
+  });
+});
+
+describe('QA-D1 filled PDF forms', () => {
+  it('prints the typed-in value of a form field, not an empty box', async () => {
+    const source = await PDFDocument.create();
+    const page = source.addPage([595.28, 841.89]);
+    const font = await source.embedFont(StandardFonts.Helvetica);
+    const field = source.getForm().createTextField('name');
+    field.setText('QAFIELDVALUE');
+    field.addToPage(page, { x: 50, y: 700, width: 200, height: 24, font });
+    files.set('form.pdf', new Blob([new Uint8Array(await source.save())]));
+    const job: DocumentJob = {
+      ...createDocumentJob('a4'),
+      originalPDFPages: true,
+      pages: [pdfPage('form.pdf', 1)],
+    };
+    const out = await PDFDocument.load(
+      await (await exportDocumentPdf(job, 'a4', deps)).arrayBuffer(),
+    );
+    const text = out.context
+      .enumerateIndirectObjects()
+      .flatMap(([, object]) => (object instanceof PDFRawStream ? [streamText(object)] : []))
+      .join('\n');
+    // pdf-lib writes Helvetica strings as hex.
+    const hex = (value: string) => Buffer.from(value, 'latin1').toString('hex').toUpperCase();
+    // 1.9.3 dropped the field's appearance with its annotation.
+    expect(text).toContain(hex('QAFIELDVALUE'));
   });
 });

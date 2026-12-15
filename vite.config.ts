@@ -21,6 +21,8 @@ const CSP = [
   "style-src 'self'",
   "connect-src 'self'",
   "worker-src 'self' blob:",
+  // QA-P4: Print loads the exported PDF from a blob: URL into a hidden frame.
+  "frame-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'none'",

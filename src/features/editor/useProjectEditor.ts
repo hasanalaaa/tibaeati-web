@@ -164,7 +164,8 @@ export function useProjectEditor(source: EditorSource) {
         const size = blob && (await measure(blob));
         if (size) sizes.set(fileName, size);
       }
-      if (!stale()) setDims(sizes);
+      // QA-E3: merge, so sizes of images imported while this loop ran are kept.
+      if (!stale()) setDims((prev) => new Map([...sizes, ...prev]));
     })();
     return () => {
       run.abort();

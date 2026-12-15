@@ -70,6 +70,7 @@ const ar = {
   'privacy.pin.save': 'حفظ الرمز وتفعيل القفل',
   'privacy.pin.enterTitle': 'أدخل رمز القفل',
   'privacy.pin.wrong': 'رمز غير صحيح.',
+  'privacy.pin.wait': 'محاولات كثيرة. انتظر {seconds} ثانية ثم جرّب مرة أخرى.',
   'privacy.pin.unlock': 'فتح',
   'privacy.pin.confirmOff': 'تأكيد',
 };
@@ -147,6 +148,7 @@ const en: Record<keyof typeof ar, string> = {
   'privacy.pin.save': 'Save PIN and lock',
   'privacy.pin.enterTitle': 'Enter the lock PIN',
   'privacy.pin.wrong': 'Wrong PIN.',
+  'privacy.pin.wait': 'Too many tries. Wait {seconds} seconds, then try again.',
   'privacy.pin.unlock': 'Unlock',
   'privacy.pin.confirmOff': 'Confirm',
 };

@@ -12,28 +12,24 @@ type Constants = typeof ConstantsModule;
 /** N2: a card PDF at up to 1200 dpi, chosen by the user, never finer than the artwork itself. */
 
 const mocks = vi.hoisted(() => ({
-  calls: [] as { dpi: number }[],
-  /** Bytes each rendered slot reports, to reach the size guard without real megapixels. */
-  renderedBytes: 64,
+  calls: [] as { dpi: number; lossless: boolean | undefined }[],
+  /** Pixels each rendered slot reports (the blob itself stays tiny). */
+  pixels: { width: 4, height: 4 },
 }));
 
 vi.mock('@/domain/constants', async (original) => ({
   ...(await original<Constants>()),
-  // 10 slots × 64 bytes stays under; 10 × 4 KiB goes over.
-  PDF_IMAGE_BYTE_BUDGET: 16 * 1024,
+  // Ten 1200 dpi ID-1 cards decoded (10 × 4044 × 2550 × 4 B ≈ 412 MB) go over; tiny ones do not.
+  PDF_IMAGE_BYTE_BUDGET: 100 * 1024 * 1024,
 }));
 
 vi.mock('../image/render', () => ({
-  renderImageContent: (request: { dpi: number }) => {
-    mocks.calls.push({ dpi: request.dpi });
-    const png = solidPng([255, 0, 0]);
-    const padded = new Uint8Array(Math.max(png.length, mocks.renderedBytes));
-    padded.set(png);
-    // Trailing bytes after IEND are ignored by pdf-lib's PNG reader.
+  renderImageContent: (request: { dpi: number; lossless?: boolean }) => {
+    mocks.calls.push({ dpi: request.dpi, lossless: request.lossless });
     return Promise.resolve({
-      blob: new Blob([mocks.renderedBytes > png.length ? padded : png]),
-      pixelWidth: 4,
-      pixelHeight: 4,
+      blob: new Blob([solidPng([255, 0, 0])]),
+      pixelWidth: mocks.pixels.width,
+      pixelHeight: mocks.pixels.height,
       dpi: request.dpi,
       reduced: false,
     });
@@ -74,7 +70,7 @@ async function exportedDpis(exportDPI: number, front: string, count = 1): Promis
 }
 
 beforeEach(() => {
-  mocks.renderedBytes = 64;
+  mocks.pixels = { width: 4, height: 4 };
 });
 
 describe('N2 PDF export dpi', () => {
@@ -97,11 +93,21 @@ describe('N2 PDF export dpi', () => {
   });
 
   it('stops with a clear error, not a crash, when a 1200 dpi file grows too large', async () => {
-    mocks.renderedBytes = 4 * 1024;
+    // QA-P3: the guard counts decoded pixels, not the small encoded file the first version saw.
+    mocks.pixels = { width: 4044, height: 2550 };
     await expect(exportedDpis(1200, 'at1200.png', 10)).rejects.toEqual(
       new DomainError({ code: 'exportTooLarge' }),
     );
     // The same project at 600 is not limited: nothing about 1.9.3 exports changes.
     expect(await exportedDpis(600, 'at1200.png', 10)).toHaveLength(10);
+  });
+
+  it('QA-P3: artwork rendered above 600 is written as JPEG, at or below 600 PNG stays PNG', async () => {
+    await exportedDpis(1200, 'at1200.png');
+    expect(mocks.calls.map((c) => c.lossless)).toEqual([false]);
+    await exportedDpis(1200, 'at600.png');
+    expect(mocks.calls.map((c) => c.lossless)).toEqual([true]);
+    await exportedDpis(600, 'at1200.png');
+    expect(mocks.calls.map((c) => c.lossless)).toEqual([true]);
   });
 });

@@ -8,7 +8,8 @@ import type { ProjectSettings } from '../models/projectSettings';
 import type { CardKind } from '../templates';
 import type { Table } from './csvParser';
 import { BatchFieldError, isQRTemplate, qrPayload, renderText, validate } from './fields';
-import { encodePlan } from './overlayPlan';
+import { exactSizePoints, LOCKED_TEMPLATES } from '../templates';
+import { encodePlan, qrFitsCard } from './overlayPlan';
 
 export type BatchImportFailure =
   | { readonly kind: 'tooManyRows'; readonly count: number; readonly max: number }
@@ -74,6 +75,8 @@ export function makeBatchProject(input: {
       throw new BatchFieldError({ kind: 'invalidTemplate', reason: 'QR template must be {qr:…}' });
     }
   }
+  const settings = input.settings ?? applyMarginPreset(defaultProjectSettings(), 'balanced');
+  const cardSize = exactSizePoints(LOCKED_TEMPLATES[input.kind]);
   const cards = table.rows.map((row, i) => {
     const seq = i + 1;
     const front =
@@ -81,6 +84,10 @@ export function makeBatchProject(input: {
     const back =
       templates.back === undefined ? null : renderText(templates.back, row, seq, columns);
     const qr = templates.qr === undefined ? null : qrPayload(templates.qr, row, seq);
+    // QA-E1: a QR too long to draw used to print as nothing, with no warning.
+    if (qr !== null && qr !== '' && !qrFitsCard(qr, cardSize, settings.safeAreaMM)) {
+      throw new BatchFieldError({ kind: 'qrTooLong', row: seq });
+    }
     return {
       ...createCardEntry(
         {
@@ -99,7 +106,7 @@ export function makeBatchProject(input: {
     {
       name: input.name === '' ? 'Batch' : input.name,
       mode: input.kind === 'unified' ? 'unifiedOnly' : 'housingOnly',
-      settings: input.settings ?? applyMarginPreset(defaultProjectSettings(), 'balanced'),
+      settings,
       cards,
     },
     input.now,
