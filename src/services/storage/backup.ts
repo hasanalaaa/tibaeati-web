@@ -5,7 +5,7 @@ import { randomId } from '@/domain/ids';
 import type { NewId } from '@/domain/ids';
 import type { PrintProject } from '@/domain/models/printProject';
 import { isSafeBlobFileName } from './blobFileName';
-import { mentionedBlobNames } from './blobGc';
+import { mentionedBlobNames, withEditorLock } from './blobGc';
 import { encryptBackup, isEncryptedBackup, unlockBackup } from './backupCrypto';
 import { maxBytesFor, type BlobStore } from './blobStore';
 import type { BlobRow, ProjectRow, TibaeatiDb } from './db';
@@ -385,84 +385,88 @@ export function createBackup(deps: BackupDeps) {
      * documents; `merge` keeps local data and takes an imported project only when it is newer.
      * The whole archive is validated before the first write.
      */
+    // QA review: the editor lock keeps a file sweep from running between the file writes and the
+    // records that use them.
     async importAll(
       file: Blob,
       options: { mode: 'merge' | 'replace'; passphrase?: string },
     ): Promise<ImportResult> {
-      const source = await sourceOf(file, options.passphrase);
-      const archive = await readAndStoreFiles(source, (a) => a.scope === 'all');
-      let imported = 0;
-      const taken: PrintProject[] = [];
-      let kept = 0;
-      let missing = 0;
-      await db.transaction('rw', db.projects, db.projectVersions, db.blobs, db.kv, async () => {
-        const deviceSettings = (await db.kv.get('settings'))?.value;
-        // A record this app cannot read (corrupt, or from a newer version) is never deleted or
-        // overwritten by a restore: it is not in any backup, so this would be its only copy.
-        const unreadable = (await db.projects.toArray()).filter(
-          (row) => !parseProjectRecord(row).ok,
-        );
-        const unreadableIds = new Set(unreadable.map((row) => row.id));
-        if (options.mode === 'replace') {
-          const keptVersions = (await db.projectVersions.toArray()).filter((v) =>
-            unreadableIds.has(v.projectId),
+      return withEditorLock(async () => {
+        const source = await sourceOf(file, options.passphrase);
+        const archive = await readAndStoreFiles(source, (a) => a.scope === 'all');
+        let imported = 0;
+        const taken: PrintProject[] = [];
+        let kept = 0;
+        let missing = 0;
+        await db.transaction('rw', db.projects, db.projectVersions, db.blobs, db.kv, async () => {
+          const deviceSettings = (await db.kv.get('settings'))?.value;
+          // A record this app cannot read (corrupt, or from a newer version) is never deleted or
+          // overwritten by a restore: it is not in any backup, so this would be its only copy.
+          const unreadable = (await db.projects.toArray()).filter(
+            (row) => !parseProjectRecord(row).ok,
           );
-          const keptFiles = new Set(
-            [...unreadable, ...keptVersions].flatMap((row) => [...mentionedBlobNames(row)]),
-          );
-          const stale = (await db.blobs.toCollection().primaryKeys()).filter(
-            (name) => !archive.blobNames.has(name) && !keptFiles.has(name),
-          );
-          const readableIds = (await db.projects.toCollection().primaryKeys()).filter(
-            (id) => !unreadableIds.has(id),
-          );
-          await Promise.all([
-            db.projects.bulkDelete(readableIds),
-            db.projectVersions
-              .filter((v) => !unreadableIds.has(v.projectId))
-              .delete()
-              .then(() => undefined),
-            db.blobs.bulkDelete(stale),
-            db.kv.bulkDelete(KV_KEYS.flatMap((k) => [k, `${k}.corrupt`])),
-          ]);
-        }
-        for (const project of archive.projects) {
-          if (unreadableIds.has(project.id)) {
-            kept += 1;
-            continue;
+          const unreadableIds = new Set(unreadable.map((row) => row.id));
+          if (options.mode === 'replace') {
+            const keptVersions = (await db.projectVersions.toArray()).filter((v) =>
+              unreadableIds.has(v.projectId),
+            );
+            const keptFiles = new Set(
+              [...unreadable, ...keptVersions].flatMap((row) => [...mentionedBlobNames(row)]),
+            );
+            const stale = (await db.blobs.toCollection().primaryKeys()).filter(
+              (name) => !archive.blobNames.has(name) && !keptFiles.has(name),
+            );
+            const readableIds = (await db.projects.toCollection().primaryKeys()).filter(
+              (id) => !unreadableIds.has(id),
+            );
+            await Promise.all([
+              db.projects.bulkDelete(readableIds),
+              db.projectVersions
+                .filter((v) => !unreadableIds.has(v.projectId))
+                .delete()
+                .then(() => undefined),
+              db.blobs.bulkDelete(stale),
+              db.kv.bulkDelete(KV_KEYS.flatMap((k) => [k, `${k}.corrupt`])),
+            ]);
           }
-          const existing = await db.projects.get(project.id);
-          const existingParsed = existing ? parseProjectRecord(existing) : undefined;
-          const keepLocal =
-            options.mode === 'merge' &&
-            existingParsed?.ok === true &&
-            existingParsed.project.updatedAt >= project.updatedAt;
-          if (keepLocal) continue;
-          await db.projects.put(project);
-          imported += 1;
-          taken.push(project);
-        }
-        // A file the backup lacks may already be on this device (merge); it is never refused.
-        const outside = [
-          ...new Set(taken.flatMap(projectFileNames).filter((n) => !archive.blobNames.has(n))),
-        ];
-        const local = new Set(await db.blobs.where('fileName').anyOf(outside).primaryKeys());
-        missing = withMissingFiles(taken, (n) => archive.blobNames.has(n) || local.has(n));
-        for (const entry of archive.kv) {
-          if (options.mode === 'merge' && (await db.kv.get(entry.key))) continue;
-          await db.kv.put({
-            key: entry.key,
-            value:
-              entry.key === 'settings' ? withLockFrom(entry.value, deviceSettings) : entry.value,
-          });
-        }
+          for (const project of archive.projects) {
+            if (unreadableIds.has(project.id)) {
+              kept += 1;
+              continue;
+            }
+            const existing = await db.projects.get(project.id);
+            const existingParsed = existing ? parseProjectRecord(existing) : undefined;
+            const keepLocal =
+              options.mode === 'merge' &&
+              existingParsed?.ok === true &&
+              existingParsed.project.updatedAt >= project.updatedAt;
+            if (keepLocal) continue;
+            await db.projects.put(project);
+            imported += 1;
+            taken.push(project);
+          }
+          // A file the backup lacks may already be on this device (merge); it is never refused.
+          const outside = [
+            ...new Set(taken.flatMap(projectFileNames).filter((n) => !archive.blobNames.has(n))),
+          ];
+          const local = new Set(await db.blobs.where('fileName').anyOf(outside).primaryKeys());
+          missing = withMissingFiles(taken, (n) => archive.blobNames.has(n) || local.has(n));
+          for (const entry of archive.kv) {
+            if (options.mode === 'merge' && (await db.kv.get(entry.key))) continue;
+            await db.kv.put({
+              key: entry.key,
+              value:
+                entry.key === 'settings' ? withLockFrom(entry.value, deviceSettings) : entry.value,
+            });
+          }
+        });
+        return {
+          projects: imported,
+          blobs: archive.blobNames.size,
+          ...(kept > 0 ? { keptUnreadable: kept } : {}),
+          ...(missing > 0 ? { missingFiles: missing } : {}),
+        };
       });
-      return {
-        projects: imported,
-        blobs: archive.blobNames.size,
-        ...(kept > 0 ? { keptUnreadable: kept } : {}),
-        ...(missing > 0 ? { missingFiles: missing } : {}),
-      };
     },
 
     /** One project with its files, as a file that can move to another device. */
@@ -478,19 +482,21 @@ export function createBackup(deps: BackupDeps) {
 
     /** Adds the project to the library. An id that already exists locally gets a fresh id (a copy). */
     async importProject(file: Blob): Promise<string> {
-      const source = await sourceOf(file, undefined);
-      const archive = await readAndStoreFiles(
-        source,
-        (a) => a.scope === 'project' && a.projects.length === 1,
-      );
-      const project = archive.projects[0];
-      if (!project) throw invalidBackup();
-      let finalId = project.id;
-      await db.transaction('rw', db.projects, async () => {
-        if (await db.projects.get(project.id)) finalId = newId();
-        await db.projects.put({ ...project, id: finalId });
+      return withEditorLock(async () => {
+        const source = await sourceOf(file, undefined);
+        const archive = await readAndStoreFiles(
+          source,
+          (a) => a.scope === 'project' && a.projects.length === 1,
+        );
+        const project = archive.projects[0];
+        if (!project) throw invalidBackup();
+        let finalId = project.id;
+        await db.transaction('rw', db.projects, async () => {
+          if (await db.projects.get(project.id)) finalId = newId();
+          await db.projects.put({ ...project, id: finalId });
+        });
+        return finalId;
       });
-      return finalId;
     },
   };
 }

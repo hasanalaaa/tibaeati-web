@@ -202,6 +202,42 @@ test.describe('@scan-res scanned file keeps the scan density', () => {
     }
   });
 
+  test('QA review: a 1600 dpi scan cut at 1200 keeps 1200 of real detail (read in bands)', async ({
+    page,
+  }, info) => {
+    // A 120 × 100 mm page at 1600 dpi (47.6 MP, past the 24 MP decode cap). One canvas at step 1
+    // does not fit the card, and the old fallback read every second pixel (800 dpi of detail).
+    const dpi = 1600;
+    const p = dpi / MM_PER_INCH;
+    const width = Math.round(120 * p);
+    const height = Math.round(100 * p);
+    const card = { x0: 15 * p, y0: 20 * p, x1: (15 + 85.6) * p, y1: (20 + 53.98) * p };
+    const row = (y: number) => {
+      const line = new Uint8Array(width).fill(255);
+      if (y >= card.y0 && y < card.y1) line.fill(60, Math.round(card.x0), Math.round(card.x1));
+      return line;
+    };
+    const blob = writeTestPng({ width, height, row, colorType: 0, dpi });
+    await openApp(page, '/scanned');
+    await page.getByLabel('اختيار ملف PDF أو صور').setInputFiles({
+      name: 'scan-1600.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(await blob.arrayBuffer()),
+    });
+    await expectFound(page, 'وُجدت 1 قطعة في 1 صفحة.');
+    await expect(page.getByText('1200 نقطة/إنش').first()).toBeVisible();
+    if (info.project.name === 'chromium') {
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: /حفظ الكل/ }).click();
+      const file = await download;
+      const raw = new Uint8Array(readFileSync(await file.path()));
+      const png = file.suggestedFilename().endsWith('.zip')
+        ? (Object.values(unzipSync(raw))[0] ?? new Uint8Array())
+        : raw;
+      expect(pngSize(png)).toEqual({ width: 4044, height: 2550, dpi: 1200 });
+    }
+  });
+
   test('a card turned 30° on an A4 1200 PNG still comes out at 1200', async ({ page }) => {
     // 1.9.3 capped a tilted card by its bounding box: about 1000 dpi at 30°, 880 at 45°.
     await openApp(page, '/scanned');

@@ -79,3 +79,13 @@ export async function sweepWhenIdle(
     lock ? gc.sweep() : undefined,
   );
 }
+
+/**
+ * QA review: work that writes files before the records that use them (a backup restore) holds the
+ * editor lock too, so a sweep in another tab never sees those files as unused in between.
+ */
+export async function withEditorLock<T>(work: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  if (!locks) return work();
+  return locks.request(EDITOR_LOCK, { mode: 'shared' }, work);
+}

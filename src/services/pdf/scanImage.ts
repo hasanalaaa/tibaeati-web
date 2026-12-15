@@ -10,7 +10,6 @@ import {
   PDFRef,
   type PDFObject,
 } from 'pdf-lib';
-import { setPngDpi } from '@/lib/dpi';
 import { placedImages } from './placedImages';
 
 /**
@@ -88,7 +87,7 @@ const CRC = (() => {
   return t;
 })();
 
-function pngChunk(type: string, data: Uint8Array): Uint8Array {
+function pngChunk(type: string, data: Uint8Array): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(12 + data.length);
   const view = new DataView(out.buffer);
   view.setUint32(0, data.length);
@@ -106,20 +105,21 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
  * data goes in untouched; unpredicted rows get a filter byte each, re-compressed row by row so the
  * page is never inflated whole.
  */
-function flateAsPng(
+async function flateAsPng(
   data: Uint8Array,
   width: number,
   height: number,
   bits: number,
   colors: number,
   predicted: boolean,
-): Uint8Array {
+  dpi: number,
+): Promise<Uint8Array<ArrayBuffer>[]> {
   const ihdr = new Uint8Array(13);
   const v = new DataView(ihdr.buffer);
   v.setUint32(0, width);
   v.setUint32(4, height);
   ihdr.set([bits, colors === 3 ? 2 : 0, 0, 0, 0], 8);
-  const idat: Uint8Array[] = [];
+  const idat: Uint8Array<ArrayBuffer>[] = [];
   if (predicted) idat.push(pngChunk('IDAT', data));
   else {
     const stride = Math.ceil((width * colors * bits) / 8);
@@ -144,24 +144,42 @@ function flateAsPng(
       }
     });
     // Small slices: fflate inflates a whole push at once, and a white page compresses ~1000:1.
-    for (let at = 0; at < data.length; at += INFLATE_SLICE) {
+    for (let at = 0, n = 0; at < data.length; at += INFLATE_SLICE, n += 1) {
       inflate.push(
         data.subarray(at, Math.min(data.length, at + INFLATE_SLICE)),
         at + INFLATE_SLICE >= data.length,
       );
+      // QA-REV-H: a 1200 dpi page is seconds of work; let the page paint and take taps meanwhile.
+      if (n % YIELD_EVERY_SLICES === YIELD_EVERY_SLICES - 1) await yieldToBrowser();
     }
     z.push(new Uint8Array(0), true);
   }
-  const signature = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const parts = [signature, pngChunk('IHDR', ihdr), ...idat, pngChunk('IEND', new Uint8Array(0))];
-  const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.length;
-  }
-  return out;
+  // pHYs (pixels per metre) right after IHDR, so the density travels in the file itself.
+  const ppm = Math.round(dpi / 0.0254);
+  const phys = new Uint8Array(9);
+  const pv = new DataView(phys.buffer);
+  pv.setUint32(0, ppm);
+  pv.setUint32(4, ppm);
+  phys[8] = 1;
+  const signature: Uint8Array<ArrayBuffer> = Uint8Array.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  ]);
+  // QA-REV-H: handed to `new File` as parts; no joined copy of the whole page is ever made.
+  return [
+    signature,
+    pngChunk('IHDR', ihdr),
+    pngChunk('pHYs', phys),
+    ...idat,
+    pngChunk('IEND', new Uint8Array(0)),
+  ];
 }
+
+/** Compressed slices between pauses: about 1 MiB of input. */
+const YIELD_EVERY_SLICES = 64;
+const yieldToBrowser = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
 
 /** Compressed bytes inflated per step (at most ~16 MiB out, even for a blank page). */
 const INFLATE_SLICE = 16 * 1024;
@@ -205,39 +223,86 @@ export async function oversizeScanPages(
   maxPixels: number,
   stem = 'page',
 ): Promise<(OversizePage | undefined)[]> {
-  const doc = await PDFDocument.load(await pdf.arrayBuffer(), { updateMetadata: false });
-  return doc.getPages().map((page, index): OversizePage | undefined => {
+  let doc: PDFDocument;
+  try {
+    doc = await PDFDocument.load(await pdf.arrayBuffer(), { updateMetadata: false });
+  } catch {
+    // QA-REV-M: pdf-lib cannot read it, but pdf.js may: leave every page to pdf.js, as before.
+    return [];
+  }
+  let pages: PDFPage[];
+  try {
+    pages = doc.getPages();
+  } catch {
+    return [];
+  }
+  const out: (OversizePage | undefined)[] = [];
+  for (const [index, page] of pages.entries()) {
+    // QA-REV-H: one page at a time, with a pause between, instead of all pages in one block.
+    if (index > 0) await yieldToBrowser();
+    let images: SizedImage[] | undefined;
     try {
-      return oversizePage(doc, page, index, maxPixels, stem);
+      images = pageImages(page);
     } catch {
-      // A malformed object pdf-lib cannot read: refuse with a reason, never fail the whole file.
-      return { kind: 'refused', reason: 'encoding', pixels: 0 };
+      images = undefined;
     }
-  });
+    // QA-REV-M: refuse only a page that really holds an image too big for pdf.js. A malformed
+    // object elsewhere leaves the page to pdf.js instead of refusing the whole file.
+    if (!images?.some((s) => s.width * s.height > maxPixels)) {
+      out.push(undefined);
+      continue;
+    }
+    try {
+      out.push(await oversizePage(doc, page, images, index, maxPixels, stem));
+    } catch {
+      const first = images.find((s) => s.width * s.height > maxPixels);
+      out.push({
+        kind: 'refused',
+        reason: 'encoding',
+        pixels: (first?.width ?? 0) * (first?.height ?? 0),
+      });
+    }
+  }
+  return out;
 }
 
-function oversizePage(
+interface SizedImage {
+  readonly stream: PDFRawStream;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Image XObjects named in the page's own resources, with their pixel sizes. */
+function pageImages(page: PDFPage): SizedImage[] {
+  const xobjects = page.node.Resources()?.lookupMaybe(n('XObject'), PDFDict);
+  const images: SizedImage[] = [];
+  for (const [name] of xobjects?.entries() ?? []) {
+    let stream: unknown;
+    try {
+      stream = xobjects?.lookup(name);
+    } catch {
+      continue; // a broken entry is not an image we can measure
+    }
+    if (stream instanceof PDFRawStream && stream.dict.get(n('Subtype')) === n('Image')) {
+      images.push({
+        stream,
+        width: numberOf(stream.dict, 'Width') ?? 0,
+        height: numberOf(stream.dict, 'Height') ?? 0,
+      });
+    }
+  }
+  return images;
+}
+
+async function oversizePage(
   doc: PDFDocument,
   page: PDFPage,
+  images: readonly SizedImage[],
   index: number,
   maxPixels: number,
   stem: string,
-): OversizePage | undefined {
-  const xobjects = page.node.Resources()?.lookupMaybe(n('XObject'), PDFDict);
-  const images: PDFRawStream[] = [];
-  for (const [name] of xobjects?.entries() ?? []) {
-    const stream = xobjects?.lookup(name);
-    if (stream instanceof PDFRawStream && stream.dict.get(n('Subtype')) === n('Image')) {
-      images.push(stream);
-    }
-  }
-  const sized = images.map((s) => ({
-    stream: s,
-    width: numberOf(s.dict, 'Width') ?? 0,
-    height: numberOf(s.dict, 'Height') ?? 0,
-  }));
-  const big = sized.filter((s) => s.width * s.height > maxPixels);
-  const first = big[0];
+): Promise<OversizePage | undefined> {
+  const first = images.find((s) => s.width * s.height > maxPixels);
   if (!first) return undefined;
   const pixels = first.width * first.height;
   const refuse = (reason: ScanImageRefusal): OversizePage => ({
@@ -277,7 +342,8 @@ function oversizePage(
     if (parms && numberOf(parms, 'ColorTransform') === 0) return refuse('encoding');
     // The bytes go through untouched: a JFIF header added here would make an Adobe RGB-coded
     // JPEG decode as YCbCr. The density travels beside the file (`dpi`).
-    const file = new File([data.slice().buffer], `${stem}-${String(index + 1)}.jpg`, {
+    // `new File` copies the bytes once; no extra slice first.
+    const file = new File([data as Uint8Array<ArrayBuffer>], `${stem}-${String(index + 1)}.jpg`, {
       type: 'image/jpeg',
     });
     return { kind: 'image', file, dpi };
@@ -295,12 +361,15 @@ function oversizePage(
   ) {
     return refuse('encoding');
   }
-  const png = setPngDpi(
-    flateAsPng(data, first.width, first.height, bits, colors, predictor >= 10),
+  const parts = await flateAsPng(
+    data,
+    first.width,
+    first.height,
+    bits,
+    colors,
+    predictor >= 10,
     dpi,
   );
-  const file = new File([png.slice().buffer], `${stem}-${String(index + 1)}.png`, {
-    type: 'image/png',
-  });
+  const file = new File(parts, `${stem}-${String(index + 1)}.png`, { type: 'image/png' });
   return { kind: 'image', file, dpi };
 }

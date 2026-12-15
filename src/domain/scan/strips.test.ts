@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lanczosRotate } from './resample';
-import { planStrips, rowsPerStrip, stripBox } from './strips';
+import { planStrips, regionBandRows, rowsPerStrip, stripBox } from './strips';
 
 function noise(width: number, height: number, seed = 7) {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -72,5 +72,28 @@ describe('SCAN-TILT strips', () => {
         expect((st.x1 - st.x0) * (st.y1 - st.y0)).toBeLessThanOrEqual(12_000_000);
       }
     }
+  });
+});
+
+describe('QA review: banded region reads keep the finer step', () => {
+  it('splits an ID-1 card from a 1600 dpi page cut at 1200 into bands that each fit', () => {
+    const budget = 6_000_000;
+    const k = 1600 / 1200;
+    const step = 1;
+    // The card plus a 1 mm margin, in file pixels at 1600 dpi.
+    const srcWidth = ((85.6 + 2) / 25.4) * 1600;
+    const outRows = Math.round((55.98 / 25.4) * 1200);
+    const band = regionBandRows(srcWidth, k, step, budget);
+    expect(band).toBeGreaterThan(0);
+    // Every band, padding included, fits the budget.
+    const decodedRows = (band * k) / step + 6;
+    expect((srcWidth / step + 5) * decodedRows).toBeLessThanOrEqual(budget);
+    // A whole card at step 1 would not have fitted in one piece.
+    expect(srcWidth * outRows * k).toBeGreaterThan(budget);
+    expect(Math.ceil(outRows / band)).toBeGreaterThan(1);
+  });
+
+  it('never returns zero rows, even for a very wide region', () => {
+    expect(regionBandRows(1e9, 2, 1, 1_000_000)).toBe(1);
   });
 });

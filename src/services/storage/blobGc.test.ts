@@ -1,9 +1,9 @@
 // @vitest-environment node
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createCardEntry } from '@/domain/models/cardEntry';
 import { createPrintProject } from '@/domain/models/printProject';
-import { BLOB_GRACE_MS } from './blobGc';
+import { BLOB_GRACE_MS, EDITOR_LOCK, withEditorLock } from './blobGc';
 import { TibaeatiDb } from './db';
 import { createStorage } from './index';
 
@@ -89,5 +89,24 @@ describe('storage usage and backup age', () => {
     expect(await s.backup.lastBackupAt()).toBeUndefined();
     await s.backup.markBackedUp();
     expect(await s.backup.lastBackupAt()).toBe(now().toISOString());
+  });
+});
+
+describe('QA review: restore holds the editor lock', () => {
+  it('runs the work inside a shared editor lock, so a sweep waits', async () => {
+    const requests: { name: string; mode: string | undefined }[] = [];
+    const locks = {
+      request: (name: string, options: { mode?: string }, work: () => Promise<unknown>) => {
+        requests.push({ name, mode: options.mode });
+        return work();
+      },
+    };
+    vi.stubGlobal('navigator', { locks });
+    try {
+      await expect(withEditorLock(() => Promise.resolve(7))).resolves.toBe(7);
+      expect(requests).toEqual([{ name: EDITOR_LOCK, mode: 'shared' }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

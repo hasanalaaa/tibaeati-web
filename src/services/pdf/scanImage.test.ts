@@ -321,3 +321,19 @@ describe('SCAN-PDF oversize scan pages', () => {
     expect((await oversizeScanPages(new Blob([bytes.slice().buffer]), CAP))[0]?.kind).toBe('image');
   });
 });
+
+describe('QA review: a bad object never refuses the whole file', () => {
+  it('a broken XObject entry on a page without a big image leaves the page to pdf.js', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage(A4);
+    // /XObject is a number, not a dictionary: pdf-lib throws when it is read.
+    page.node.Resources()?.set(PDFName.of('XObject'), PDFNumber.of(7));
+    const pdf = new Blob([(await doc.save()).slice().buffer], { type: 'application/pdf' });
+    expect(await oversizeScanPages(pdf, CAP)).toEqual([undefined]);
+  });
+
+  it('a file pdf-lib cannot load is left to pdf.js instead of throwing', async () => {
+    const pdf = new Blob(['%PDF-1.7\nnot really a pdf'], { type: 'application/pdf' });
+    await expect(oversizeScanPages(pdf, CAP)).resolves.toEqual([]);
+  });
+});

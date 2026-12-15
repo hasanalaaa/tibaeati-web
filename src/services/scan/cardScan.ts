@@ -15,7 +15,13 @@ import {
   type ResolutionLimit,
   type ScaleState,
 } from '@/domain/scan/resolution';
-import { planStrips, rowsPerStrip, stripBox, type StripSource } from '@/domain/scan/strips';
+import {
+  planStrips,
+  regionBandRows,
+  rowsPerStrip,
+  stripBox,
+  type StripSource,
+} from '@/domain/scan/strips';
 import { setJpegDpi, setPngDpi } from '@/lib/dpi';
 import { context2d, createCanvas, encode, release } from '@/services/image/canvasOps';
 import {
@@ -26,7 +32,12 @@ import {
   warpCard,
 } from '@/services/image';
 import { MAX_DECODE_PIXELS } from '@/services/image/budget';
-import { decodePngRegion, readPngInfo, type DecodedRegion } from '@/services/image/pngRegion';
+import {
+  decodePngRegion,
+  readPngInfo,
+  type DecodedRegion,
+  type PngInfo,
+} from '@/services/image/pngRegion';
 import {
   MAX_PDF_IMAGE_PIXELS,
   bounded,
@@ -243,6 +254,84 @@ interface SubRect {
   readonly sh: number;
 }
 
+/**
+ * QA review: block averages start on the page's own `step` grid, so neighbouring strips and
+ * bands average the same pixels together and join without a seam.
+ */
+const onGrid = (x: number, step: number): number => Math.max(0, Math.floor(x / step) * step);
+
+/**
+ * QA-REV: the region read at `step` in horizontal bands (each fits half the canvas budget, so
+ * the output and one band fit together) and drawn into one output canvas. Every band is padded
+ * with real rows and clipped to its own output rows, so the joins have no seam.
+ */
+async function bandedRegion(
+  file: Blob,
+  info: PngInfo,
+  pageWidth: number,
+  pageHeight: number,
+  region: Region,
+  src: { x: number; y: number; width: number; height: number },
+  k: number,
+  step: number,
+): Promise<AnyCanvas> {
+  const out = createCanvas(region.width, region.height);
+  try {
+    const ctx = context2d(out);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, region.width, region.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const pad = 2 * step;
+    const x0 = onGrid(Math.floor(src.x) - pad, step);
+    const x1 = Math.min(pageWidth, Math.ceil(src.x + src.width) + pad);
+    const band = regionBandRows(x1 - x0, k, step, CANVAS_PIXEL_BUDGET / 2);
+    for (let oy = 0; oy < region.height; oy += band) {
+      const rows = Math.min(band, region.height - oy);
+      const sy = src.y + oy * k;
+      const y0 = onGrid(Math.floor(sy) - pad, step);
+      const y1 = Math.min(pageHeight, Math.ceil(sy + rows * k) + pad);
+      const decoded = await decodePngRegion(
+        file,
+        info,
+        { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
+        { step },
+      );
+      if (decoded.width === 0 || decoded.height === 0) continue;
+      const tmp = createCanvas(decoded.width, decoded.height);
+      try {
+        context2d(tmp).putImageData(
+          new ImageData(decoded.rgba, decoded.width, decoded.height),
+          0,
+          0,
+        );
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, oy, region.width, rows);
+        ctx.clip();
+        ctx.drawImage(
+          tmp,
+          (src.x - x0) / step,
+          (sy - y0) / step,
+          src.width / step,
+          (rows * k) / step,
+          0,
+          oy,
+          region.width,
+          rows,
+        );
+        ctx.restore();
+      } finally {
+        release(tmp);
+      }
+    }
+    return out;
+  } catch (error) {
+    release(out);
+    throw error;
+  }
+}
+
 function regionCanvas(decoded: DecodedRegion, region: Region, from?: SubRect): AnyCanvas {
   const canvas = createCanvas(region.width, region.height);
   try {
@@ -347,21 +436,28 @@ async function imagePage(
         };
         const exact = Math.abs(k - 1) < 1e-6;
         const pixelsAtStep = (s: number) => (src.width / s + 5) * (src.height / s + 5);
-        // The finest whole-pixel block average that fits one canvas.
-        let step = exact ? 1 : Math.max(1, Math.floor(k));
-        if (pixelsAtStep(step) > CANVAS_PIXEL_BUDGET) step = Math.ceil(k);
+        // The finest whole-pixel block average; read in bands when it does not fit one canvas.
+        const step = exact ? 1 : Math.max(1, Math.floor(k));
         if (exact) {
           return renderedCanvas(
             regionCanvas(await decodePngRegion(file, byRegion, region), region),
           );
         }
-        if (k >= 1 && pixelsAtStep(step) <= CANVAS_PIXEL_BUDGET) {
+        if (k >= 1 && pixelsAtStep(step) > CANVAS_PIXEL_BUDGET) {
+          // QA-REV: e.g. a 1600 dpi page cut at 1200 (k = 1.33). One canvas at step 1 is too big;
+          // step 2 would keep only 800 dpi of detail while the card says 1200. Read step 1 in
+          // horizontal bands instead, each with real neighbour rows, drawn into one output.
+          return renderedCanvas(
+            await bandedRegion(file, byRegion, width, height, region, src, k, step),
+          );
+        }
+        if (k >= 1) {
           // Decode whole blocks a little past the rect (real neighbours for the resampler), then
           // draw exactly the rect: every region maps page pixels the same way, so the strips of
           // a tilted card line up even when k is not a whole number.
           const pad = 2 * step;
-          const x0 = Math.max(0, Math.floor(src.x) - pad);
-          const y0 = Math.max(0, Math.floor(src.y) - pad);
+          const x0 = onGrid(Math.floor(src.x) - pad, step);
+          const y0 = onGrid(Math.floor(src.y) - pad, step);
           const x1 = Math.min(width, Math.ceil(src.x + src.width) + pad);
           const y1 = Math.min(height, Math.ceil(src.y + src.height) + pad);
           const decoded = await decodePngRegion(

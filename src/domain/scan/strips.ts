@@ -95,3 +95,19 @@ export function planStrips(
   }
   return strips;
 }
+
+/**
+ * QA-REV: output rows per band when a page region is read at whole-pixel `step` (k = file pixels
+ * per output pixel) in pieces that each fit `maxPixels` decoded. Reading at a coarser step so it
+ * fits one canvas would keep only 1/step of the file's detail while the card still says the
+ * finer density. Each band reads `rows * k / step` decoded rows plus a padding of 6.
+ */
+export function regionBandRows(
+  srcWidth: number,
+  k: number,
+  step: number,
+  maxPixels: number,
+): number {
+  const cols = srcWidth / step + 5;
+  return Math.max(1, Math.floor(((maxPixels / cols - 6) * step) / k));
+}
