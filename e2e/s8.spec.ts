@@ -41,6 +41,6 @@ test.describe('@s8 CSV batch', () => {
     await expect(sheet.getByText('Ali, Hasan · 7')).toBeVisible();
     await sheet.getByLabel('معاينة الصف رقم').fill('3');
     await expect(sheet.getByText('Zainab · 9')).toBeVisible();
-    await expect(sheet.getByText(/1 صف فيها حقل مستخدم فارغ \(الصفوف 2\)/)).toBeVisible();
+    await expect(sheet.getByText(/في 1 من الصفوف حقل مستخدَم فارغ \(الصفوف: 2\)/)).toBeVisible();
   });
 });
