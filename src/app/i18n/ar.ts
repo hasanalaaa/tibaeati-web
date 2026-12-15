@@ -284,6 +284,10 @@ export const ar = {
     'ملف واحد يحوي كل مشاريعك وصورها وإعدادات الطابعات. احتفظ به خارج هذا الجهاز.',
   'settings.backup.export': 'تصدير كل البيانات',
   'settings.backup.exported': 'تم تجهيز النسخة الاحتياطية.',
+  'settings.backup.missingFiles':
+    'تنبيه: {count} من المشاريع تنقصها صورة غير موجودة في النسخة ولا على هذا الجهاز.',
+  'settings.backup.keptUnreadable':
+    'لم يُستبدل {count} من المشاريع المحفوظة هنا لأن التطبيق لا يستطيع قراءتها؛ بقيت كما هي.',
   'settings.backup.tapToSave': 'النسخة جاهزة. اضغط «احفظ النسخة الآن» لحفظها.',
   'settings.backup.saveNow': 'احفظ النسخة الآن',
   'settings.backup.notSaved': 'لم تُحفظ النسخة الاحتياطية.',

@@ -185,6 +185,9 @@ export function useProjectEditor(source: EditorSource) {
 
   // One saver for the editor's lifetime; writes are chained so an older save never wins.
   useEffect(() => {
+    // The first save of a session keeps the record as it was before it, so "restore previous
+    // version" can always undo this session; later autosaves do not fill the 5-version history.
+    let sessionSnapshotTaken = false;
     const saver = createAutosaver<{ project: PrintProject; revision: number }>(
       async ({ project, revision }) => {
         setSaveStatus('saving');
@@ -193,8 +196,9 @@ export function useProjectEditor(source: EditorSource) {
         try {
           const saved = await storage().projects.save(named, {
             untitledName: t('project.untitled'),
-            snapshot: false,
+            snapshot: !sessionSnapshotTaken,
           });
+          sessionSnapshotTaken = true;
           const firstSave = !everSaved.current;
           everSaved.current = true;
           setEverSavedState(true);

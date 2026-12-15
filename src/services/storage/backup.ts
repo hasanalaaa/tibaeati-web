@@ -58,7 +58,15 @@ export interface ImportResult {
   readonly blobs: number;
   /** Backup projects not taken because an unreadable local record has the same id. */
   readonly keptUnreadable?: number;
+  /** Imported projects that reference a file neither the backup nor this device has. */
+  readonly missingFiles?: number;
 }
+
+/** Projects that reference at least one file `has` does not know. */
+const withMissingFiles = (
+  projects: readonly PrintProject[],
+  has: (name: string) => boolean,
+): number => projects.filter((p) => projectFileNames(p).some((name) => !has(name))).length;
 
 interface ParsedArchive {
   readonly scope: 'all' | 'project';
@@ -326,13 +334,29 @@ export function createBackup(deps: BackupDeps) {
 
   return {
     /** Everything: readable projects, printers/settings/journal and every stored file. */
-    async exportAll(options: { passphrase?: string } = {}): Promise<Blob> {
+    async exportAll(
+      options: {
+        passphrase?: string;
+        /** Called with the number of exported projects whose files are missing, when any are. */
+        onMissing?: (projects: number) => void;
+      } = {},
+    ): Promise<Blob> {
       const kv = (await db.kv.toArray())
         .filter((row) => row.key in KV_DOCS)
         .map((row) =>
           row.key === 'settings' ? { ...row, value: withLockFrom(row.value, undefined) } : row,
         );
-      const zip = await buildArchive(deps, 'all', await readableRows(db), kv, undefined);
+      const rows = await readableRows(db);
+      if (options.onMissing) {
+        const stored = new Set(await db.blobs.toCollection().primaryKeys());
+        const projects = rows.flatMap((row) => {
+          const parsed = parseProjectRecord(row);
+          return parsed.ok ? [parsed.project] : [];
+        });
+        const missing = withMissingFiles(projects, (name) => stored.has(name));
+        if (missing > 0) options.onMissing(missing);
+      }
+      const zip = await buildArchive(deps, 'all', rows, kv, undefined);
       return options.passphrase === undefined ? zip : await encryptBackup(zip, options.passphrase);
     },
 
@@ -368,7 +392,9 @@ export function createBackup(deps: BackupDeps) {
       const source = await sourceOf(file, options.passphrase);
       const archive = await readAndStoreFiles(source, (a) => a.scope === 'all');
       let imported = 0;
+      const taken: PrintProject[] = [];
       let kept = 0;
+      let missing = 0;
       await db.transaction('rw', db.projects, db.projectVersions, db.blobs, db.kv, async () => {
         const deviceSettings = (await db.kv.get('settings'))?.value;
         // A record this app cannot read (corrupt, or from a newer version) is never deleted or
@@ -414,7 +440,14 @@ export function createBackup(deps: BackupDeps) {
           if (keepLocal) continue;
           await db.projects.put(project);
           imported += 1;
+          taken.push(project);
         }
+        // A file the backup lacks may already be on this device (merge); it is never refused.
+        const outside = [
+          ...new Set(taken.flatMap(projectFileNames).filter((n) => !archive.blobNames.has(n))),
+        ];
+        const local = new Set(await db.blobs.where('fileName').anyOf(outside).primaryKeys());
+        missing = withMissingFiles(taken, (n) => archive.blobNames.has(n) || local.has(n));
         for (const entry of archive.kv) {
           if (options.mode === 'merge' && (await db.kv.get(entry.key))) continue;
           await db.kv.put({
@@ -428,6 +461,7 @@ export function createBackup(deps: BackupDeps) {
         projects: imported,
         blobs: archive.blobNames.size,
         ...(kept > 0 ? { keptUnreadable: kept } : {}),
+        ...(missing > 0 ? { missingFiles: missing } : {}),
       };
     },
 

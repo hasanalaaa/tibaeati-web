@@ -83,50 +83,59 @@ export function createProjectRepo(db: TibaeatiDb, deps: ProjectRepoDeps = {}) {
   const now = deps.now ?? (() => new Date());
   const newId = deps.newId ?? randomId;
 
-  async function writeProject(
-    project: PrintProject,
-    options: SaveOptions = {},
-  ): Promise<PrintProject> {
+  function prepare(project: PrintProject, options: SaveOptions): PrintProject {
     const normalized = normalizeProject(project, {
       untitledName: options.untitledName ?? '',
       newId,
     });
-    const saved: PrintProject = {
+    // Validate what we are about to store, so a bug never writes a record we cannot read back.
+    return PrintProjectSchema.parse({
       ...normalized,
       schemaVersion: PRINT_PROJECT_SCHEMA_VERSION,
       updatedAt: now().toISOString(),
-    };
-    // Validate what we are about to store, so a bug never writes a record we cannot read back.
-    const check = PrintProjectSchema.parse(saved);
+    } satisfies PrintProject);
+  }
 
-    await db.transaction('rw', db.projects, db.projectVersions, async () => {
-      const existing = await db.projects.get(check.id);
-      // A damaged or newer record is never rotated into history over a good snapshot.
-      if (existing && options.snapshot !== false && parseProjectRecord(existing).ok) {
-        await db.projectVersions.add({
-          projectId: check.id,
-          savedAt: now().toISOString(),
-          record: existing,
-        });
-        const keys = await db.projectVersions.where('projectId').equals(check.id).primaryKeys();
-        const excess = keys.slice(0, Math.max(0, keys.length - MAX_PROJECT_VERSIONS));
-        await db.projectVersions.bulkDelete(excess);
-      }
-      await db.projects.put(toRow(check));
-    });
-
-    if (deps.journal) {
-      try {
-        await deps.journal.recordLastProject({
-          id: check.id,
-          name: check.name,
-          updatedAt: check.updatedAt,
-        });
-      } catch (error) {
-        // Advisory state (Swift JournalStore): a failed journal write must never fail a save.
-        console.warn('journal write failed', error);
-      }
+  /** Must run inside a 'rw' transaction over projects and projectVersions. */
+  async function putWithHistory(check: PrintProject, options: SaveOptions): Promise<void> {
+    const existing = await db.projects.get(check.id);
+    // A damaged or newer record is never rotated into history over a good snapshot.
+    if (existing && options.snapshot !== false && parseProjectRecord(existing).ok) {
+      await db.projectVersions.add({
+        projectId: check.id,
+        savedAt: now().toISOString(),
+        record: existing,
+      });
+      const keys = await db.projectVersions.where('projectId').equals(check.id).primaryKeys();
+      const excess = keys.slice(0, Math.max(0, keys.length - MAX_PROJECT_VERSIONS));
+      await db.projectVersions.bulkDelete(excess);
     }
+    await db.projects.put(toRow(check));
+  }
+
+  async function recordJournal(check: PrintProject): Promise<void> {
+    if (!deps.journal) return;
+    try {
+      await deps.journal.recordLastProject({
+        id: check.id,
+        name: check.name,
+        updatedAt: check.updatedAt,
+      });
+    } catch (error) {
+      // Advisory state (Swift JournalStore): a failed journal write must never fail a save.
+      console.warn('journal write failed', error);
+    }
+  }
+
+  async function writeProject(
+    project: PrintProject,
+    options: SaveOptions = {},
+  ): Promise<PrintProject> {
+    const check = prepare(project, options);
+    await db.transaction('rw', db.projects, db.projectVersions, () =>
+      putWithHistory(check, options),
+    );
+    await recordJournal(check);
     return check;
   }
 
@@ -221,14 +230,21 @@ export function createProjectRepo(db: TibaeatiDb, deps: ProjectRepoDeps = {}) {
 
     /** Replaces the current record with its latest snapshot; the current one becomes the snapshot. */
     async restorePreviousVersion(id: string): Promise<PrintProject> {
-      const versions = await db.projectVersions.where('projectId').equals(id).sortBy('key');
-      const latest = versions.at(-1);
-      const restored = latest ? parseProjectRecord(latest.record) : undefined;
-      if (!latest || !restored?.ok) {
-        throw new DomainError({ code: 'readFailed', fileName: id });
-      }
-      if (latest.key !== undefined) await db.projectVersions.delete(latest.key);
-      return writeProject(restored.project, {});
+      // One transaction: a failed write (full disk) must not cost the snapshot it was restoring.
+      const saved = await db.transaction('rw', db.projects, db.projectVersions, async () => {
+        const versions = await db.projectVersions.where('projectId').equals(id).sortBy('key');
+        const latest = versions.at(-1);
+        const restored = latest ? parseProjectRecord(latest.record) : undefined;
+        if (!latest || !restored?.ok) {
+          throw new DomainError({ code: 'readFailed', fileName: id });
+        }
+        const check = prepare(restored.project, {});
+        if (latest.key !== undefined) await db.projectVersions.delete(latest.key);
+        await putWithHistory(check, {});
+        return check;
+      });
+      await recordJournal(saved);
+      return saved;
     },
 
     async delete(id: string): Promise<void> {

@@ -79,6 +79,18 @@ describe('projectRepo', () => {
     expect(back.name).toBe('two');
   });
 
+  it('B4: a restore whose write fails keeps the snapshot and the current record', async () => {
+    const s = setup();
+    const v1 = await s.projects.save(projectWith([], 'one'));
+    const v2 = await s.projects.save({ ...v1, name: 'two' });
+    const put = vi.spyOn(s.db.projects, 'put').mockRejectedValueOnce(new Error('quota'));
+    await expect(s.projects.restorePreviousVersion(v1.id)).rejects.toThrow('quota');
+    put.mockRestore();
+    expect(await s.db.projectVersions.where('projectId').equals(v1.id).count()).toBe(1);
+    expect(await s.projects.get(v1.id)).toEqual(v2);
+    expect((await s.projects.restorePreviousVersion(v1.id)).name).toBe('one');
+  });
+
   it('keeps only the last 5 versions', async () => {
     const s = setup();
     let p = await s.projects.save(projectWith([], 'v0'));
@@ -342,6 +354,41 @@ describe('backup', () => {
     expect(result.projects).toBe(0);
     expect((await s.projects.get(id))?.name).toBe('Local newer');
     expect(await s.projects.get(other.id)).toBeDefined();
+  });
+
+  it('B5: counts projects whose files are missing on export and import, and still imports them', async () => {
+    const { s } = await seeded();
+    let none: number | undefined;
+    await backupOf(s).exportAll({ onMissing: (n) => (none = n) });
+    expect(none).toBeUndefined();
+    const gone = await s.blobs.put(jpeg(16), { mimeType: 'image/jpeg' });
+    const broken = await s.projects.save(projectWith([gone], 'Broken'));
+    await s.db.blobs.delete(gone);
+    let missing: number | undefined;
+    const zip = await backupOf(s).exportAll({ onMissing: (n) => (missing = n) });
+    expect(missing).toBe(1);
+    const result = await backupOf(s).importAll(zip, { mode: 'replace' });
+    expect(result).toEqual({ projects: 2, blobs: 1, missingFiles: 1 });
+    expect((await s.projects.get(broken.id))?.name).toBe('Broken');
+  });
+
+  it('B5: a merge counts a file already on this device as present', async () => {
+    const { s } = await seeded();
+    const gone = await s.blobs.put(jpeg(16), { mimeType: 'image/jpeg' });
+    const broken = await s.projects.save(projectWith([gone], 'Broken'));
+    const row = await s.db.blobs.get(gone);
+    if (!row) throw new Error('missing');
+    await s.db.blobs.delete(gone);
+    const zip = await backupOf(s).exportAll();
+    await s.db.projects.delete(broken.id);
+    expect(await backupOf(s).importAll(zip, { mode: 'merge' })).toEqual({
+      projects: 1,
+      blobs: 1,
+      missingFiles: 1,
+    });
+    await s.db.projects.delete(broken.id);
+    await s.db.blobs.put(row);
+    expect(await backupOf(s).importAll(zip, { mode: 'merge' })).toEqual({ projects: 1, blobs: 1 });
   });
 
   it('exports and imports a single project as a copy when the id exists', async () => {

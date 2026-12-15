@@ -53,9 +53,19 @@ export function BackupSection() {
 
   const exportAll = () =>
     guarded(async () => {
-      const blob = await storage().backup.exportAll(encrypt ? { passphrase } : {});
+      let missing = 0;
+      const onMissing = (count: number) => {
+        missing = count;
+      };
+      const blob = await storage().backup.exportAll(
+        encrypt ? { passphrase, onMissing } : { onMissing },
+      );
       const date = new Date().toISOString().slice(0, 10);
-      return saveBackup(blob, `tibaeati-backup-${date}.${encrypt ? 'tbk' : 'zip'}`);
+      const saved = await saveBackup(blob, `tibaeati-backup-${date}.${encrypt ? 'tbk' : 'zip'}`);
+      // B5: say so when some projects in the file already lack an image on this device.
+      return missing > 0
+        ? `${saved} ${t('settings.backup.missingFiles', { count: missing })}`
+        : saved;
     });
 
   const importFile = (file: File, unlockWith?: string) =>
@@ -64,7 +74,19 @@ export function BackupSection() {
         file,
         unlockWith === undefined ? { mode } : { mode, passphrase: unlockWith },
       );
-      return t('settings.backup.imported', { projects: result.projects, blobs: result.blobs });
+      const done = t('settings.backup.imported', {
+        projects: result.projects,
+        blobs: result.blobs,
+      });
+      const notes = [
+        result.missingFiles
+          ? t('settings.backup.missingFiles', { count: result.missingFiles })
+          : '',
+        result.keptUnreadable
+          ? t('settings.backup.keptUnreadable', { count: result.keptUnreadable })
+          : '',
+      ].filter(Boolean);
+      return [done, ...notes].join(' ');
     });
 
   return (

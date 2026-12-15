@@ -294,6 +294,10 @@ export const en: Record<keyof typeof ar, string> = {
     'One file with all your projects, their images and printer settings. Keep it off this device.',
   'settings.backup.export': 'Export all data',
   'settings.backup.exported': 'Backup file is ready.',
+  'settings.backup.missingFiles':
+    'Note: {count} projects lack an image that is neither in the backup nor on this device.',
+  'settings.backup.keptUnreadable':
+    '{count} projects stored here were not replaced because this app cannot read them; they were kept as they are.',
   'settings.backup.tapToSave': 'The backup is ready. Tap “Save backup now” to keep it.',
   'settings.backup.saveNow': 'Save backup now',
   'settings.backup.notSaved': 'The backup was not saved.',
