@@ -39,6 +39,8 @@ export interface DecodedRegion {
   readonly height: number;
   /** Scanlines inflated to produce it (the reading stops after the last one needed). */
   readonly rowsRead: number;
+  /** Async reads of the file it took. */
+  readonly fileReads?: number;
 }
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -77,14 +79,45 @@ interface Chunk {
   readonly length: number;
 }
 
+/** Bytes the reader fetches from the file at once. */
+const WINDOW = 4 << 20;
+
+/**
+ * Sequential reads through one window of the file. Encoders split image data into many small
+ * chunks (libpng: 8 KiB each, so thousands per page); one async file read per chunk made a page
+ * take minutes in a browser. The window turns them into one read per few MiB.
+ */
+class FileReader {
+  private start = 0;
+  private buf = new Uint8Array(0);
+  /** File reads made (for tests). */
+  reads = 0;
+
+  constructor(private readonly blob: Blob) {}
+
+  get size(): number {
+    return this.blob.size;
+  }
+
+  async read(at: number, length: number): Promise<Uint8Array> {
+    const end = at + length;
+    if (at < this.start || end > this.start + this.buf.length) {
+      this.buf = await bytes(this.blob, at, Math.min(this.blob.size, Math.max(end, at + WINDOW)));
+      this.start = at;
+      this.reads += 1;
+    }
+    return this.buf.subarray(at - this.start, end - this.start);
+  }
+}
+
 /** Chunk headers in file order, without reading the data (IDAT can be hundreds of MiB). */
-async function* chunks(blob: Blob): AsyncGenerator<Chunk> {
+async function* chunks(file: FileReader): AsyncGenerator<Chunk> {
   let at = 8;
-  while (at + 8 <= blob.size) {
-    const head = await bytes(blob, at, at + 8);
+  while (at + 8 <= file.size) {
+    const head = await file.read(at, 8);
     const length = u32(head, 0);
     const type = typeOf(head, 4);
-    if (at + 12 + length > blob.size) return;
+    if (at + 12 + length > file.size) return;
     yield { type, start: at + 8, length };
     if (type === 'IEND') return;
     at += 12 + length;
@@ -93,7 +126,8 @@ async function* chunks(blob: Blob): AsyncGenerator<Chunk> {
 
 /** Header facts, read before the first IDAT. Undefined when the blob is not a usable PNG. */
 export async function readPngInfo(blob: Blob): Promise<PngInfo | undefined> {
-  const sig = await bytes(blob, 0, 8);
+  const file = new FileReader(blob);
+  const sig = await file.read(0, 8);
   if (!SIGNATURE.every((v, i) => sig[i] === v)) return undefined;
   let header: Uint8Array | undefined;
   let palette: Uint8Array | undefined;
@@ -101,9 +135,9 @@ export async function readPngInfo(blob: Blob): Promise<PngInfo | undefined> {
   let colorManaged = false;
   let srgb = false;
   let orientationTag = false;
-  for await (const chunk of chunks(blob)) {
+  for await (const chunk of chunks(file)) {
     if (chunk.type === 'IDAT' || chunk.type === 'IEND') break;
-    const read = () => bytes(blob, chunk.start, chunk.start + chunk.length);
+    const read = async () => (await file.read(chunk.start, chunk.length)).slice();
     if (chunk.type === 'IHDR') header = await read();
     else if (chunk.type === 'PLTE') palette = await read();
     else if (chunk.type === 'tRNS') transparency = await read();
@@ -328,13 +362,14 @@ export async function decodePngRegion(
     }
   });
 
-  for await (const chunk of chunks(blob)) {
+  const file = new FileReader(blob);
+  for await (const chunk of chunks(file)) {
     if (finished() || chunk.type === 'IEND') break;
     if (chunk.type !== 'IDAT') continue;
     for (let at = 0; at < chunk.length && !finished(); at += SLICE) {
       if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
       const end = Math.min(chunk.length, at + SLICE);
-      const slice = await bytes(blob, chunk.start + at, chunk.start + end);
+      const slice = await file.read(chunk.start + at, end - at);
       // fflate inflates a whole push at once; small pushes keep a blank page's burst small.
       for (let i = 0; i < slice.length && !finished(); i += INFLATE_STEP) {
         inflater.push(slice.subarray(i, Math.min(slice.length, i + INFLATE_STEP)));
@@ -342,5 +377,5 @@ export async function decodePngRegion(
     }
   }
   if (!finished()) throw new Error('PNG ended before the requested rows');
-  return { rgba, width: outW, height: outH, rowsRead: y };
+  return { rgba, width: outW, height: outH, rowsRead: y, fileReads: file.reads };
 }
