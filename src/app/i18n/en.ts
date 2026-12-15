@@ -191,6 +191,9 @@ export const en: Record<keyof typeof ar, string> = {
   'preflight.printableArea.title': 'Cards outside the printable area',
   'preflight.printableArea.detail':
     "{count} side(s) reach into the margin your printer can't print; widen the project margins or re-measure.",
+  'preflight.offSheet.title': 'Cards past the edge of the paper',
+  'preflight.offSheet.detail':
+    '{count} sides run past the edge of the sheet, usually from the back offset or scale in the calibration; check the calibration or widen the margins.',
   'preflight.aspectMismatch.title': "Image shape doesn't match the card",
   'preflight.aspectMismatch.detail':
     '{count} side(s) differ from the card shape by more than 3 %; part of the image will be cropped.',

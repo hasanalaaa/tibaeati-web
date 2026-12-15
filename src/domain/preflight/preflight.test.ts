@@ -110,6 +110,15 @@ describe('PreflightRuleTests', () => {
     expect(preflightHeadline(healthy)).toEqual({ key: 'preflight.headline.warnings' });
   });
 
+  it('C6: with no measured margins, warns when a back card runs past the sheet edge', () => {
+    const cards = [0, 1, 2, 3].map((o) => sideCard('unified', o, `f${o}.jpg`, `b${o}.jpg`));
+    const base = applyMarginPreset(defaultProjectSettings(), 'balanced');
+    expect(ids(inspect(makeProject('unifiedOnly', cards, base))).has('off-sheet')).toBe(false);
+    // The worst calibration the app allows: +15 mm and +3 % on the back.
+    const pushed = { ...base, backOffsetXMM: 15, backScaleX: 1.03, backScaleY: 1.03 };
+    expect(ids(inspect(makeProject('unifiedOnly', cards, pushed))).has('off-sheet')).toBe(true);
+  });
+
   it("warns when a card reaches into the printer's measured unprintable margin (PRN-AREA)", () => {
     const cards = [0, 1, 2, 3].map((o) => sideCard('unified', o, `f${o}.jpg`, `b${o}.jpg`));
     const settings = applyMarginPreset(defaultProjectSettings(), 'balanced');

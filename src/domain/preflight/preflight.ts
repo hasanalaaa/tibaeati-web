@@ -287,6 +287,13 @@ export function inspectPreflight(project: PrintProject, input: PreflightInput): 
     issues.push(
       issue('printable-area', 'warning', 'printableArea', { detail: { count: clipped } }),
     );
+  } else if (!input.printableMarginsMM) {
+    // C6: with no measured margins, the sheet itself is the limit. A back calibration (offset up
+    // to ±15 mm, scale up to ±3 %) can push a back card off the paper with nothing said.
+    const offSheet = outsidePrintableArea(layout, { topMM: 0, rightMM: 0, bottomMM: 0, leftMM: 0 });
+    if (offSheet > 0) {
+      issues.push(issue('off-sheet', 'warning', 'offSheet', { detail: { count: offSheet } }));
+    }
   }
 
   const imageSides = activeCards.flatMap((c) =>

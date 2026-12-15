@@ -19,6 +19,7 @@ export type PreflightRuleKey =
   | 'calibrationNeeded'
   | 'imageQuality'
   | 'printableArea'
+  | 'offSheet'
   | 'aspectMismatch'
   | 'sameImageBothSides'
   | 'nearCut'

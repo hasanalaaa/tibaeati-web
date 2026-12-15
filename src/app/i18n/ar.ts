@@ -184,6 +184,9 @@ export const ar = {
   'preflight.printableArea.title': 'بطاقات خارج مساحة الطباعة',
   'preflight.printableArea.detail':
     'يوجد {count} وجه/ظهر يدخل في الهامش الذي لا تطبعه طابعتك؛ كبّر هوامش المشروع أو صحّح قياس الهوامش.',
+  'preflight.offSheet.title': 'بطاقات تخرج عن حافة الورقة',
+  'preflight.offSheet.detail':
+    'يوجد {count} وجه/ظهر يتجاوز حافة الورقة، غالباً بسبب إزاحة أو تكبير الظهر في المعايرة؛ راجع المعايرة أو كبّر الهوامش.',
   'preflight.aspectMismatch.title': 'شكل الصورة لا يطابق البطاقة',
   'preflight.aspectMismatch.detail':
     'يوجد {count} وجه/ظهر تختلف نسبة أبعاده عن البطاقة بأكثر من 3٪؛ سيُقص جزء من الصورة.',
