@@ -1,6 +1,6 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFWriter } from 'pdf-lib';
 import { DomainError } from '@/domain/errors';
-import { MAX_IMPORTED_PDF_PAGES, validatePdf } from './importPdf';
+import { boundedPageCount, MAX_IMPORTED_PDF_PAGES, validatePdf } from './importPdf';
 
 async function onePagePdf(): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -49,5 +49,31 @@ describe('SEC-2 PDF open', () => {
       );
       expect(await outcome(noise)).toBe('refused');
     }
+  });
+});
+
+describe('QA-S3 page tree that shares nodes', () => {
+  it('refuses a tiny file whose page tree expands to 10^8 pages, quickly', async () => {
+    const doc = await PDFDocument.create();
+    const ctx = doc.context;
+    const leaf = ctx.register(ctx.obj({ Type: 'Page', MediaBox: [0, 0, 100, 100] }));
+    let child = leaf;
+    for (let level = 0; level < 8; level += 1) {
+      child = ctx.register(
+        ctx.obj({ Type: 'Pages', Kids: Array.from({ length: 10 }, () => child), Count: 10 }),
+      );
+    }
+    doc.catalog.set(PDFName.of('Pages'), child);
+    // Written straight from the object graph: pdf-lib's own save would count the pages too.
+    const bytes = await PDFWriter.forContext(ctx, 50).serializeToBuffer();
+    const started = performance.now();
+    await expect(validatePdf(new Blob([bytes.slice().buffer]))).rejects.toBeInstanceOf(DomainError);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it('counts an ordinary tree exactly', async () => {
+    const doc = await PDFDocument.create();
+    for (let i = 0; i < 3; i += 1) doc.addPage([100, 100]);
+    expect(boundedPageCount(doc, 100)).toBe(3);
   });
 });

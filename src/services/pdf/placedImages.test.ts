@@ -9,6 +9,7 @@ import {
   pushGraphicsState,
 } from 'pdf-lib';
 import { pdfNativeDpi } from './nativeDpi';
+import { placedImages } from './placedImages';
 import { solidPng } from './testPdf';
 
 const A4: [number, number] = [595.28, 841.89];
@@ -186,5 +187,28 @@ describe('SCAN-PDF-DPI image density from where it is drawn (C1)', () => {
     expect(Date.now() - started).toBeLessThan(10_000);
     // 12^7 walks were refused; the page-size estimate (the image in its resources) stands.
     expect(dpi).toBe(30);
+  });
+});
+
+describe('QA-S1 content byte budget', () => {
+  it('a small file drawing a Form full of comment many times stops early instead of freezing', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([595, 842]);
+    // 4 MB of comment, compressed to a few KB, drawn 20 times: 80 MB to scan for one page.
+    const comment = new Uint8Array(4 * 1024 * 1024).fill(0x41);
+    comment[0] = 0x25;
+    const form = doc.context.flateStream(comment, {
+      Type: 'XObject',
+      Subtype: 'Form',
+      BBox: [0, 0, 1, 1],
+    });
+    const name = page.node.newXObject('F0', doc.context.register(form));
+    page.pushOperators(...Array.from({ length: 20 }, () => drawObject(name)));
+    const loaded = await PDFDocument.load(await doc.save());
+    const [first] = loaded.getPages();
+    if (!first) throw new Error('no page');
+    const started = performance.now();
+    expect(() => placedImages(loaded.context, first.node)).toThrow('content too large');
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });

@@ -33,7 +33,7 @@ const ar = {
   'scanned.dpi': '{dpi} نقطة/إنش',
   'scanned.limit.decode': 'أقل من دقة الملف: الصفحة أكبر من أن تُفتح كاملة على هذا الجهاز',
   'scanned.limit.canvas': 'أقل من دقة الملف: القطعة مائلة فاحتاجت مساحة أكبر',
-  'scanned.limit.ceiling': 'خُفّضت إلى 1200، أعلى دقة يحفظها التطبيق',
+  'scanned.limit.ceiling': 'خُفّضت إلى 1200 DPI، وهي أعلى دقة يحفظها التطبيق',
   'scanned.kind.unified': 'بطاقة ID-1',
   'scanned.kind.housing': 'بطاقة 90 × 60',
   'scanned.kind.other': 'مقاس آخر',

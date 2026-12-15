@@ -2,6 +2,7 @@
 
 ## Unreleased (branch claude/upgrade-audit-1.9.3, not deployed)
 
+- QA round 2: large multi-page scanned PDFs are read page by page with pauses; one malformed object no longer refuses the whole file; a 1600 dpi scan cut at 1200 keeps 1200 of detail; hostile PDFs (Form comment bombs, shared page trees) stop quickly; importing a project or a merge backup never overwrites files other projects use; a JPEG hiding its size past 512 KB is still probed; 14 Arabic strings corrected.
 - QA pass: the lock screen can no longer be closed with Esc or Android back, and shortcuts, paste and drops do not reach the app behind it; wrong PINs wait after five tries. Long batch QR codes are refused with the row number instead of printing nothing. Filled PDF form fields now print. Desktop Print is allowed by the security policy. 1200 dpi artwork is written as JPEG and the size guard counts decoded pixels. CSV import in a mixed project keeps the other kind's cards. Image sizes imported while a project loads are kept.
 - PDF export: choose up to 1200 DPI. Above 600, card artwork keeps its own resolution and is never enlarged; a very large 1200 DPI file stops with a clear message instead of crashing the tab. 600 and below are unchanged.
 - Scanned file: an A4 PNG scanned above ~498 dpi keeps its own density for every cut card

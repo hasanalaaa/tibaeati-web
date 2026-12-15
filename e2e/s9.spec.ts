@@ -131,7 +131,7 @@ test.describe('@s9 scan, verification, auto-calibration', () => {
     await expect(page.getByLabel('طول الخط الأفقي')).toHaveValue('151.5');
     await expect(page.getByLabel('طول الخط العمودي')).toHaveValue('150');
     await shot(page, 's9', 'wizard-result');
-    await page.getByRole('button', { name: 'حفظ كـ Override لهذه الطابعة' }).click();
+    await page.getByRole('button', { name: 'حفظ كتصحيح خاص بهذه الطابعة' }).click();
     await expect(page.getByText('تم حفظ المعايرة المقيسة')).toBeVisible();
     const saved = await savedCalibration(page);
     expect(Math.abs((saved?.scaleX ?? 0) - 150 / 151.5)).toBeLessThan(0.0002);

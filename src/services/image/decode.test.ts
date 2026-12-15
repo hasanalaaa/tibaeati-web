@@ -1,5 +1,5 @@
 import { setJpegDpi, setPngDpi } from '@/lib/dpi';
-import { probeImageBytes } from './decode';
+import { probeImage, probeImageBytes } from './decode';
 
 const be16 = (n: number) => [(n >> 8) & 0xff, n & 0xff];
 const le16 = (n: number) => [n & 0xff, (n >> 8) & 0xff];
@@ -124,5 +124,26 @@ describe('probeImageBytes', () => {
       ...box('irot', [1]),
     ]);
     expect(probeImageBytes(bytes)).toMatchObject({ format: 'heif', width: 6048, height: 8064 });
+  });
+});
+
+describe('QA-S4 JPEG frame past the probe window', () => {
+  it('finds a 20000 × 20000 frame behind 600 KB of APP2 segments', async () => {
+    const seg = (marker: number, body: Uint8Array) => {
+      const out = new Uint8Array(4 + body.length);
+      out.set([0xff, marker, ((body.length + 2) >> 8) & 0xff, (body.length + 2) & 0xff]);
+      out.set(body, 4);
+      return out;
+    };
+    const app2 = Array.from({ length: 10 }, () => seg(0xe2, new Uint8Array(60_000)));
+    // SOF0: precision 8, height 20000, width 20000, 3 components.
+    const sof = seg(
+      0xc0,
+      Uint8Array.of(8, 0x4e, 0x20, 0x4e, 0x20, 3, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1),
+    );
+    const blob = new Blob([Uint8Array.of(0xff, 0xd8), ...app2, sof, Uint8Array.of(0xff, 0xd9)], {
+      type: 'image/jpeg',
+    });
+    expect(await probeImage(blob)).toMatchObject({ format: 'jpeg', width: 20000, height: 20000 });
   });
 });

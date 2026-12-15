@@ -48,6 +48,7 @@ import { probeImageBytes, type ProbedImage } from '../image/decode';
 import { artworkDpi, nativeArtworkDpi } from '../image/placement';
 import { renderImageContent, renderRaster, textToPng } from '../image/render';
 import type { JobOptions } from '../image/render';
+import { boundedPageCount, MAX_IMPORTED_PDF_PAGES } from './importPdf';
 import { imageMatrix, pdfPageMatrix, toPdfPoint, toPdfRect, type Matrix } from './coords';
 
 export interface ExportDeps {
@@ -124,6 +125,12 @@ export async function loadSourcePdf(deps: ExportDeps, fileName: string): Promise
   let doc: PDFDocument;
   try {
     doc = await PDFDocument.load(await bytesOf(blob), { updateMetadata: false });
+  } catch {
+    throw new DomainError({ code: 'readFailed', fileName });
+  }
+  // QA-S3/S4: a file restored from a backup never went through `validatePdf`.
+  try {
+    if (boundedPageCount(doc, MAX_IMPORTED_PDF_PAGES) > MAX_IMPORTED_PDF_PAGES) throw new Error();
   } catch {
     throw new DomainError({ code: 'readFailed', fileName });
   }

@@ -1,3 +1,4 @@
+import { Unzlib } from 'fflate';
 import {
   PDFArray,
   PDFDict,
@@ -39,11 +40,48 @@ const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 const MAX_TOKENS = 2_000_000;
 const MAX_FORM_DRAWS = 1_000;
 const MAX_DEPTH = 8;
+/**
+ * QA-S1: decoded content bytes read for one page, Forms counted each time they are drawn. A
+ * comment counts as one token, so a 17 KB file drawing a Form holding a 16 MB comment 1000 times
+ * used to scan 16 GB (72 s frozen); a single huge Form could exhaust memory.
+ */
+const MAX_PAGE_BYTES = 32 * 1024 * 1024;
 
 /** What is left to spend on one page. */
 interface Budget {
   tokens: number;
   forms: number;
+  bytes: number;
+}
+
+/** Compressed bytes inflated per step, so a stream past the budget stops early. */
+const INFLATE_STEP = 64 * 1024;
+
+/** A content stream's bytes, charged to `budget`; Flate data stops as soon as it would pass it. */
+function decodeCharged(stream: PDFRawStream, budget: Budget): Uint8Array {
+  const filter = stream.dict.get(PDFName.of('Filter'));
+  const charge = (n: number) => {
+    if ((budget.bytes -= n) < 0) throw new Error('content too large');
+  };
+  if (filter !== PDFName.of('FlateDecode') || stream.dict.get(PDFName.of('DecodeParms'))) {
+    const bytes = decodePDFRawStream(stream).decode();
+    charge(bytes.length);
+    return bytes;
+  }
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  const inflate = new Unzlib((chunk) => {
+    charge(chunk.length);
+    total += chunk.length;
+    parts.push(chunk);
+  });
+  const data = stream.getContents();
+  for (let at = 0; at < data.length; at += INFLATE_STEP) {
+    inflate.push(data.subarray(at, at + INFLATE_STEP), at + INFLATE_STEP >= data.length);
+  }
+  const out = new Uint8Array(total);
+  parts.reduce((offset, part) => (out.set(part, offset), offset + part.length), 0);
+  return out;
 }
 
 /** `m` applied after `inner` (PDF row-vector convention: inner × m). */
@@ -166,16 +204,16 @@ function* tokens(bytes: Uint8Array, budget: Budget): Generator<Token> {
   }
 }
 
-function contentBytes(context: PDFContext, contents: unknown): Uint8Array[] {
+function contentBytes(context: PDFContext, contents: unknown, budget: Budget): Uint8Array[] {
   const resolved =
     contents instanceof PDFArray || contents instanceof PDFRawStream
       ? contents
       : context.lookup(contents as never);
-  if (resolved instanceof PDFRawStream) return [decodePDFRawStream(resolved).decode()];
+  if (resolved instanceof PDFRawStream) return [decodeCharged(resolved, budget)];
   if (resolved instanceof PDFArray) {
     return resolved.asArray().flatMap((item) => {
       const s = context.lookup(item);
-      return s instanceof PDFRawStream ? [decodePDFRawStream(s).decode()] : [];
+      return s instanceof PDFRawStream ? [decodeCharged(s, budget)] : [];
     });
   }
   return [];
@@ -241,7 +279,7 @@ function walk(
               obj.dict.lookupMaybe(PDFName.of('Resources'), PDFDict) ?? resources;
             walk(
               context,
-              [decodePDFRawStream(obj).decode()],
+              [decodeCharged(obj, budget)],
               formResources,
               multiply(matrixOf(obj.dict), ctm),
               depth + 1,
@@ -262,11 +300,9 @@ export function placedImages(
   pageNode: PDFDict & { Resources(): PDFDict | undefined },
 ): PlacedImage[] {
   const out: PlacedImage[] = [];
-  const streams = contentBytes(context, pageNode.get(PDFName.of('Contents')));
-  walk(context, streams, pageNode.Resources(), IDENTITY, 0, out, {
-    tokens: MAX_TOKENS,
-    forms: MAX_FORM_DRAWS,
-  });
+  const budget: Budget = { tokens: MAX_TOKENS, forms: MAX_FORM_DRAWS, bytes: MAX_PAGE_BYTES };
+  const streams = contentBytes(context, pageNode.get(PDFName.of('Contents')), budget);
+  walk(context, streams, pageNode.Resources(), IDENTITY, 0, out, budget);
   return out;
 }
 

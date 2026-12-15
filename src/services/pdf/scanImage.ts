@@ -145,6 +145,8 @@ async function flateAsPng(
     });
     // Small slices: fflate inflates a whole push at once, and a white page compresses ~1000:1.
     for (let at = 0, n = 0; at < data.length; at += INFLATE_SLICE, n += 1) {
+      // Every row is in: trailing data would only be inflated and dropped.
+      if (rows >= height) break;
       inflate.push(
         data.subarray(at, Math.min(data.length, at + INFLATE_SLICE)),
         at + INFLATE_SLICE >= data.length,

@@ -308,6 +308,12 @@ export function createBackup(deps: BackupDeps) {
   async function readAndStoreFiles(
     source: ArchiveSource,
     fits: (archive: ParsedArchive) => boolean,
+    /**
+     * QA-S2: keep a file already stored under the same name. Names are random and stored files
+     * never change, so a local file with that name is already the right one; overwriting it let
+     * an edited archive swap the images of the user's other projects. Only `replace` overwrites.
+     */
+    keepExisting = true,
   ): Promise<ParsedArchive> {
     const archive = await scanArchive(source, async (name, blob) => {
       await blobs.restoreRow(name, blob);
@@ -316,6 +322,17 @@ export function createBackup(deps: BackupDeps) {
     let batch: BlobRow[] = [];
     let batchBytes = 0;
     const flush = async (): Promise<void> => {
+      if (batch.length > 0 && keepExisting) {
+        const stored = new Set(
+          (
+            await db.blobs
+              .where(':id')
+              .anyOf(batch.map((row) => row.fileName))
+              .primaryKeys()
+          ).map(String),
+        );
+        batch = batch.filter((row) => !stored.has(row.fileName));
+      }
       if (batch.length > 0) await db.blobs.bulkPut(batch);
       batch = [];
       batchBytes = 0;
@@ -393,7 +410,11 @@ export function createBackup(deps: BackupDeps) {
     ): Promise<ImportResult> {
       return withEditorLock(async () => {
         const source = await sourceOf(file, options.passphrase);
-        const archive = await readAndStoreFiles(source, (a) => a.scope === 'all');
+        const archive = await readAndStoreFiles(
+          source,
+          (a) => a.scope === 'all',
+          options.mode === 'merge',
+        );
         let imported = 0;
         const taken: PrintProject[] = [];
         let kept = 0;

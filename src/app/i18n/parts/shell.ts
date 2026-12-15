@@ -56,7 +56,7 @@ const ar = {
   'privacy.hideToggle': 'إخفاء المحتوى عند تبديل التطبيقات',
   'privacy.idle.label': 'القفل التلقائي عند عدم الاستخدام',
   'privacy.idle.never': 'عند مغادرة التطبيق فقط',
-  'privacy.idle.minutes': 'بعد {count} دقيقة',
+  'privacy.idle.minutes': 'بعد {count} د',
   'privacy.note':
     'الصور والمشاريع محفوظة محلياً. الإخفاء يحجب واجهة التطبيق فور مغادرته، لكن iOS قد يلتقط صورة مصغّرة في حالات نادرة، ولا يمنع التقاط الشاشة أو مشاركة ملفات التصدير.',
   'privacy.scope': 'القفل يحجب واجهة التطبيق فقط؛ البيانات المحفوظة في المتصفح غير مشفّرة.',
@@ -70,7 +70,7 @@ const ar = {
   'privacy.pin.save': 'حفظ الرمز وتفعيل القفل',
   'privacy.pin.enterTitle': 'أدخل رمز القفل',
   'privacy.pin.wrong': 'رمز غير صحيح.',
-  'privacy.pin.wait': 'محاولات كثيرة. انتظر {seconds} ثانية ثم جرّب مرة أخرى.',
+  'privacy.pin.wait': 'محاولات كثيرة. انتظر ثم جرّب مرة أخرى (الثواني المتبقية: {seconds}).',
   'privacy.pin.unlock': 'فتح',
   'privacy.pin.confirmOff': 'تأكيد',
 };

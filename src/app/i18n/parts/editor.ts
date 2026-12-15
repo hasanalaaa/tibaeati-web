@@ -28,7 +28,7 @@ const ar = {
   'editor.save.auto': 'يُحفظ تلقائياً بعد إضافة الصور وعند الخروج.',
   'editor.save.saved': 'محفوظ في المشاريع · تُحفظ التعديلات تلقائياً',
   'editor.quickSetup.title': 'قوالب وتجهيز سريع',
-  'editor.preset.desc.compact': 'أسرع وأكثر عدد',
+  'editor.preset.desc.compact': 'أسرع، وعدد بطاقات أكبر',
   'editor.preset.desc.balanced': 'توازن جيد',
   'editor.preset.desc.printSafe': 'أفضل أمان للقص',
   'editor.paper.title': 'حجم الورق',
@@ -65,7 +65,7 @@ const ar = {
   'editor.printShop': 'خيارات المطبعة (متقدم)',
   'editor.export.title': 'خيارات التصدير',
   'editor.export.autoTune': 'ضبط تلقائي حسب الطابعة والورق',
-  'editor.export.applyBest': 'تطبيق أفضل إعدادات تلقائيًا الآن',
+  'editor.export.applyBest': 'تطبيق أفضل إعدادات تلقائياً الآن',
   'editor.export.dpiOption': '{dpi} DPI',
   'editor.export.help':
     'الدقة الحالية {dpi} DPI - {quality}. كلما زادت الدقة زاد حجم الملف ووقت التصدير.',
@@ -93,7 +93,7 @@ const ar = {
   'editor.scan.status.card':
     'اضغط إحدى زوايا البطاقة ثم مكانها الصحيح في الصورة، أو اسحبها، أو حرّك الإطار كله بالأسهم.',
   'editor.scan.status.corner': 'الزاوية {c}: اضغط مكانها الصحيح في الصورة، أو حرّكها بالأسهم.',
-  'editor.scan.fitting': 'نسوّي البطاقة على مقاس القالب…',
+  'editor.scan.fitting': 'جارٍ تقويم البطاقة وضبطها على مقاس القالب…',
   'editor.scan.fitted':
     'سُوّيت الصورة على مقاس القالب المختار. للرجوع إلى الصورة الأصلية اضغط تراجع.',
   'editor.scan.failed': 'تعذّرت تسوية البطاقة؛ بقيت الصورة كما التُقطت.',
@@ -228,7 +228,7 @@ const en: Record<keyof typeof ar, string> = {
   'editor.export.applyBest': 'Apply best settings now',
   'editor.export.dpiOption': '{dpi} DPI',
   'editor.export.help':
-    'Current resolution: {dpi} DPI. Higher quality creates larger files and longer export times.',
+    'Current resolution: {dpi} DPI ({quality}). Higher quality creates larger files and longer export times.',
   'editor.export.veryHigh':
     '1200 DPI helps with artwork scanned at 1200. Lower-resolution artwork is written at its own resolution, never enlarged. The file can be up to 4 times its size at 600, and page images stay at 600.',
   'editor.cards.title': 'Cards',
