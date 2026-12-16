@@ -25,9 +25,14 @@ export async function validatePdf(file: Blob): Promise<number> {
     const count = doc.getPageCount();
     if (count < 1 || count > MAX_IMPORTED_PDF_PAGES) throw invalid();
     for (const page of doc.getPages()) {
-      const { width, height } = page.getMediaBox();
-      const ok = [width, height].every((v) => Number.isFinite(v) && v > 0 && v <= MAX_PAGE_POINTS);
-      if (!ok) throw invalid();
+      for (const { x, y, width, height } of [page.getMediaBox(), page.getCropBox()]) {
+        if (
+          !Number.isFinite(x) ||
+          !Number.isFinite(y) ||
+          ![width, height].every((v) => Number.isFinite(v) && v > 0 && v <= MAX_PAGE_POINTS)
+        )
+          throw invalid();
+      }
     }
     return count;
   } catch {

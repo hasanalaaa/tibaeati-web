@@ -1,4 +1,4 @@
-import { zipSync } from 'fflate';
+import { Zip, ZipPassThrough } from 'fflate';
 import { downloadBlob } from '@/lib/download';
 import {
   chooseSaveStrategy,
@@ -92,14 +92,27 @@ export async function saveFiles(
   if (caps.iosStandalone && caps.canShareFiles(files.map(toFile))) {
     return shareFiles(files.map(toFile), projectName);
   }
-  const entries: Record<string, Uint8Array> = {};
+  // Already-compressed pages: pass through bounded chunks, not a second full set of buffers.
+  const parts: Blob[] = [];
+  let failure: Error | undefined;
+  const zip = new Zip((error, chunk) => {
+    if (error) failure = error;
+    else parts.push(new Blob([chunk]));
+  });
+  const step = 1024 * 1024;
   for (const { blob, fileName } of files) {
-    entries[fileName] = new Uint8Array(await blob.arrayBuffer());
+    const entry = new ZipPassThrough(fileName);
+    zip.add(entry);
+    for (let start = 0; start < blob.size || start === 0; start += step) {
+      const end = Math.min(start + step, blob.size);
+      entry.push(new Uint8Array(await blob.slice(start, end).arrayBuffer()), end === blob.size);
+      if (failure) throw failure;
+    }
   }
-  // PNG is already compressed; store without deflating.
-  const zip = zipSync(entries, { level: 0 });
+  zip.end();
+  if (failure) throw failure;
   return saveFile(
-    new Blob([zip.slice().buffer], { type: 'application/zip' }),
+    new Blob(parts, { type: 'application/zip' }),
     pagesZipFileName(projectName),
     caps,
   );

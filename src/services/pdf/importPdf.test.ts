@@ -77,3 +77,11 @@ describe('QA-S3 page tree that shares nodes', () => {
     expect(boundedPageCount(doc, 100)).toBe(3);
   });
 });
+
+it('rejects inverted or empty crop boxes before preview', async () => {
+  for (const width of [-12, 0]) {
+    const doc = await PDFDocument.create();
+    doc.addPage([100, 100]).setCropBox(20, 10, width, 50);
+    expect(await outcome(await doc.save())).toBe('refused');
+  }
+});

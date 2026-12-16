@@ -138,3 +138,28 @@ describe('printPdf', () => {
     frame?.remove();
   });
 });
+
+it('preserves page names and bytes across ZIP chunk boundaries', async () => {
+  const { unzipSync } = await import('fflate');
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  let zip: Blob | undefined;
+  URL.createObjectURL = vi.fn((data: Blob | MediaSource) => {
+    if (data instanceof Blob) zip = data;
+    return 'blob:pages';
+  });
+  const bytes = new Uint8Array(1024 * 1024 + 7).fill(37);
+  bytes[bytes.length - 1] = 99;
+  await saveFiles(
+    [
+      { fileName: 'a.png', blob: new Blob([bytes]) },
+      { fileName: 'b.png', blob: new Blob([new Uint8Array([42])]) },
+    ],
+    'test',
+    nav({}),
+  );
+  if (!zip) throw new Error('missing ZIP');
+  const pages = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+  expect(pages['a.png']?.length).toBe(bytes.length);
+  expect(pages['a.png']?.at(-1)).toBe(99);
+  expect(pages['b.png']).toEqual(new Uint8Array([42]));
+});
