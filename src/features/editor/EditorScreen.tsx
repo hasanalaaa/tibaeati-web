@@ -81,7 +81,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
   const t = useT();
   const toast = useToast();
   const [, navigate] = useLocation();
-  const { editor: state, dispatch, importFiles, dims, preflight } = editor;
+  const { editor: state, dispatch, importFiles, dims, preflight, currentImage } = editor;
   const [adjusting, setAdjusting] = useState<{ cardId: string; side: Side } | undefined>();
   const [enhancing, setEnhancing] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -118,7 +118,16 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
     (result: ImportResult) => {
       // Swift shows one alert: a duplicate message replaces the failure message.
       if (result.storageFull) toast.show(t('appError.storageFull'));
-      else if (result.truncated) toast.show(t('editor.import.limit', { count: MAX_PICKED_IMAGES }));
+      else if (result.truncated)
+        // The toast holds one message: say both when a cut batch also had duplicates.
+        toast.show(
+          [
+            t('editor.import.limit', { count: MAX_PICKED_IMAGES }),
+            ...(result.duplicates > 0
+              ? [t('editor.import.duplicates', { count: result.duplicates })]
+              : []),
+          ].join(' '),
+        );
       else if (result.duplicates > 0)
         toast.show(t('editor.import.duplicates', { count: result.duplicates }));
       else if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));
@@ -140,18 +149,21 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
   const setSide = useCallback(
     async (cardId: string, side: Side, files: readonly File[]) => {
       const picked = files[0];
-      const result = await importFiles(files.slice(0, 1));
-      report(result);
+      // A slow pick that lands after a newer one must not overwrite it.
+      const before = currentImage(cardId, side) ?? null;
+      // One side takes one image: a multi-page PDF gives its first page.
+      const result = await importFiles(files.slice(0, 1), 1);
+      report({ ...result, truncated: false });
       const image = result.images[0];
       if (!image || !picked) return;
-      dispatch({ type: 'setImage', cardId, side, image });
+      dispatch({ type: 'setImage', cardId, side, image, expectedFile: before });
       // Detection only offers; a failure just means no offer.
       const card = await cropToLoneCard(picked).catch(() => undefined);
       if (card) {
         setCropOffer({ cardId, side, fileName: image.fileName, card });
       }
     },
-    [dispatch, importFiles, report],
+    [currentImage, dispatch, importFiles, report],
   );
 
   const scanSide = useCallback(
@@ -159,24 +171,25 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
       writePendingScan(undefined);
       setResumeScan(undefined);
       const photo = files[0];
-      const result = await importFiles(files.slice(0, 1));
-      report(result);
+      const before = currentImage(cardId, side) ?? null;
+      const result = await importFiles(files.slice(0, 1), 1);
+      report({ ...result, truncated: false });
       const image = result.images[0];
       if (!image || !photo) return;
       // The photo goes in as taken; flattening replaces it, so it stays one undo away.
-      dispatch({ type: 'setImage', cardId, side, image });
+      dispatch({ type: 'setImage', cardId, side, image, expectedFile: before });
       const card = cardMM(kind);
       const outline = await findDocument(photo, card.longMM / card.shortMM).catch(() => undefined);
       if (!outline) return;
       setDocScan({ cardId, side, fileName: image.fileName, photo, outline, card });
     },
-    [dispatch, importFiles, report],
+    [currentImage, dispatch, importFiles, report],
   );
 
   const sameBack = useCallback(
     async (kind: CardKind, files: readonly File[]) => {
-      const result = await importFiles(files.slice(0, 1));
-      report(result);
+      const result = await importFiles(files.slice(0, 1), 1);
+      report({ ...result, truncated: false });
       const image = result.images[0];
       if (image) dispatch({ type: 'sameBack', kind, image });
     },
@@ -277,8 +290,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
         title={t(`mode.${project.mode}.title`)}
         backLabel={t('nav.back')}
         onBack={() => {
-          void editor.flushForNavigation().then((id) => {
-            if (!id) return;
+          void editor.leave(() => {
             navigate('/');
           });
         }}

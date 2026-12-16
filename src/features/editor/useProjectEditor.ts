@@ -120,6 +120,8 @@ export function useProjectEditor(source: EditorSource) {
   const everSaved = useRef(false);
   const [everSavedState, setEverSavedState] = useState(false);
   const baseline = useRef<PrintProject | null>(null);
+  /** Set after a Back press that found the save failing; the next Back leaves anyway. */
+  const leaveArmed = useRef(false);
   const savedRevision = useRef(0);
   const editorRef = useRef(editor);
   useLayoutEffect(() => {
@@ -250,6 +252,7 @@ export function useProjectEditor(source: EditorSource) {
           if (copied)
             dispatch({ type: 'fork', id: saved.id, from: project.name, name: saved.name });
           sessionSnapshotTaken = true;
+          leaveArmed.current = false;
           const firstSave = !everSaved.current;
           everSaved.current = true;
           setEverSavedState(true);
@@ -332,76 +335,107 @@ export function useProjectEditor(source: EditorSource) {
     await flushForNavigation();
   }, [flushForNavigation]);
 
-  const importBatch = useCallback(async (files: readonly File[]): Promise<ImportResult> => {
-    const store = storage();
-    const seen = new Set<string>();
-    const images: ImportedImage[] = [];
-    let truncated = false;
-    let failed = 0;
-    let duplicates = 0;
-    const added = new Map<string, ImageDims>();
-    // A scanned PDF stands in for its pages: each becomes a lossless PNG at the scan's dpi.
-    const expanded: File[] = [];
-    for (const file of files) {
-      if (expanded.length >= MAX_PICKED_IMAGES) {
-        truncated = true;
-        break;
-      }
-      if (!isPdfFile(file)) {
-        expanded.push(file);
-        continue;
-      }
-      try {
-        const pdf = await pdfPagesAsImages(file, MAX_PICKED_IMAGES - expanded.length);
-        expanded.push(...pdf.files);
-        truncated ||= pdf.truncated;
-      } catch {
-        failed += 1;
-      }
-    }
-    for (const file of expanded.slice(0, MAX_PICKED_IMAGES)) {
-      try {
-        // SHA-256 of the bytes: the cheap form of Swift's pixel-hash dedupe (docs/parity/S3 §4.2).
-        const hash = await sha256Hex(file);
-        if (seen.has(hash)) {
-          duplicates += 1;
-          continue;
-        }
-        seen.add(hash);
-        const size = await measure(file);
-        if (!size) {
-          failed += 1;
-          continue;
-        }
-        const fitted = await fitStoredImage(file, size);
-        const fileName = await store.blobs.put(fitted?.blob ?? file, {
-          mimeType: fitted?.blob.type ?? mimeOf(file),
-        });
-        added.set(fileName, fitted?.size ?? size);
-        images.push({ fileName, ...(fitted?.size ?? size) });
-      } catch (error) {
-        if (appErrorOf(error)?.code === 'storageFull') {
-          // Half a batch would leave the user guessing which files made it; keep none.
-          await Promise.allSettled([...added.keys()].map((name) => store.blobs.delete(name)));
-          return {
-            images: [],
-            truncated,
-            failed: expanded.length,
-            duplicates: 0,
-            storageFull: true,
-          };
-        }
-        failed += 1;
-      }
-    }
-    if (added.size > 0) setDims((prev) => new Map([...prev, ...added]));
-    return { images, truncated, failed, duplicates, storageFull: false };
+  /** The side's file as the editor holds it now, not as of the last render. */
+  const currentImage = useCallback((id: string, side: 'front' | 'back') => {
+    const card = editorRef.current?.project.cards.find((c) => c.id === id);
+    return side === 'front' ? card?.frontImageFileName : card?.backImageFileName;
   }, []);
 
+  // A failed save must not trap the user: the first Back after a failure says so and stays,
+  // the next one leaves (the unmount flush then reports what was lost).
+  const leave = useCallback(
+    async (go: () => void) => {
+      if (!editorRef.current || !saverRef.current) {
+        go();
+        return;
+      }
+      // An edit that lands mid-flush makes the first pass come back empty; one retry covers it.
+      const id = (await flushForNavigation()) ?? (await flushForNavigation());
+      if (id || leaveArmed.current) {
+        leaveArmed.current = false;
+        go();
+        return;
+      }
+      leaveArmed.current = true;
+      toast.show(t('editor.save.backFailed'));
+    },
+    [flushForNavigation, t, toast],
+  );
+
+  const importBatch = useCallback(
+    async (files: readonly File[], limit = MAX_PICKED_IMAGES): Promise<ImportResult> => {
+      const store = storage();
+      const seen = new Set<string>();
+      const images: ImportedImage[] = [];
+      let truncated = false;
+      let failed = 0;
+      let duplicates = 0;
+      const added = new Map<string, ImageDims>();
+      // A scanned PDF stands in for its pages: each becomes a lossless PNG at the scan's dpi.
+      const expanded: File[] = [];
+      for (const file of files) {
+        if (expanded.length >= limit) {
+          truncated = true;
+          break;
+        }
+        if (!isPdfFile(file)) {
+          expanded.push(file);
+          continue;
+        }
+        try {
+          const pdf = await pdfPagesAsImages(file, limit - expanded.length);
+          expanded.push(...pdf.files);
+          truncated ||= pdf.truncated;
+        } catch {
+          failed += 1;
+        }
+      }
+      for (const file of expanded.slice(0, limit)) {
+        try {
+          // SHA-256 of the bytes: the cheap form of Swift's pixel-hash dedupe (docs/parity/S3 §4.2).
+          const hash = await sha256Hex(file);
+          if (seen.has(hash)) {
+            duplicates += 1;
+            continue;
+          }
+          seen.add(hash);
+          const size = await measure(file);
+          if (!size) {
+            failed += 1;
+            continue;
+          }
+          const fitted = await fitStoredImage(file, size);
+          const fileName = await store.blobs.put(fitted?.blob ?? file, {
+            mimeType: fitted?.blob.type ?? mimeOf(file),
+          });
+          added.set(fileName, fitted?.size ?? size);
+          images.push({ fileName, ...(fitted?.size ?? size) });
+        } catch (error) {
+          if (appErrorOf(error)?.code === 'storageFull') {
+            // Half a batch would leave the user guessing which files made it; keep none.
+            await Promise.allSettled([...added.keys()].map((name) => store.blobs.delete(name)));
+            return {
+              images: [],
+              truncated,
+              failed: expanded.length,
+              duplicates: 0,
+              storageFull: true,
+            };
+          }
+          failed += 1;
+        }
+      }
+      if (added.size > 0) setDims((prev) => new Map([...prev, ...added]));
+      return { images, truncated, failed, duplicates, storageFull: false };
+    },
+    [],
+  );
+
+  /** `limit` caps the images kept, PDF pages included; a one-side pick passes 1. */
   const importFiles = useCallback(
-    (files: readonly File[]) => {
+    (files: readonly File[], limit = MAX_PICKED_IMAGES) => {
       const done = markBusy();
-      return importBatch(files).finally(done);
+      return importBatch(files, limit).finally(done);
     },
     [importBatch],
   );
@@ -461,12 +495,10 @@ export function useProjectEditor(source: EditorSource) {
     calibrationUpdate:
       editor && printers ? pendingCalibration(editor.project, printers) : undefined,
     importFiles,
-    currentImage: (id: string, side: 'front' | 'back') => {
-      const card = editorRef.current?.project.cards.find((c) => c.id === id);
-      return side === 'front' ? card?.frontImageFileName : card?.backImageFileName;
-    },
+    currentImage,
     saveNow,
     flushForNavigation,
+    leave,
     rememberDims: (fileName: string, size: ImageDims) => {
       setDims((prev) => new Map(prev).set(fileName, size));
     },

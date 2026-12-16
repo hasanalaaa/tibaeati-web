@@ -156,7 +156,7 @@ export function BatchSheet({
   };
 
   const loadArt = async (files: File[], set: (name: string) => void) => {
-    const result = await editor.importFiles(files.slice(0, 1));
+    const result = await editor.importFiles(files.slice(0, 1), 1);
     const image = result.images[0];
     if (image) {
       set(image.fileName);

@@ -51,7 +51,8 @@ export type EditorAction =
       readonly cardId: string;
       readonly side: Side;
       readonly image: ImportedImage;
-      readonly expectedFile?: string;
+      /** The side's file when the change was asked for; `null` means the side was empty. */
+      readonly expectedFile?: string | null;
     }
   | { readonly type: 'removeImage'; readonly cardId: string; readonly side: Side }
   /** Swaps a side's file (e.g. the enhanced copy) and keeps its placement. */
@@ -60,7 +61,8 @@ export type EditorAction =
       readonly cardId: string;
       readonly side: Side;
       readonly fileName: string;
-      readonly expectedFile?: string;
+      /** The side's file when the change was asked for; `null` means the side was empty. */
+      readonly expectedFile?: string | null;
     }
   | { readonly type: 'swapSides'; readonly cardId: string }
   /** EDIT-TURNS: one clockwise quarter turn of a side's image. */
@@ -244,13 +246,13 @@ function reduceProject(project: PrintProject, action: EditorAction): PrintProjec
     case 'setImage':
       if (action.expectedFile !== undefined) {
         const card = project.cards.find((c) => c.id === action.cardId);
-        if (!card || imageOf(card, action.side) !== action.expectedFile) return project;
+        if (!card || (imageOf(card, action.side) ?? null) !== action.expectedFile) return project;
       }
       return mapCard(project, action.cardId, (c) => withImage(c, action.side, action.image));
     case 'replaceImage':
       if (action.expectedFile !== undefined) {
         const card = project.cards.find((c) => c.id === action.cardId);
-        if (!card || imageOf(card, action.side) !== action.expectedFile) return project;
+        if (!card || (imageOf(card, action.side) ?? null) !== action.expectedFile) return project;
       }
       return mapCard(project, action.cardId, (c) =>
         action.side === 'front'
