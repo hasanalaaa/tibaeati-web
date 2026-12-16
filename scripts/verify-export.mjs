@@ -27,6 +27,7 @@ mkdirSync(harnessDir, { recursive: true });
 
 const harness = String.raw`
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { placedImages } from '@/services/pdf/placedImages';
 import { buildLayout } from '@/domain/layout/engine';
 import { createCardEntry } from '@/domain/models/cardEntry';
 import { createPrintProject } from '@/domain/models/printProject';
@@ -35,10 +36,10 @@ import { exportCalibrationSheetPdf, exportProjectPdf } from '@/services/pdf';
 import { CANVAS_PIXEL_BUDGET, exportPagesPng, rasterStats } from '@/services/image';
 
 async function syntheticPhoto(index) {
-  const canvas = new OffscreenCanvas(2400, 1520);
+  const canvas = new OffscreenCanvas(index < 4 ? 2400 : 2600, 1520);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = 'hsl(' + index * 45 + ', 80%, 50%)';
-  ctx.fillRect(0, 0, 2400, 1520);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#fff';
   ctx.font = '200px sans-serif';
   ctx.fillText('Card ' + (index + 1), 300, 800);
@@ -79,7 +80,18 @@ window.runVerify = async () => {
     }
   });
   check('8 card images embedded once each (front/back reuse files)', images.length === 8, images.length);
-  check('card images rendered at 600 dpi (2022 x 1275 px)', images.every(([w, h]) => w === 2022 && h === 1275), images[0]);
+  // EXP-2 retains matching JPEG originals. The wider fixtures must use the 600 dpi renderer.
+  const count = (width, height) => images.filter(([w, h]) => w === width && h === height).length;
+  check('four matching JPEGs keep source resolution', count(2400, 1520) === 4, images);
+  check('four cropped cards render at 600 dpi',count(2022, 1275) === 4, images);
+  for (const page of pages) {
+    const placements = placedImages(doc.context, page.node);
+    const mm = placements.map(({ matrix: [a, b, c, d] }) => [
+      Math.hypot(a, b) * 25.4 / 72, Math.hypot(c, d) * 25.4 / 72,
+    ]);
+    const actualSize = mm.every(([w, h]) => Math.abs(w - 85.6) < 0.01 && Math.abs(h - 53.98) < 0.01);
+    check('eight ID-1 slots at physical size', mm.length === 8 && actualSize, mm[0]);
+  }
   check('producer metadata', doc.getProducer() === 'Tibaeati Web', doc.getProducer());
 
   t0 = performance.now();
@@ -120,7 +132,7 @@ document.body.dataset.ready = '1';
 writeFileSync(join(harnessDir, 'harness.js'), harness);
 writeFileSync(
   join(harnessDir, 'index.html'),
-  '<!doctype html><meta charset="utf-8"><title>verify</title><body><script type="module" src="./harness.js"></script></body>',
+  '<!doctype html><meta charset="utf-8"><title>verify</title><link rel="icon" href="data:,"><body><script type="module" src="./harness.js"></script></body>',
 );
 
 const requireProject = createRequire(join(projectRoot, 'package.json'));

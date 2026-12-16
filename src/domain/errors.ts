@@ -4,6 +4,7 @@ export type AppError =
   | { readonly code: 'invalidProject'; readonly reason: Message }
   | { readonly code: 'noPrintableCards' }
   | { readonly code: 'storageUnavailable' }
+  | { readonly code: 'storageBusy' }
   | { readonly code: 'storageFull' }
   | { readonly code: 'readFailed'; readonly fileName: string }
   | { readonly code: 'writeFailed'; readonly fileName: string }
@@ -18,6 +19,8 @@ export type AppError =
   | { readonly code: 'newerVersion' }
   | { readonly code: 'fileTooLarge' }
   | { readonly code: 'unsupportedFileType' }
+  | { readonly code: 'scanPdfImageUnsupported' }
+  | { readonly code: 'exportTooLarge' }
   | { readonly code: 'invalidBackup' }
   | { readonly code: 'passphraseRequired' }
   | { readonly code: 'wrongPassphrase' };

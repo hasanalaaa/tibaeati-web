@@ -3,6 +3,7 @@ import { expect, openApp, seedCards, test } from './fixtures';
 interface Hook {
   storage: () => {
     backup: {
+      lastBackupAt: () => Promise<string | undefined>;
       exportAll: () => Promise<Blob>;
       importAll: (f: Blob, o: { mode: 'merge' | 'replace' }) => Promise<{ blobs: number }>;
       exportProject: (id: string) => Promise<Blob>;
@@ -88,4 +89,47 @@ test('@h1 DATA-1 an encrypted backup saves and restores through Settings', async
   await expect(page.getByText('تمت الاستعادة: 1 مشروع')).toBeVisible({ timeout: 15_000 });
   await openApp(page, '/library');
   await expect(page.getByText('Sealed')).toBeVisible();
+});
+
+test('cancelling the standalone share sheet keeps the previous backup date', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperties(Navigator.prototype, {
+      standalone: { get: () => true },
+      maxTouchPoints: { get: () => 5 },
+      canShare: { value: () => true },
+      share: { value: () => Promise.reject(new DOMException('cancelled', 'AbortError')) },
+    });
+  });
+  await openApp(page, '/settings');
+  const lastBackup = () =>
+    page.evaluate(() =>
+      (window as unknown as { __tibaeatiTest: Hook }).__tibaeatiTest
+        .storage()
+        .backup.lastBackupAt(),
+    );
+  expect(await lastBackup()).toBeUndefined();
+  await page.getByRole('button', { name: 'تصدير كل البيانات' }).click();
+  await expect(page.getByText('لم تُحفظ النسخة الاحتياطية.')).toBeVisible();
+  expect(await lastBackup()).toBeUndefined();
+});
+
+test('opening a backup without sharing does not record a save', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperties(Navigator.prototype, {
+      standalone: { get: () => true },
+      maxTouchPoints: { get: () => 5 },
+      canShare: { value: () => false },
+    });
+    window.open = () => window;
+  });
+  await openApp(page, '/settings');
+  await page.getByRole('button', { name: 'تصدير كل البيانات' }).click();
+  await expect(page.getByText(/احفظ الملف من النافذة الجديدة/)).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { __tibaeatiTest: Hook }).__tibaeatiTest
+        .storage()
+        .backup.lastBackupAt(),
+    ),
+  ).toBeUndefined();
 });

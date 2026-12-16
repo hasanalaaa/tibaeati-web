@@ -79,4 +79,30 @@ test.describe('@s4 preview and export', () => {
     await expect(page.getByRole('alert').first()).toBeVisible();
     await expect(page.getByRole('button', { name: /PDF/ }).first()).toBeDisabled();
   });
+
+  test('QA-P4: Print loads the PDF frame without a security-policy refusal', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'chromium', 'desktop print path');
+    const refused: string[] = [];
+    page.on('console', (m) => {
+      if (/Content Security Policy|Refused to frame/i.test(m.text())) refused.push(m.text());
+    });
+    await openApp(page);
+    const id = await seedCards(page, {
+      name: 'طباعة',
+      mode: 'unifiedOnly',
+      cards: [{ kind: 'unified', front: '#1c898f', back: '#d97706' }],
+    });
+    await openApp(page, `/project/${id}/preview`);
+    let framed = 0;
+    page.on('frameattached', () => {
+      framed += 1;
+    });
+    await page.getByRole('button', { name: 'طباعة', exact: true }).click();
+    // The export runs first; then the hidden print frame is attached.
+    await expect.poll(() => framed, { timeout: 60_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(2_000);
+    expect(refused).toEqual([]);
+  });
 });

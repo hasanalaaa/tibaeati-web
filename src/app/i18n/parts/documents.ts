@@ -1,9 +1,6 @@
 /** Document studio (slice S7). Wording from docs/parity/S7-documents.md §5 (Swift DocumentStudioView). */
 const ar = {
   'docs.intro': 'صورك وملفاتك تُعالج على الجهاز وتُحفظ تلقائياً في المشاريع.',
-  'docs.projectName': 'اسم المشروع',
-  'docs.saved': 'محفوظ في المشاريع',
-  'docs.saveNow': 'حفظ الآن',
   'docs.section.size': 'القياس والترتيب',
   'docs.template': 'القالب',
   'docs.customWidth': 'العرض بالملم',
@@ -38,13 +35,11 @@ const ar = {
   'docs.preview.empty': 'أضف صورة أو ملف PDF لعرض المعاينة.',
   'docs.preview.page': 'الصفحة {n} من {total}',
   'docs.preview.guide':
-    'اطبع بالحجم الفعلي 100% وأوقف ملاءمة الصفحة والتكبير بلا حواف. التطبيق لا يصغّر المستند ليلائم الورق. راجع جودة الصورة والاتجاه والحواف في المعاينة.',
+    'اطبع بالحجم الفعلي 100% وأوقف ملاءمة الصفحة والتكبير بلا حواف. في وضع الشبكة قد تُصغّر صفحات PDF الكبيرة لتناسب الخانة. راجع جودة الصورة والاتجاه والحواف في المعاينة.',
   'docs.exportPdf': 'تصدير PDF',
   'docs.fillFrame': 'ملء الإطار بالقص',
-  'docs.done': 'تم',
   'docs.diagramA11y': 'رسم توضيحي لاتجاه الدفتر',
   'docs.limit.sourcePages': 'الحد الأقصى ١٠٠ صفحة مصدر.',
-  'docs.limit.pages': 'الحد الأقصى ١٠٠ صفحة.',
   'docs.error.invalidPdf': 'اختر PDF صالحاً ومسموح الطباعة، غير مقفل، حتى ٥٠ ميغابايت و١٠٠ صفحة.',
   'documents.error.invalidDimensions': 'راجع القياسات والهوامش. الحد الأقصى ٢٠٠ مستند بعد التكرار.',
   'documents.error.doesNotFit':
@@ -66,9 +61,6 @@ const ar = {
 
 const en: Record<keyof typeof ar, string> = {
   'docs.intro': 'Images and files are processed on-device and saved automatically in Projects.',
-  'docs.projectName': 'Project name',
-  'docs.saved': 'Saved in Projects',
-  'docs.saveNow': 'Save now',
   'docs.section.size': 'Size and arrangement',
   'docs.template': 'Template',
   'docs.customWidth': 'Width in mm',
@@ -104,13 +96,11 @@ const en: Record<keyof typeof ar, string> = {
   'docs.preview.empty': 'Add an image or PDF to see the preview.',
   'docs.preview.page': 'Page {n} of {total}',
   'docs.preview.guide':
-    'Print at Actual Size / 100%. Disable fit-to-page and borderless enlargement. Documents are never silently reduced. Review image quality, orientation and edges in the preview.',
+    'Print at Actual Size / 100%. Disable fit-to-page and borderless enlargement. In grid mode, large PDF pages may be reduced to fit their slots. Review image quality, orientation and edges in the preview.',
   'docs.exportPdf': 'Export PDF',
   'docs.fillFrame': 'Fill frame by cropping',
-  'docs.done': 'Done',
   'docs.diagramA11y': 'Booklet orientation diagram',
   'docs.limit.sourcePages': 'At most 100 source pages.',
-  'docs.limit.pages': 'At most 100 pages.',
   'docs.error.invalidPdf': 'Use an unlocked, printable PDF, up to 50 MB and 100 pages.',
   'documents.error.invalidDimensions':
     'Check dimensions and margins. At most 200 documents after copies.',

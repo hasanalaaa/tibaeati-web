@@ -1,7 +1,7 @@
 import { CANVAS_PIXEL_BUDGET } from './budget';
 import type { ImageFit } from '@/domain/calibration/sheetPrimitives';
 import {
-  MAXIMUM_EXPORTED_IMAGE_DPI,
+  FIXED_PDF_IMAGE_DPI,
   MAXIMUM_RASTER_PIXEL_COUNT,
   PREVIEW_BASE_DPI,
   PREVIEW_MAX_DPI,
@@ -164,9 +164,13 @@ export function canvasGeometry(
   };
 }
 
-/** ImageExportService.effectiveDPI: Swift's 48 MP page budget (the web adds `CANVAS_PIXEL_BUDGET`). */
+/**
+ * ImageExportService.effectiveDPI: Swift's 48 MP page budget (the web adds `CANVAS_PIXEL_BUDGET`).
+ * Page images stay at 600 at most even when the PDF asks for 1200: a whole page that fine cannot
+ * fit one phone canvas.
+ */
 export function effectiveExportDPI(pageSize: Size, requestedDPI: number): number {
-  const requested = Math.min(Math.max(requestedDPI, 72), MAXIMUM_EXPORTED_IMAGE_DPI);
+  const requested = Math.min(Math.max(requestedDPI, 72), FIXED_PDF_IMAGE_DPI);
   const pageArea = Math.max(pageSize.width * pageSize.height, 1);
   const budgetDPI = Math.sqrt(MAXIMUM_RASTER_PIXEL_COUNT / pageArea) * 72;
   return Math.min(requested, budgetDPI);
@@ -191,4 +195,23 @@ export function recommendedPreviewDPI(
       24_000_000 / (Math.max(pageSize.width * pageSize.height, 1) * Math.max(pageCount, 1)),
     ) * 72;
   return Math.min(preferred, budget);
+}
+
+/** Source pixels per inch where `image` lands in `slot` under `fit`; undefined if it lands nowhere. */
+export function nativeArtworkDpi(fit: ImageFit, image: Size, slot: Size): number | undefined {
+  const { drawRect } = contentPlacement(fit, image, slot);
+  if (!(drawRect.width > 0 && drawRect.height > 0)) return undefined;
+  return 72 * Math.max(image.width / drawRect.width, image.height / drawRect.height);
+}
+
+/**
+ * The dpi a slot's artwork is rendered at. Up to 600 it is exactly what was asked (as in 1.9.3).
+ * Above that, never finer than the artwork's own pixels: 1200 dpi from a 300 dpi photo only makes
+ * the file four times bigger with no added detail.
+ */
+export function artworkDpi(requested: number, nativeDpi: number | undefined): number {
+  if (requested <= FIXED_PDF_IMAGE_DPI || nativeDpi === undefined || !(nativeDpi > 0)) {
+    return requested;
+  }
+  return Math.min(requested, Math.max(FIXED_PDF_IMAGE_DPI, Math.ceil(nativeDpi)));
 }

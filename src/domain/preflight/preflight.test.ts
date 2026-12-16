@@ -110,6 +110,15 @@ describe('PreflightRuleTests', () => {
     expect(preflightHeadline(healthy)).toEqual({ key: 'preflight.headline.warnings' });
   });
 
+  it('C6: with no measured margins, warns when a back card runs past the sheet edge', () => {
+    const cards = [0, 1, 2, 3].map((o) => sideCard('unified', o, `f${o}.jpg`, `b${o}.jpg`));
+    const base = applyMarginPreset(defaultProjectSettings(), 'balanced');
+    expect(ids(inspect(makeProject('unifiedOnly', cards, base))).has('off-sheet')).toBe(false);
+    // The worst calibration the app allows: +15 mm and +3 % on the back.
+    const pushed = { ...base, backOffsetXMM: 15, backScaleX: 1.03, backScaleY: 1.03 };
+    expect(ids(inspect(makeProject('unifiedOnly', cards, pushed))).has('off-sheet')).toBe(true);
+  });
+
   it("warns when a card reaches into the printer's measured unprintable margin (PRN-AREA)", () => {
     const cards = [0, 1, 2, 3].map((o) => sideCard('unified', o, `f${o}.jpg`, `b${o}.jpg`));
     const settings = applyMarginPreset(defaultProjectSettings(), 'balanced');
@@ -131,6 +140,28 @@ describe('PreflightRuleTests', () => {
     );
     expect(run(firstCardLeftMM - 0.5)).toBe(false);
     expect(run(firstCardLeftMM + 0.5)).toBe(true);
+  });
+
+  it('N2: at 1200 dpi, 600 dpi artwork is not called low resolution', () => {
+    // ID-1 at 600 dpi: 2022 × 1275 pixels.
+    const at600 = new Map<string, ImageFacts>([
+      ['a.png', { pixelWidth: 2022, pixelHeight: 1275, lowGrade: false }],
+      ['b.png', { pixelWidth: 1011, pixelHeight: 638, lowGrade: false }],
+    ]);
+    const at = (exportDPI: number, file: string) => {
+      const project = makeProject('unifiedOnly', [card('unified', 0, file, file)], {
+        ...defaultProjectSettings(),
+        exportDPI,
+      });
+      return ids(inspectPreflight(project, { images: at600, now: new Date(0) })).has(
+        'low-resolution',
+      );
+    };
+    expect(at(1200, 'a.png')).toBe(false);
+    expect(at(600, 'a.png')).toBe(false);
+    // 300 dpi artwork is still flagged when 600 or more is asked for.
+    expect(at(1200, 'b.png')).toBe(true);
+    expect(at(300, 'b.png')).toBe(false);
   });
 });
 

@@ -56,9 +56,9 @@ export function createAutosaver<T>(
 /** Flushes when the page is hidden or being closed, the last moments a save can still run. */
 export function flushOnPageHide(autosaver: Autosaver<never> | Autosaver<unknown>): () => void {
   const onVisibility = (): void => {
-    if (document.visibilityState === 'hidden') void autosaver.flush();
+    if (document.visibilityState === 'hidden') void autosaver.flush().catch(() => undefined);
   };
-  const onPageHide = (): void => void autosaver.flush();
+  const onPageHide = (): void => void autosaver.flush().catch(() => undefined);
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', onPageHide);
   return () => {

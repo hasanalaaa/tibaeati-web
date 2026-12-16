@@ -200,3 +200,28 @@ describe('overlay plan (web)', () => {
     expect(fit.lines).toEqual([`ID ${'x'.repeat(8)}`, 'x'.repeat(11), 'x'.repeat(11)]);
   });
 });
+
+describe('QA-E1 long QR payloads', () => {
+  const batch = (bio: string) =>
+    makeBatchProject({
+      name: 'qr',
+      kind: 'unified',
+      frontArt: 'a.jpg',
+      table: parse(`name,bio\nعلي,${bio}\n`),
+      templates: { qr: '{qr:{bio}}' },
+      now: new Date(0),
+      newId,
+    });
+
+  it('refuses a row whose QR would be too dense to draw, naming the row', () => {
+    // 100 Arabic letters (200 UTF-8 bytes) fit an ID-1 card; 150 (300 bytes) do not.
+    expect(batch('م'.repeat(100)).cards).toHaveLength(1);
+    expect(() => batch('م'.repeat(150))).toThrow(
+      expect.objectContaining({ failure: { kind: 'qrTooLong', row: 1 } }),
+    );
+  });
+
+  it('returns no matrix, instead of throwing, past the largest QR', () => {
+    expect(qrMatrix('a'.repeat(2400))).toBeUndefined();
+  });
+});

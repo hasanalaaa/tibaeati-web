@@ -79,6 +79,18 @@ describe('projectRepo', () => {
     expect(back.name).toBe('two');
   });
 
+  it('B4: a restore whose write fails keeps the snapshot and the current record', async () => {
+    const s = setup();
+    const v1 = await s.projects.save(projectWith([], 'one'));
+    const v2 = await s.projects.save({ ...v1, name: 'two' });
+    const put = vi.spyOn(s.db.projects, 'put').mockRejectedValueOnce(new Error('quota'));
+    await expect(s.projects.restorePreviousVersion(v1.id)).rejects.toThrow('quota');
+    put.mockRestore();
+    expect(await s.db.projectVersions.where('projectId').equals(v1.id).count()).toBe(1);
+    expect(await s.projects.get(v1.id)).toEqual(v2);
+    expect((await s.projects.restorePreviousVersion(v1.id)).name).toBe('one');
+  });
+
   it('keeps only the last 5 versions', async () => {
     const s = setup();
     let p = await s.projects.save(projectWith([], 'v0'));
@@ -230,6 +242,72 @@ describe('backup', () => {
     expect((await s.printers.current()).nickname).toBe('Office');
   });
 
+  it('DATA-Q: a replace restore keeps quarantined records, their history and their files', async () => {
+    const { s } = await seeded();
+    const zip = await backupOf(s).exportAll();
+    const theirFile = await s.blobs.put(jpeg(32), { mimeType: 'image/jpeg' });
+    const future = {
+      id: '33333333-3333-4333-8333-333333333333',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      mode: 'unifiedOnly',
+      schemaVersion: 99,
+      cards: [{ frontImageFileName: theirFile }],
+    };
+    await s.db.projects.put(future);
+    await s.db.projectVersions.add({ projectId: future.id, savedAt: 'x', record: future });
+    const result = await backupOf(s).importAll(zip, { mode: 'replace' });
+    expect(result.projects).toBe(1);
+    expect(await s.db.projects.get(future.id)).toEqual(future);
+    expect(await s.db.projectVersions.where('projectId').equals(future.id).count()).toBe(1);
+    expect(await s.blobs.has(theirFile)).toBe(true);
+  });
+
+  it('DATA-Q: a merge restore never overwrites an unreadable local record with the same id', async () => {
+    const { s, id } = await seeded();
+    const zip = await backupOf(s).exportAll();
+    const broken = {
+      id,
+      updatedAt: '2030-01-01T00:00:00.000Z',
+      mode: 'unifiedOnly',
+      schemaVersion: 99,
+    };
+    await s.db.projects.put(broken);
+    const result = await backupOf(s).importAll(zip, { mode: 'merge' });
+    expect(result).toMatchObject({ projects: 0, keptUnreadable: 1 });
+    expect(await s.db.projects.get(id)).toEqual(broken);
+  });
+
+  it('DATA-B: exporting alone does not count as a backup; markBackedUp does', async () => {
+    const { s } = await seeded();
+    await backupOf(s).exportAll();
+    expect(await backupOf(s).lastBackupAt()).toBeUndefined();
+    await backupOf(s).markBackedUp();
+    expect(await backupOf(s).lastBackupAt()).toMatch(/^2026-/);
+  });
+
+  it('DATA-Z: one stored file over its own cap is refused while streaming', async () => {
+    const s = setup();
+    const huge = new Uint8Array(MAX_IMAGE_BYTES + 1);
+    const zip = zipSync({
+      'manifest.json': strToU8(
+        JSON.stringify({
+          format: 'tibaeati-backup',
+          version: 1,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          appVersion: 't',
+          scope: 'all',
+        }),
+      ),
+      'projects.json': strToU8('[]'),
+      'kv.json': strToU8('[]'),
+      'blobs/00000000-0000-4000-8000-000000000001.jpg': [huge, { level: 6 }],
+    });
+    expect(zip.byteLength).toBeLessThan(1_000_000);
+    expect(
+      await codeOf(backupOf(s).importAll(new Blob([zip.slice().buffer]), { mode: 'merge' })),
+    ).toBe('invalidBackup');
+  });
+
   it('never carries the app lock in a backup, and a restore keeps the device lock', async () => {
     const { s } = await seeded();
     await s.settings.update((x) => ({
@@ -276,6 +354,41 @@ describe('backup', () => {
     expect(result.projects).toBe(0);
     expect((await s.projects.get(id))?.name).toBe('Local newer');
     expect(await s.projects.get(other.id)).toBeDefined();
+  });
+
+  it('B5: counts projects whose files are missing on export and import, and still imports them', async () => {
+    const { s } = await seeded();
+    let none: number | undefined;
+    await backupOf(s).exportAll({ onMissing: (n) => (none = n) });
+    expect(none).toBeUndefined();
+    const gone = await s.blobs.put(jpeg(16), { mimeType: 'image/jpeg' });
+    const broken = await s.projects.save(projectWith([gone], 'Broken'));
+    await s.db.blobs.delete(gone);
+    let missing: number | undefined;
+    const zip = await backupOf(s).exportAll({ onMissing: (n) => (missing = n) });
+    expect(missing).toBe(1);
+    const result = await backupOf(s).importAll(zip, { mode: 'replace' });
+    expect(result).toEqual({ projects: 2, blobs: 1, missingFiles: 1 });
+    expect((await s.projects.get(broken.id))?.name).toBe('Broken');
+  });
+
+  it('B5: a merge counts a file already on this device as present', async () => {
+    const { s } = await seeded();
+    const gone = await s.blobs.put(jpeg(16), { mimeType: 'image/jpeg' });
+    const broken = await s.projects.save(projectWith([gone], 'Broken'));
+    const row = await s.db.blobs.get(gone);
+    if (!row) throw new Error('missing');
+    await s.db.blobs.delete(gone);
+    const zip = await backupOf(s).exportAll();
+    await s.db.projects.delete(broken.id);
+    expect(await backupOf(s).importAll(zip, { mode: 'merge' })).toEqual({
+      projects: 1,
+      blobs: 1,
+      missingFiles: 1,
+    });
+    await s.db.projects.delete(broken.id);
+    await s.db.blobs.put(row);
+    expect(await backupOf(s).importAll(zip, { mode: 'merge' })).toEqual({ projects: 1, blobs: 1 });
   });
 
   it('exports and imports a single project as a copy when the id exists', async () => {

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useI18n } from '@/app/i18n';
 import { recentErrors } from '@/services/diag';
-import { CANVAS_PIXEL_BUDGET } from '@/services/image';
+// QA-U6: the barrel would pull the export renderer and QR code into the first download.
+import { CANVAS_PIXEL_BUDGET } from '@/services/image/budget';
 import { isInstalledApp, storage, storageStatus } from '@/services/storage';
 import { Button, useToast } from '@/ui';
 import { diagnosticReport } from './diagnosticReport';

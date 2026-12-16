@@ -1,3 +1,5 @@
+import { DomainError } from '@/domain/errors';
+import { markBusy } from '@/services/busy';
 import type { TibaeatiDb } from './db';
 
 /** kv row with `{ [fileName]: ISO time first seen unreferenced }`. Device-local, never backed up. */
@@ -9,6 +11,13 @@ export const EDITOR_LOCK = 'tibaeati-editor';
 
 /** Same shape as `isSafeBlobFileName`, unanchored, to find names inside record JSON. */
 const MENTIONED_NAME = /[A-Za-z0-9][A-Za-z0-9_-]{0,119}\.(?:jpg|png|webp|heic|pdf)/g;
+
+/** Every stored-file name a record mentions anywhere, readable or not. */
+export function mentionedBlobNames(raw: unknown): Set<string> {
+  const names = new Set<string>();
+  for (const match of JSON.stringify(raw).matchAll(MENTIONED_NAME)) names.add(match[0]);
+  return names;
+}
 
 export interface SweepResult {
   readonly marked: number;
@@ -71,4 +80,35 @@ export async function sweepWhenIdle(
   return locks.request(EDITOR_LOCK, { mode: 'exclusive', ifAvailable: true }, (lock) =>
     lock ? gc.sweep() : undefined,
   );
+}
+
+/**
+ * QA review: work that writes files before the records that use them (a backup restore) holds the
+ * editor lock too, so a sweep in another tab never sees those files as unused in between.
+ */
+export async function withEditorLock<T>(work: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  if (!locks) return work();
+  return locks.request(EDITOR_LOCK, { mode: 'shared' }, work);
+}
+
+// Destructive storage changes must not remove images held by an editor, backup or GC.
+// Fail immediately rather than holding a queued request behind a long-lived tab.
+let exclusive = false;
+export async function withExclusiveStorage<T>(work: () => Promise<T>): Promise<T> {
+  const busy = () => new DomainError({ code: 'storageBusy' });
+  if (exclusive) throw busy();
+  exclusive = true;
+  const release = markBusy();
+  try {
+    const locks = (globalThis.navigator as Partial<Navigator> | undefined)?.locks;
+    if (!locks) return await work();
+    return await locks.request(EDITOR_LOCK, { mode: 'exclusive', ifAvailable: true }, (lock) => {
+      if (!lock) throw busy();
+      return work();
+    });
+  } finally {
+    exclusive = false;
+    release();
+  }
 }

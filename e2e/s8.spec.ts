@@ -10,7 +10,7 @@ test.describe('@s8 CSV batch', () => {
       mimeType: 'text/csv',
       buffer: Buffer.from('name,id\nأحمد,ID-1\nزينب,ID-2\nعلي,ID-3\n', 'utf8'),
     });
-    await expect(sheet.getByText('تم قراءة 3 صفوف × 2 أعمدة بنجاح.')).toBeVisible();
+    await expect(sheet.getByText('تمت قراءة الملف: الصفوف 3 × الأعمدة 2.')).toBeVisible();
     await sheet.getByLabel('نص الوجه المتغير (اختياري)').fill('{name} · {seq:0004}');
     await sheet.getByLabel('رمز QR (اختياري)').fill('{qr:{name}|{id}}');
     await sheet
@@ -36,11 +36,11 @@ test.describe('@s8 CSV batch', () => {
     const sheet = page.getByRole('dialog');
     await sheet.getByLabel(/الصق الصفوف من Excel/).fill('name\tid\nAli, Hasan\t7\n\t8\nZainab\t9');
     await sheet.getByRole('button', { name: 'استخدم الصفوف الملصوقة' }).click();
-    await expect(sheet.getByText('تم قراءة 3 صفوف × 2 أعمدة بنجاح.')).toBeVisible();
+    await expect(sheet.getByText('تمت قراءة الملف: الصفوف 3 × الأعمدة 2.')).toBeVisible();
     await sheet.getByLabel('نص الوجه المتغير (اختياري)').fill('{name} · {id}');
     await expect(sheet.getByText('Ali, Hasan · 7')).toBeVisible();
     await sheet.getByLabel('معاينة الصف رقم').fill('3');
     await expect(sheet.getByText('Zainab · 9')).toBeVisible();
-    await expect(sheet.getByText(/1 صف فيها حقل مستخدم فارغ \(الصفوف 2\)/)).toBeVisible();
+    await expect(sheet.getByText(/في 1 من الصفوف حقل مستخدَم فارغ \(الصفوف: 2\)/)).toBeVisible();
   });
 });

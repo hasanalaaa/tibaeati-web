@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 import {
   DEFAULT_PRINTER_PROFILE_ID,
   PRINTER_PROFILES,

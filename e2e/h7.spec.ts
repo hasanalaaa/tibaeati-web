@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib';
 import { expect, imageFile, openApp, test } from './fixtures';
 
 interface Hook {
@@ -54,4 +55,31 @@ test.describe('@h7 import limits', () => {
     });
     expect(count).toBe(0);
   });
+});
+
+test('bulk import reports the limit even when the first 60 include duplicates', async ({
+  page,
+}) => {
+  await openApp(page, '/mode/unifiedOnly');
+  const file = await imageFile(page, '#1c898f', 120, 80);
+  await page
+    .locator('input[type=file][multiple]')
+    .first()
+    .setInputFiles(Array.from({ length: 61 }, (_, i) => ({ ...file, name: String(i) + '.png' })));
+  await expect(page.getByText(/حد الاستيراد 60/)).toBeVisible();
+});
+
+test('bulk import reports when one PDF exceeds the image limit', async ({ page }) => {
+  await openApp(page, '/mode/unifiedOnly');
+  const pdf = await PDFDocument.create();
+  for (let i = 0; i < 61; i++) pdf.addPage([12, 8]);
+  await page
+    .locator('input[type=file][multiple]')
+    .first()
+    .setInputFiles({
+      name: 'pages.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(await pdf.save()),
+    });
+  await expect(page.getByText(/حد الاستيراد 60/)).toBeVisible({ timeout: 15000 });
 });

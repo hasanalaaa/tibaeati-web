@@ -131,6 +131,8 @@ export const en: Record<keyof typeof ar, string> = {
   'appError.invalidProject': 'The project is invalid: {reason}',
   'appError.noPrintableCards': 'There are no cards with printable images.',
   'appError.storageUnavailable': 'The app storage location is unavailable.',
+  'appError.storageBusy':
+    'Close open editors in other tabs and wait for storage operations to finish, then retry.',
   'appError.storageFull':
     'This device’s storage for the app is full. Delete projects you no longer need, and see Settings → Storage.',
   'appError.readFailed': 'Could not read {fileName}.',
@@ -191,6 +193,9 @@ export const en: Record<keyof typeof ar, string> = {
   'preflight.printableArea.title': 'Cards outside the printable area',
   'preflight.printableArea.detail':
     "{count} side(s) reach into the margin your printer can't print; widen the project margins or re-measure.",
+  'preflight.offSheet.title': 'Cards past the edge of the paper',
+  'preflight.offSheet.detail':
+    '{count} sides run past the edge of the sheet, usually from the back offset or scale in the calibration; check the calibration or widen the margins.',
   'preflight.aspectMismatch.title': "Image shape doesn't match the card",
   'preflight.aspectMismatch.detail':
     '{count} side(s) differ from the card shape by more than 3 %; part of the image will be cropped.',
@@ -213,6 +218,10 @@ export const en: Record<keyof typeof ar, string> = {
   'project.untitled': 'Untitled Project',
   'appError.fileTooLarge': 'The file is larger than the allowed limit.',
   'appError.unsupportedFileType': 'The file type is not supported, or the file is empty.',
+  'appError.scanPdfImageUnsupported':
+    'The scan inside this PDF is too large to read safely in this form. Save the scan as a PNG or JPEG from the scanner app and try that.',
+  'appError.exportTooLarge':
+    'The file grew too large for this device at 1200 DPI. Choose 600 DPI in the export options and export again, or export fewer cards.',
   'appError.invalidBackup': 'The backup file is invalid or damaged. No data was changed.',
   'appError.passphraseRequired': 'This backup is encrypted. Enter its passphrase.',
   'appError.wrongPassphrase': 'Wrong passphrase, or the file is damaged. No data was changed.',
@@ -291,7 +300,17 @@ export const en: Record<keyof typeof ar, string> = {
   'settings.backup.body':
     'One file with all your projects, their images and printer settings. Keep it off this device.',
   'settings.backup.export': 'Export all data',
+  'settings.backup.working': 'Processing backup…',
   'settings.backup.exported': 'Backup file is ready.',
+  'settings.backup.missingFiles':
+    'Note: {count} projects lack an image that is neither in the backup nor on this device.',
+  'settings.backup.keptUnreadable':
+    '{count} projects stored here were not replaced because this app cannot read them; they were kept as they are.',
+  'settings.backup.tapToSave': 'The backup is ready. Tap “Save backup now” to keep it.',
+  'settings.backup.saveNow': 'Save backup now',
+  'settings.backup.opened':
+    'Save the file from the new window. The app cannot confirm that it was saved.',
+  'settings.backup.notSaved': 'The backup was not saved.',
   'settings.backup.import': 'Import a backup',
   'settings.backup.mode': 'When importing',
   'settings.backup.mode.merge': 'Merge with current data (newer wins)',

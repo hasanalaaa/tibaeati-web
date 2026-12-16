@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 import { randomId, type NewId } from '../ids';
 import { MODE_IDS, type ProjectMode } from '../modes';
 import { CardEntrySchema, type CardEntry } from './cardEntry';

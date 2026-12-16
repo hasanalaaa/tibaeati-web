@@ -12,7 +12,9 @@ export type BatchFieldFailure =
   /** Template referenced `{x}` but no column named "x" exists. */
   | { readonly kind: 'unknownColumn'; readonly name: string }
   /** Structurally broken template (e.g. nested braces). */
-  | { readonly kind: 'invalidTemplate'; readonly reason: string };
+  | { readonly kind: 'invalidTemplate'; readonly reason: string }
+  /** QA-E1: the row's QR payload is too long to draw on the card (1-based row). */
+  | { readonly kind: 'qrTooLong'; readonly row: number };
 
 export class BatchFieldError extends Error {
   readonly failure: BatchFieldFailure;

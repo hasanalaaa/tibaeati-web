@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 import {
   DEFAULT_BLEED_MM,
   DEFAULT_GAP_MM,

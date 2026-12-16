@@ -31,3 +31,11 @@ describe('busy handshake', () => {
     expect(here.isBusyHere()).toBe(false);
   });
 });
+
+it('blocks updates when a task begins during the broadcast window', async () => {
+  const here = await tab();
+  const pending = here.anyTabBusy();
+  const release = here.markBusy();
+  expect(await pending).toBe(true);
+  release();
+});

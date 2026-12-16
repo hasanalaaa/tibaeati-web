@@ -18,6 +18,10 @@ export const MAX_PDF_BYTES = 50 * 1_024 * 1_024;
 const maxBytes = (extension: BlobExtension): number =>
   extension === 'pdf' ? MAX_PDF_BYTES : MAX_IMAGE_BYTES;
 
+/** The size cap for a stored file, by its name's extension. */
+export const maxBytesFor = (fileName: string): number =>
+  fileName.toLowerCase().endsWith('.pdf') ? MAX_PDF_BYTES : MAX_IMAGE_BYTES;
+
 export interface BlobStoreDeps {
   readonly newId?: NewId;
   readonly now?: () => Date;

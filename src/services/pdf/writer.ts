@@ -40,12 +40,15 @@ import type {
   TextContent,
   TextWeight,
 } from '@/domain/calibration/sheetPrimitives';
+import { FIXED_PDF_IMAGE_DPI, PDF_IMAGE_BYTE_BUDGET } from '@/domain/constants';
 import { DomainError } from '@/domain/errors';
 import { hasColorWork, type PrintColor } from '@/domain/printers/printColor';
 import type { Rect, Size } from '@/domain/geometry';
 import { probeImageBytes, type ProbedImage } from '../image/decode';
+import { artworkDpi, nativeArtworkDpi } from '../image/placement';
 import { renderImageContent, renderRaster, textToPng } from '../image/render';
 import type { JobOptions } from '../image/render';
+import { boundedPageCount, MAX_IMPORTED_PDF_PAGES } from './importPdf';
 import { imageMatrix, pdfPageMatrix, toPdfPoint, toPdfRect, type Matrix } from './coords';
 
 export interface ExportDeps {
@@ -119,16 +122,49 @@ export async function savePdf(doc: PDFDocument): Promise<Blob> {
 export async function loadSourcePdf(deps: ExportDeps, fileName: string): Promise<PDFDocument> {
   const blob = await deps.loadBlob(fileName);
   if (!blob) throw new DomainError({ code: 'readFailed', fileName });
+  let doc: PDFDocument;
   try {
-    return await PDFDocument.load(await bytesOf(blob), { updateMetadata: false });
+    doc = await PDFDocument.load(await bytesOf(blob), { updateMetadata: false });
   } catch {
     throw new DomainError({ code: 'readFailed', fileName });
+  }
+  // QA-S3/S4: a file restored from a backup never went through `validatePdf`.
+  try {
+    if (boundedPageCount(doc, MAX_IMPORTED_PDF_PAGES) > MAX_IMPORTED_PDF_PAGES) throw new Error();
+  } catch {
+    throw new DomainError({ code: 'readFailed', fileName });
+  }
+  flattenForm(doc);
+  return doc;
+}
+
+/**
+ * QA-D1: filled form fields live in widget annotations, which `embedPages` does not copy, so a
+ * filled-in form printed blank. Draw them into the page first. Fields whose appearance cannot be
+ * rebuilt (e.g. Arabic text in a Helvetica field) keep the appearance the filling app saved.
+ */
+function flattenForm(doc: PDFDocument): void {
+  try {
+    if (doc.getForm().getFields().length === 0) return;
+  } catch {
+    return;
+  }
+  try {
+    doc.getForm().flatten();
+  } catch {
+    try {
+      doc.getForm().flatten({ updateFieldAppearances: false });
+    } catch {
+      // A broken form: print what the page itself holds, as before.
+    }
   }
 }
 
 /** Shared resources for one export: each artwork, font and source page is embedded once. */
 export class PdfWriter {
   private readonly images = new Map<string, PDFRef>();
+  /** Bytes of image data embedded so far (see `countImageBytes`). */
+  private imageBytes = 0;
   private readonly embeddedPages = new Map<string, PDFRef>();
   private readonly fonts = new Map<TextWeight, PDFFont>();
   private readonly texts = new Map<string, { ref: PDFRef; width: number; height: number }>();
@@ -241,26 +277,56 @@ export class PdfWriter {
     const probed = probeImageBytes(await bytesOf(blob.slice(0, PROBE_HEAD_BYTES)));
     if (probed && !hasColorWork(this.deps.color) && passesThrough(probed, rect, fit)) {
       // EXP-2: unchanged JPEG artwork keeps its own bytes; a second lossy encode only loses.
-      const embedded = await this.doc.embedJpg(await bytesOf(blob));
+      const original = await bytesOf(blob);
+      this.countImageBytes(original.byteLength);
+      const embedded = await this.doc.embedJpg(original);
       this.images.set(key, embedded.ref);
       return embedded.ref;
     }
+    const dpi = artworkDpi(
+      this.options.dpi,
+      probed
+        ? nativeArtworkDpi(
+            fit,
+            { width: probed.width, height: probed.height },
+            { width: rect.width, height: rect.height },
+          )
+        : undefined,
+    );
     const rendered = await renderImageContent(
       {
         source: blob,
         fit,
         sizePt: { width: rect.width, height: rect.height },
-        dpi: this.options.dpi,
-        // EXP-2: lossless artwork stays lossless.
-        lossless: probed?.format === 'png',
+        dpi,
+        // EXP-2: lossless artwork stays lossless up to 600 dpi. Above that (QA-P3) pdf-lib would
+        // hold every PNG decoded (~4 B/px, 40 MB per 1200 dpi card) until save; a 0.96 JPEG keeps
+        // only its own bytes and no print shows the difference at that density.
+        lossless: probed?.format === 'png' && dpi <= FIXED_PDF_IMAGE_DPI,
         ...(hasColorWork(this.deps.color) ? { color: this.deps.color } : {}),
       },
       this.jobOptions(),
     );
     const bytes = await bytesOf(rendered.blob);
+    // QA-P3: pdf-lib decodes a PNG at once and keeps the pixels; a JPEG stays as its bytes.
+    this.countImageBytes(
+      isPng(bytes) ? rendered.pixelWidth * rendered.pixelHeight * 4 : bytes.byteLength,
+    );
     const embedded = isPng(bytes) ? await this.doc.embedPng(bytes) : await this.doc.embedJpg(bytes);
     this.images.set(key, embedded.ref);
     return embedded.ref;
+  }
+
+  /**
+   * pdf-lib keeps the whole document in memory (PNGs decoded) and copies it again on save, so a
+   * 1200 dpi export of many large cards can kill a phone tab. Stop with a clear message first; 600
+   * and below are unchanged.
+   */
+  private countImageBytes(bytes: number): void {
+    this.imageBytes += bytes;
+    if (this.options.dpi > FIXED_PDF_IMAGE_DPI && this.imageBytes > PDF_IMAGE_BYTE_BUDGET) {
+      throw new DomainError({ code: 'exportTooLarge' });
+    }
   }
 
   private async embeddedPage(

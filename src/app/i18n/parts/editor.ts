@@ -1,7 +1,5 @@
 /** Card editor (slice S3). Wording from docs/parity/S3-editor.md §5 (Swift ProjectEditorView/ViewModel). */
 const ar = {
-  'common.error': 'خطأ',
-  'common.ok': 'حسناً',
   'editor.subtitle.mixed':
     'أضف بطاقات ID-1 و90 × 60 في مشروع واحد. يُنشأ PDF متسلسل: ID-1 وجه/ظهر أولاً، ثم 90 × 60 وجه/ظهر.',
   'editor.subtitle.default': 'نظّم الصور والهوامش والطباعة بدقة ثم انتقل إلى المعاينة النهائية.',
@@ -28,7 +26,7 @@ const ar = {
   'editor.save.auto': 'يُحفظ تلقائياً بعد إضافة الصور وعند الخروج.',
   'editor.save.saved': 'محفوظ في المشاريع · تُحفظ التعديلات تلقائياً',
   'editor.quickSetup.title': 'قوالب وتجهيز سريع',
-  'editor.preset.desc.compact': 'أسرع وأكثر عدد',
+  'editor.preset.desc.compact': 'أسرع، وعدد بطاقات أكبر',
   'editor.preset.desc.balanced': 'توازن جيد',
   'editor.preset.desc.printSafe': 'أفضل أمان للقص',
   'editor.paper.title': 'حجم الورق',
@@ -38,7 +36,6 @@ const ar = {
   'paper.letter.subtitle': '8.5 × 11 إنش',
   'paper.legal.subtitle': '8.5 × 14 إنش',
   'editor.margins.title': 'الهوامش',
-  'editor.margins.summary': '{top} / {bottom} / {right} / {left} مم',
   'editor.margins.gapSummary': 'التباعد {h} × {v} مم',
   'editor.margin.top': 'أعلى',
   'editor.margin.bottom': 'أسفل',
@@ -65,10 +62,12 @@ const ar = {
   'editor.printShop': 'خيارات المطبعة (متقدم)',
   'editor.export.title': 'خيارات التصدير',
   'editor.export.autoTune': 'ضبط تلقائي حسب الطابعة والورق',
-  'editor.export.applyBest': 'تطبيق أفضل إعدادات تلقائيًا الآن',
+  'editor.export.applyBest': 'تطبيق أفضل إعدادات تلقائياً الآن',
   'editor.export.dpiOption': '{dpi} DPI',
   'editor.export.help':
     'الدقة الحالية {dpi} DPI - {quality}. كلما زادت الدقة زاد حجم الملف ووقت التصدير.',
+  'editor.export.veryHigh':
+    '1200 DPI تفيد مع الصور الممسوحة بدقة 1200. الصورة الأقل دقة تُكتب بدقتها الأصلية دون تكبير. الملف قد يصل إلى 4 أضعاف حجمه عند 600، وصور الصفحات تبقى 600.',
   'editor.cards.title': 'البطاقات',
   'editor.kind.count': 'عدد',
   'editor.bulk.importFronts': 'استيراد أوجه',
@@ -78,8 +77,6 @@ const ar = {
   'editor.bulk.csv': 'استيراد من CSV',
   'editor.generate': 'توليد',
   'editor.generate.subtitle': 'أنشئ المعاينة النهائية مباشرة',
-  'editor.editFront': 'تعديل الوجه',
-  'editor.editBack': 'تعديل الظهر',
   'editor.import.failed': 'تعذر فتح {count} من الصور المحددة.',
   'editor.crop.title': 'قصّ الصورة إلى البطاقة؟',
   'editor.crop.body':
@@ -91,13 +88,15 @@ const ar = {
   'editor.scan.status.card':
     'اضغط إحدى زوايا البطاقة ثم مكانها الصحيح في الصورة، أو اسحبها، أو حرّك الإطار كله بالأسهم.',
   'editor.scan.status.corner': 'الزاوية {c}: اضغط مكانها الصحيح في الصورة، أو حرّكها بالأسهم.',
-  'editor.scan.fitting': 'نسوّي البطاقة على مقاس القالب…',
+  'editor.scan.fitting': 'جارٍ تقويم البطاقة وضبطها على مقاس القالب…',
   'editor.scan.fitted':
     'سُوّيت الصورة على مقاس القالب المختار. للرجوع إلى الصورة الأصلية اضغط تراجع.',
   'editor.scan.failed': 'تعذّرت تسوية البطاقة؛ بقيت الصورة كما التُقطت.',
   'editor.scan.resumeTitle': 'متابعة المسح بالكاميرا',
   'editor.scan.resume': 'أُعيد تحميل الصفحة أثناء فتح الكاميرا، فلم تصل الصورة. التقطها مرة أخرى.',
   'editor.scan.retake': 'التقاط مرة أخرى',
+  'editor.import.limit':
+    'حد الاستيراد {count} صورة أو صفحة في الدفعة الواحدة. أضف الباقي بدفعة أخرى.',
   'editor.import.duplicates': 'تم رفض {count} صورة مكررة أثناء الاستيراد.',
   'editor.cards.max': 'وصل المشروع إلى الحد الأقصى للبطاقات.',
   'editor.preview.failed': 'تعذّر تجهيز المعاينة بسبب فحص ما قبل الطباعة.',
@@ -110,7 +109,6 @@ const ar = {
   'editor.card.duplicate': 'تكرار البطاقة',
   'editor.card.lockedSizeA11y': 'القياس المحمي {size}',
   'picker.ready': 'جاهزة',
-  'picker.readyValue': 'تم',
   'picker.choose': 'اختر صورة',
   'picker.add': 'إضافة صورة',
   'picker.change': 'تغيير الصورة',
@@ -119,9 +117,6 @@ const ar = {
   'picker.remove': 'حذف',
   'picker.scan': 'مسح بالكاميرا',
   'picker.imageReady': 'الصورة جاهزة',
-  'picker.scanUnsupported': 'المسح بالكاميرا غير مدعوم على هذا الجهاز.',
-  'picker.noPage': 'لم يتم التقاط أي صفحة.',
-  'picker.openFailed': 'تعذر فتح الصورة',
   'adjust.title': 'تعديل الصورة',
   'adjust.subtitle': 'حرّك الصورة وكبّرها بدقة مع شبكة ومحاذاة أوضح',
   'adjust.dragHint': 'اسحب الصورة لتغيير موضعها داخل البطاقة',
@@ -132,6 +127,11 @@ const ar = {
   'adjust.showGrid': 'إظهار الشبكة',
   'adjust.showCenter': 'إظهار المركز',
   'adjust.precision': 'محاذاة دقيقة',
+  'adjust.nudge.up': 'تحريك الصورة لأعلى',
+  'adjust.nudge.down': 'تحريك الصورة لأسفل',
+  'adjust.nudge.left': 'تحريك الصورة لليسار',
+  'adjust.nudge.right': 'تحريك الصورة لليمين',
+  'adjust.nudge.centre': 'توسيط الصورة',
   'adjust.offsetValue': 'الإزاحة الحالية: X {x}% / Y {y}%',
   'adjust.enhance': 'تحسين',
   'adjust.smartFit': 'ضبط ذكي',
@@ -145,6 +145,7 @@ const ar = {
   'editor.undo': 'تراجع',
   'editor.redo': 'إعادة',
   'editor.save.error': 'لم يُحفظ. اضغط «حفظ المشروع الآن» لإعادة المحاولة.',
+  'editor.save.conflictCopy': 'تغيّر المشروع في مكان آخر. حفظنا تعديلاتك في نسخة منفصلة.',
   'editor.save.lostOnLeave': 'تعذر حفظ آخر تعديلات المشروع.',
   'editor.adjust.close': 'إغلاق',
   'editor.notFound': 'المشروع غير موجود',
@@ -153,8 +154,6 @@ const ar = {
 } as const;
 
 const en: Record<keyof typeof ar, string> = {
-  'common.error': 'Error',
-  'common.ok': 'OK',
   'editor.subtitle.mixed':
     'Add ID-1 and 90 × 60 cards in one project. The PDF is sequenced ID-1 front/back first, then 90 × 60 front/back.',
   'editor.subtitle.default':
@@ -191,7 +190,6 @@ const en: Record<keyof typeof ar, string> = {
   'paper.letter.subtitle': '8.5 × 11 in',
   'paper.legal.subtitle': '8.5 × 14 in',
   'editor.margins.title': 'Margins',
-  'editor.margins.summary': '{top} / {bottom} / {right} / {left} mm',
   'editor.margins.gapSummary': 'Gap {h} × {v} mm',
   'editor.margin.top': 'Top',
   'editor.margin.bottom': 'Bottom',
@@ -221,7 +219,9 @@ const en: Record<keyof typeof ar, string> = {
   'editor.export.applyBest': 'Apply best settings now',
   'editor.export.dpiOption': '{dpi} DPI',
   'editor.export.help':
-    'Current resolution: {dpi} DPI. Higher quality creates larger files and longer export times.',
+    'Current resolution: {dpi} DPI ({quality}). Higher quality creates larger files and longer export times.',
+  'editor.export.veryHigh':
+    '1200 DPI helps with artwork scanned at 1200. Lower-resolution artwork is written at its own resolution, never enlarged. The file can be up to 4 times its size at 600, and page images stay at 600.',
   'editor.cards.title': 'Cards',
   'editor.kind.count': 'Count',
   'editor.bulk.importFronts': 'Import fronts',
@@ -231,8 +231,6 @@ const en: Record<keyof typeof ar, string> = {
   'editor.bulk.csv': 'Import from CSV',
   'editor.generate': 'Generate',
   'editor.generate.subtitle': 'Generate the final preview instantly',
-  'editor.editFront': 'Edit Front',
-  'editor.editBack': 'Edit Back',
   'editor.import.failed': '{count} selected images could not be opened.',
   'editor.crop.title': 'Crop the picture to the card?',
   'editor.crop.body':
@@ -252,6 +250,8 @@ const en: Record<keyof typeof ar, string> = {
   'editor.scan.resume':
     'The page reloaded while the camera was open, so the photo did not arrive. Take it again.',
   'editor.scan.retake': 'Take again',
+  'editor.import.limit':
+    'Only the first {count} images or pages were processed. Import the rest in another batch.',
   'editor.import.duplicates': '{count} duplicate image(s) were rejected during import.',
   'editor.cards.max': 'This project has reached the maximum card count.',
   'editor.preview.failed': 'The preview could not be prepared because preflight failed.',
@@ -264,7 +264,6 @@ const en: Record<keyof typeof ar, string> = {
   'editor.card.duplicate': 'Duplicate card',
   'editor.card.lockedSizeA11y': 'Locked size {size}',
   'picker.ready': 'Ready',
-  'picker.readyValue': 'OK',
   'picker.choose': 'Choose Image',
   'picker.add': 'Add Image',
   'picker.change': 'Change Image',
@@ -273,9 +272,6 @@ const en: Record<keyof typeof ar, string> = {
   'picker.remove': 'Remove',
   'picker.scan': 'Scan',
   'picker.imageReady': 'Image ready',
-  'picker.scanUnsupported': 'Document scanning is not supported on this device.',
-  'picker.noPage': 'No page was captured.',
-  'picker.openFailed': 'Unable to Open Image',
   'adjust.title': 'Image Adjustment',
   'adjust.subtitle': 'Move and zoom the image precisely with clearer guides and alignment.',
   'adjust.dragHint': 'Drag the image to adjust its position inside the card',
@@ -286,6 +282,11 @@ const en: Record<keyof typeof ar, string> = {
   'adjust.showGrid': 'Show Grid',
   'adjust.showCenter': 'Show Center',
   'adjust.precision': 'Precision Alignment',
+  'adjust.nudge.up': 'Move image up',
+  'adjust.nudge.down': 'Move image down',
+  'adjust.nudge.left': 'Move image left',
+  'adjust.nudge.right': 'Move image right',
+  'adjust.nudge.centre': 'Centre image',
   'adjust.offsetValue': 'Current offset: X {x}% / Y {y}%',
   'adjust.enhance': 'Enhance',
   'adjust.smartFit': 'Smart Fit',
@@ -299,6 +300,8 @@ const en: Record<keyof typeof ar, string> = {
   'editor.undo': 'Undo',
   'editor.redo': 'Redo',
   'editor.save.error': 'Not saved. Press “Save project now” to retry.',
+  'editor.save.conflictCopy':
+    'The project changed elsewhere. Your edits were saved in a separate copy.',
   'editor.save.lostOnLeave': 'The project’s latest changes could not be saved.',
   'editor.adjust.close': 'Close',
   'editor.notFound': 'Project not found',

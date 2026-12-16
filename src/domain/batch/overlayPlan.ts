@@ -1,4 +1,5 @@
-import type { Rect } from '../geometry';
+import type { Rect, Size } from '../geometry';
+import { qrMatrix } from '@/lib/qr';
 import { mmToPoints } from '../units';
 
 /** BatchRenderer plan-key codec: `t:` text and `q:` QR payload joined by U+0001. */
@@ -59,6 +60,14 @@ export function qrPlacement(safe: Rect, modules: number): { rect: Rect; unit: nu
     rect: { x: safe.x + safe.width - side - margin, y: safe.y + margin, width: side, height: side },
     unit,
   };
+}
+
+/** QA-E1: whether `payload` can be drawn as a QR on a card of `card` size (points). */
+export function qrFitsCard(payload: string, card: Size, safeAreaMM: number): boolean {
+  const matrix = qrMatrix(payload);
+  if (!matrix) return false;
+  const safe = overlaySafeRect({ x: 0, y: 0, ...card }, safeAreaMM);
+  return qrPlacement(safe, matrix.length) !== undefined;
 }
 
 /** Bottom bar: 24 % of the safe height, at most 11 mm, full safe width; text 9 pt semibold. */

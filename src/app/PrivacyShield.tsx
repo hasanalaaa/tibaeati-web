@@ -6,6 +6,14 @@ import { Button, TextField } from '@/ui';
 import { useT } from './i18n';
 
 const IDLE_CHECK_MS = 15_000;
+/** Wrong PINs allowed before a wait; each further wrong PIN doubles it, starting here. */
+const FREE_PIN_TRIES = 5;
+const FIRST_PIN_WAIT_MS = 30_000;
+
+/** QA-L2: while covered, shortcuts, paste and drops must not reach the app behind the cover. */
+const BLOCKED_EVENTS = ['keydown', 'paste', 'drop', 'dragover'] as const;
+const isShortcut = (e: Event): boolean =>
+  e instanceof KeyboardEvent && (e.ctrlKey || e.metaKey || e.altKey);
 
 /**
  * PrivacyShieldView: covers the app while locked, and (when "hide in switcher" is on) whenever the
@@ -27,6 +35,9 @@ export function PrivacyShield({
   const [authenticating, setAuthenticating] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const [pin, setPin] = useState('');
+  const failures = useRef(0);
+  const [waitUntil, setWaitUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   // Turning the lock on in this session never locks the user out of it (Swift: unlocked = true).
   if (prevEnabled !== settings.privacyLockEnabled) {
@@ -40,6 +51,10 @@ export function PrivacyShield({
   const lockOn = settings.privacyLockEnabled && hasSecret;
   const locked = lockOn && !unlocked;
   const covered = locked || (settings.privacyHideInSwitcher && hidden);
+  const coveredNow = useRef(covered);
+  useEffect(() => {
+    coveredNow.current = covered;
+  }, [covered]);
   const shieldOn = useRef(false);
   useEffect(() => {
     shieldOn.current = lockOn || settings.privacyHideInSwitcher;
@@ -100,6 +115,48 @@ export function PrivacyShield({
     if (!covered && dialog.open) dialog.close();
   }, [covered]);
 
+  // QA-L2: the dialog keeps focus inside, but events still bubble to window listeners (editor
+  // shortcuts, paste-to-import). Stop them at the dialog; anything aimed elsewhere is cancelled.
+  useEffect(() => {
+    if (!covered) return;
+    const isInside = (e: Event) =>
+      e.target instanceof Node && cover.current?.contains(e.target) === true;
+    // Aimed outside the cover (the page behind it): cancel before any app listener sees it.
+    const outside = (e: Event) => {
+      if (isInside(e)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    // Inside the cover (typing or pasting the PIN): let it happen, but do not let it bubble on.
+    const inside = (e: Event) => {
+      if (e.type === 'keydown' && !isShortcut(e)) return;
+      e.stopPropagation();
+    };
+    const dialog = cover.current;
+    for (const type of BLOCKED_EVENTS) {
+      window.addEventListener(type, outside, { capture: true });
+      dialog?.addEventListener(type, inside);
+    }
+    return () => {
+      for (const type of BLOCKED_EVENTS) {
+        window.removeEventListener(type, outside, { capture: true });
+        dialog?.removeEventListener(type, inside);
+      }
+    };
+  }, [covered]);
+
+  // QA-L5: a countdown for the wait after too many wrong PINs.
+  useEffect(() => {
+    if (waitUntil <= now) return;
+    const timer = window.setTimeout(() => {
+      setNow(Date.now());
+    }, 1_000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [waitUntil, now]);
+  const waitSeconds = Math.max(0, Math.ceil((waitUntil - now) / 1_000));
+
   async function unlockWithDevice(id: string): Promise<void> {
     if (authenticating) return;
     setAuthenticating(true);
@@ -115,26 +172,44 @@ export function PrivacyShield({
   }
 
   async function unlockWithPin(hash: string, salt: string): Promise<void> {
-    if (authenticating) return;
+    if (authenticating || Date.now() < waitUntil) return;
     setAuthenticating(true);
     setError(undefined);
     const ok = await verifyPin(pin, hash, salt).catch(() => false);
     setAuthenticating(false);
     setPin('');
-    if (ok) setUnlocked(true);
-    else setError(t('privacy.pin.wrong'));
+    if (ok) {
+      failures.current = 0;
+      setUnlocked(true);
+      return;
+    }
+    failures.current += 1;
+    const extra = failures.current - FREE_PIN_TRIES;
+    if (extra >= 0) {
+      setWaitUntil(Date.now() + FIRST_PIN_WAIT_MS * 2 ** Math.min(extra, 6));
+      setNow(Date.now());
+    }
+    setError(t('privacy.pin.wrong'));
   }
 
   return (
     <>
-      {children}
+      {/* QA-L1: even if the cover were closed, nothing behind it can be used while covered. */}
+      <div className="contents" inert={covered}>
+        {children}
+      </div>
       <dialog
         ref={cover}
         aria-label={t('app.name')}
+        // QA-L1: Esc and the Android back gesture must not close the lock (Chrome close watchers).
+        {...{ closedby: 'none' }}
         onCancel={(e) => {
           e.preventDefault();
         }}
-        className="m-0 flex h-dvh max-h-none w-screen max-w-none flex-col items-center justify-center gap-4 border-0 bg-bg p-6 text-fg not-open:hidden"
+        onClose={() => {
+          if (coveredNow.current) cover.current?.showModal();
+        }}
+        className="m-0 flex h-dvh max-h-none w-screen max-w-none flex-col items-center justify-center-safe overflow-y-auto gap-4 border-0 bg-bg p-6 text-fg not-open:hidden"
       >
         <svg viewBox="0 0 24 24" className="size-14 text-accent" aria-hidden>
           <path
@@ -170,9 +245,17 @@ export function PrivacyShield({
                   setPin(e.currentTarget.value.replace(/\D/g, ''));
                 }}
               />
-              <Button type="submit" disabled={authenticating || pin.length !== 6}>
+              <Button
+                type="submit"
+                disabled={authenticating || pin.length !== 6 || waitSeconds > 0}
+              >
                 {t('privacy.pin.unlock')}
               </Button>
+              {waitSeconds > 0 ? (
+                <p role="status" className="text-center text-sm text-fg-muted">
+                  {t('privacy.pin.wait', { seconds: waitSeconds })}
+                </p>
+              ) : null}
             </form>
           ) : null
         ) : null}
@@ -180,6 +263,14 @@ export function PrivacyShield({
           <p role="alert" className="text-center text-sm text-warning">
             {error}
           </p>
+        ) : null}
+        {locked && !hidden ? (
+          <details className="max-w-sm text-center text-sm text-fg-muted">
+            <summary className="focus-ring cursor-pointer min-h-11 py-3 font-semibold text-accent">
+              {t('privacy.recovery.title')}
+            </summary>
+            <p>{t('privacy.recovery.help')}</p>
+          </details>
         ) : null}
       </dialog>
     </>

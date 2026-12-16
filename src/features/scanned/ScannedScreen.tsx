@@ -13,6 +13,7 @@ import {
   type RotatedRect,
 } from '@/domain/scan/cards';
 import type { CardKind } from '@/domain/templates';
+import { markBusy } from '@/services/busy';
 import { saveFiles, type ExportFile } from '@/services/print';
 import {
   DEFAULT_ASSUMED_SHORT_SIDE_MM,
@@ -103,10 +104,12 @@ function PageOverview({
   view,
   numbers,
   onEdit,
+  disabled,
 }: {
   view: PageView;
   numbers: ReadonlyMap<string, number>;
   onEdit: () => void;
+  disabled: boolean;
 }) {
   const t = useT();
   const { page } = view;
@@ -118,7 +121,8 @@ function PageOverview({
         type="button"
         aria-label={t('scanned.edit.open', { n: page.index + 1 })}
         onClick={onEdit}
-        className="focus-ring relative block w-full cursor-pointer overflow-hidden rounded-md border border-border bg-white"
+        disabled={disabled}
+        className="focus-ring relative block w-full cursor-pointer disabled:cursor-wait overflow-hidden rounded-md border border-border bg-white"
       >
         <img src={view.url} alt="" className="block w-full" />
         <svg viewBox={`0 0 ${String(w)} ${String(h)}`} className="absolute inset-0 h-full w-full">
@@ -226,11 +230,14 @@ async function cutPage(
   view: PageView,
   keep: (blob: Blob) => string,
   onCard: () => void,
+  live: () => boolean = () => true,
 ): Promise<Piece[]> {
   const { page } = view;
   const k = 1 / page.overviewPxPerMM;
   const pieces: Piece[] = [];
   for (const [j, found] of page.cards.entries()) {
+    // A newer pick or leaving the screen stops the cutting between cards, not only between pages.
+    if (!live()) throw new DOMException('Superseded', 'AbortError');
     onCard();
     const manual = view.manual[j] ?? false;
     const card = await source.extract(page, found.rect, !manual);
@@ -273,6 +280,12 @@ export function ScannedScreen() {
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState<{ files: ExportFile[]; name: string } | undefined>();
   const [editing, setEditing] = useState<number>();
+  const holdUpdate =
+    phase.kind === 'working' ||
+    phase.kind === 'done' ||
+    busy !== undefined ||
+    pending !== undefined;
+  useEffect(() => (holdUpdate ? markBusy() : undefined), [holdUpdate]);
   const urls = useRef<string[]>([]);
   const files = useRef<readonly File[]>([]);
   const run = useRef(0);
@@ -299,6 +312,12 @@ export function ScannedScreen() {
     urls.current.push(url);
     return url;
   };
+  /** Frees previews no longer shown (each holds a full-resolution card in memory). */
+  const forget = (gone: readonly string[]) => {
+    const drop = new Set(gone);
+    for (const url of drop) URL.revokeObjectURL(url);
+    urls.current = urls.current.filter((url) => !drop.has(url));
+  };
 
   async function process(
     picked: readonly File[],
@@ -308,6 +327,12 @@ export function ScannedScreen() {
     files.current = picked;
     const id = (run.current += 1);
     const live = () => run.current === id;
+    // A preview made after this run went stale (new pick, unmount) is freed at once.
+    const keepLive = (blob: Blob) => {
+      const url = keep(blob);
+      if (!live()) forget([url]);
+      return url;
+    };
     revokeAll();
     setTurns(new Map());
     setExcluded(new Set());
@@ -327,16 +352,22 @@ export function ScannedScreen() {
             text: t('scanned.analyzing', { page: i + 1, total: source.pageCount }),
           });
           const page = await source.analyze(i);
-          pages.push({ page, url: keep(page.overview), manual: page.cards.map(() => false) });
+          pages.push({ page, url: keepLive(page.overview), manual: page.cards.map(() => false) });
         }
         const total = pages.reduce((n, p) => n + p.page.cards.length, 0);
         let n = 0;
         for (const view of pages) {
           if (!live()) return;
-          const cut = await cutPage(source, view, keep, () => {
-            n += 1;
-            setPhase({ kind: 'working', text: t('scanned.extracting', { n, total }) });
-          });
+          const cut = await cutPage(
+            source,
+            view,
+            keepLive,
+            () => {
+              n += 1;
+              setPhase({ kind: 'working', text: t('scanned.extracting', { n, total }) });
+            },
+            live,
+          );
           for (const piece of cut) pieces.set(piece.key, piece);
         }
       } finally {
@@ -379,28 +410,51 @@ export function ScannedScreen() {
     const next: PageView = { ...view, page: { ...view.page, cards }, manual };
     const onPage = (key: string) =>
       key.split('+').some((part) => part.startsWith(`${String(index)}-`));
+    // A re-cut belongs to the file it started on: a new pick (or leaving) makes it stale.
+    const id = run.current;
+    const live = () => run.current === id;
     void task(async () => {
       const source = await openScanSource(files.current, result.assumedShortSideMM);
       let cut: Piece[];
       try {
-        cut = await cutPage(source, next, keep, () => undefined);
+        cut = await cutPage(
+          source,
+          next,
+          (blob) => {
+            const url = keep(blob);
+            if (!live()) forget([url]);
+            return url;
+          },
+          () => undefined,
+          live,
+        );
       } finally {
         await source.close();
       }
-      const pieces = new Map([...result.pieces].filter(([key]) => !onPage(key)));
-      for (const piece of cut) pieces.set(piece.key, piece);
+      if (!live()) {
+        forget(cut.map((piece) => piece.url));
+        return;
+      }
+      // The pieces this edit replaces: their previews are no longer shown.
+      forget([...result.pieces].filter(([key]) => onPage(key)).map(([, piece]) => piece.url));
       const without = <T,>(keys: Iterable<T>, test: (key: T) => boolean) =>
         [...keys].filter((key) => !test(key));
       setTurns((prev) => new Map([...without(prev, ([key]) => onPage(key)), ...defaultTurns(cut)]));
       setExcluded((prev) => new Set(without(prev, onPage)));
       setSwapped((prev) => new Set(without(prev, onPage)));
-      setPhase({
-        kind: 'done',
-        result: {
-          ...result,
-          pages: result.pages.map((p, i) => (i === index ? next : p)),
-          pieces,
-        },
+      // From the latest state, so another page's edit is never undone.
+      setPhase((prev) => {
+        if (prev.kind !== 'done') return prev;
+        const pieces = new Map([...prev.result.pieces].filter(([key]) => !onPage(key)));
+        for (const piece of cut) pieces.set(piece.key, piece);
+        return {
+          kind: 'done',
+          result: {
+            ...prev.result,
+            pages: prev.result.pages.map((p, i) => (i === index ? next : p)),
+            pieces,
+          },
+        };
       });
     });
   };
@@ -554,7 +608,7 @@ export function ScannedScreen() {
             accept="application/pdf,.pdf,image/*"
             multiple
             className="sr-only"
-            disabled={phase.kind === 'working'}
+            disabled={phase.kind === 'working' || busy !== undefined}
             onChange={(event) => {
               const files = [...(event.target.files ?? [])];
               event.target.value = '';
@@ -598,6 +652,7 @@ export function ScannedScreen() {
                   label={t('scanned.scale.title')}
                   value={String(result.assumedShortSideMM)}
                   onChange={(value) => {
+                    if (busy !== undefined) return;
                     const side = ASSUMED_SIDES.find((o) => o.value === value)?.mm;
                     if (side !== undefined) void process(files.current, side);
                   }}
@@ -715,6 +770,9 @@ export function ScannedScreen() {
                         <span dir="ltr">
                           {t('scanned.dpi', { dpi: Math.round(first.card.dpi) })}
                         </span>
+                        {first.card.limit === 'source'
+                          ? null
+                          : ` · ${t(`scanned.limit.${first.card.limit}`)}`}
                         {first.manual ? ` · ${t('scanned.manual')}` : null}
                         {result.pages[first.page]?.page.scale === 'assumed'
                           ? ` · ${t('scanned.scale.tag')}`
@@ -781,6 +839,7 @@ export function ScannedScreen() {
                 key={view.page.index}
                 view={view}
                 numbers={numbers}
+                disabled={busy !== undefined}
                 onEdit={() => {
                   setEditing(view.page.index);
                 }}

@@ -1,12 +1,13 @@
 import { Unzip, UnzipInflate, Zip, ZipDeflate, strFromU8, strToU8 } from 'fflate';
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 import { DomainError } from '@/domain/errors';
 import { randomId } from '@/domain/ids';
 import type { NewId } from '@/domain/ids';
 import type { PrintProject } from '@/domain/models/printProject';
 import { isSafeBlobFileName } from './blobFileName';
+import { mentionedBlobNames, withEditorLock, withExclusiveStorage } from './blobGc';
 import { encryptBackup, isEncryptedBackup, unlockBackup } from './backupCrypto';
-import type { BlobStore } from './blobStore';
+import { maxBytesFor, type BlobStore } from './blobStore';
 import type { BlobRow, ProjectRow, TibaeatiDb } from './db';
 import { KV_DOCS, KV_KEYS, parseKvValue } from './kvDoc';
 import type { KvKey } from './kvDoc';
@@ -55,7 +56,17 @@ export interface BackupDeps {
 export interface ImportResult {
   readonly projects: number;
   readonly blobs: number;
+  /** Backup projects not taken because an unreadable local record has the same id. */
+  readonly keptUnreadable?: number;
+  /** Imported projects that reference a file neither the backup nor this device has. */
+  readonly missingFiles?: number;
 }
+
+/** Projects that reference at least one file `has` does not know. */
+const withMissingFiles = (
+  projects: readonly PrintProject[],
+  has: (name: string) => boolean,
+): number => projects.filter((p) => projectFileNames(p).some((name) => !has(name))).length;
 
 interface ParsedArchive {
   readonly scope: 'all' | 'project';
@@ -90,7 +101,7 @@ async function buildArchive(
   scope: 'all' | 'project',
   rows: readonly ProjectRow[],
   kv: readonly { key: string; value: unknown }[],
-  blobNames: ReadonlySet<string> | undefined,
+  blobNames: ReadonlySet<string>,
 ): Promise<Blob> {
   const chunks: Uint8Array[] = [];
   let failure: Error | undefined;
@@ -109,12 +120,12 @@ async function buildArchive(
   jsonEntry(zip, 'projects.json', rows);
   jsonEntry(zip, 'kv.json', kv);
 
-  const names = (await deps.db.blobs.toCollection().primaryKeys()).filter(
-    (name) => blobNames === undefined || blobNames.has(name),
-  );
-  for (const name of names) {
+  for (const name of blobNames) {
     const row = await deps.db.blobs.get(name);
-    if (!row) continue;
+    if (!row) {
+      if (scope === 'all') throw new DomainError({ code: 'readFailed', fileName: name });
+      continue;
+    }
     // Images and PDFs are already compressed: level 0 stores them without wasting CPU.
     const file = new ZipDeflate(`blobs/${name}`, { level: 0 });
     zip.add(file);
@@ -182,7 +193,9 @@ async function scanArchive(
       }
       entryBytes += chunk.length;
       total += chunk.length;
-      if (total > MAX_BACKUP_UNCOMPRESSED_BYTES || (!isBlob && entryBytes > MAX_JSON_ENTRY_BYTES)) {
+      // Per-file caps are checked while streaming, so one huge entry is refused before it is held.
+      const entryCap = isBlob ? maxBytesFor(blobName) : MAX_JSON_ENTRY_BYTES;
+      if (total > MAX_BACKUP_UNCOMPRESSED_BYTES || entryBytes > entryCap) {
         fail();
         entry.terminate();
         return;
@@ -295,6 +308,12 @@ export function createBackup(deps: BackupDeps) {
   async function readAndStoreFiles(
     source: ArchiveSource,
     fits: (archive: ParsedArchive) => boolean,
+    /**
+     * QA-S2: keep a file already stored under the same name. Names are random and stored files
+     * never change, so a local file with that name is already the right one; overwriting it let
+     * an edited archive swap the images of the user's other projects. Only `replace` overwrites.
+     */
+    replacements?: Map<string, string>,
   ): Promise<ParsedArchive> {
     const archive = await scanArchive(source, async (name, blob) => {
       await blobs.restoreRow(name, blob);
@@ -303,6 +322,35 @@ export function createBackup(deps: BackupDeps) {
     let batch: BlobRow[] = [];
     let batchBytes = 0;
     const flush = async (): Promise<void> => {
+      if (batch.length > 0) {
+        const stored = new Set(
+          (
+            await db.blobs
+              .where(':id')
+              .anyOf(batch.map((row) => row.fileName))
+              .primaryKeys()
+          ).map(String),
+        );
+        // Existing files remain untouched until the project transaction commits. Stage only
+        // changed bytes under internal keys that can never be referenced by a project.
+        const fresh: BlobRow[] = [];
+        for (const row of batch) {
+          if (!stored.has(row.fileName)) {
+            fresh.push(row);
+            continue;
+          }
+          if (!replacements) continue;
+          const prior = await db.blobs.get(row.fileName);
+          if (prior?.byteLength === row.byteLength) {
+            const bytes = new Uint8Array(prior.bytes);
+            if (new Uint8Array(row.bytes).every((b, i) => b === bytes[i])) continue;
+          }
+          const staged = ':restore:' + newId();
+          replacements.set(row.fileName, staged);
+          fresh.push({ ...row, fileName: staged });
+        }
+        batch = fresh;
+      }
       if (batch.length > 0) await db.blobs.bulkPut(batch);
       batch = [];
       batchBytes = 0;
@@ -321,21 +369,59 @@ export function createBackup(deps: BackupDeps) {
 
   return {
     /** Everything: readable projects, printers/settings/journal and every stored file. */
-    async exportAll(options: { passphrase?: string } = {}): Promise<Blob> {
-      const kv = (await db.kv.toArray())
-        .filter((row) => row.key in KV_DOCS)
-        .map((row) =>
-          row.key === 'settings' ? { ...row, value: withLockFrom(row.value, undefined) } : row,
+    async exportAll(
+      options: {
+        passphrase?: string;
+        /** Called with the number of exported projects whose files are missing, when any are. */
+        onMissing?: (projects: number) => void;
+      } = {},
+    ): Promise<Blob> {
+      return withEditorLock(async () => {
+        const { kv, rows, stored } = await db.transaction(
+          'r',
+          db.kv,
+          db.projects,
+          db.blobs,
+          async () => {
+            const kv = (await db.kv.toArray())
+              .filter((row) => row.key in KV_DOCS)
+              .map((row) =>
+                row.key === 'settings'
+                  ? { ...row, value: withLockFrom(row.value, undefined) }
+                  : row,
+              );
+            const rows = await readableRows(db);
+            const stored = new Set(
+              (await db.blobs.toCollection().primaryKeys()).filter(isSafeBlobFileName),
+            );
+            return { kv, rows, stored };
+          },
         );
-      const zip = await buildArchive(deps, 'all', await readableRows(db), kv, undefined);
-      const archive =
-        options.passphrase === undefined ? zip : await encryptBackup(zip, options.passphrase);
-      // Device-local (not in KV_DOCS): a restored backup must not claim this device was backed up.
+        if (options.onMissing) {
+          const projects = rows.flatMap((row) => {
+            const parsed = parseProjectRecord(row);
+            return parsed.ok ? [parsed.project] : [];
+          });
+          const missing = withMissingFiles(projects, (name) => stored.has(name));
+          if (missing > 0) options.onMissing(missing);
+        }
+        const zip = await buildArchive(deps, 'all', rows, kv, stored);
+        return options.passphrase === undefined
+          ? zip
+          : await encryptBackup(zip, options.passphrase);
+      });
+    },
+
+    /**
+     * Records that a full backup left the device. Call only once the file was actually saved or
+     * shared: a cancelled share sheet is not a backup. Device-local (not in KV_DOCS): a restored
+     * backup must not claim this device was backed up.
+     */
+    async markBackedUp(): Promise<void> {
       await db.kv.put({
         key: LAST_BACKUP_KEY,
         value: (deps.now ?? (() => new Date()))().toISOString(),
       });
-      return archive;
     },
 
     isEncrypted: isEncryptedBackup,
@@ -351,75 +437,145 @@ export function createBackup(deps: BackupDeps) {
      * documents; `merge` keeps local data and takes an imported project only when it is newer.
      * The whole archive is validated before the first write.
      */
+    // QA review: the editor lock keeps a file sweep from running between the file writes and the
+    // records that use them.
     async importAll(
       file: Blob,
       options: { mode: 'merge' | 'replace'; passphrase?: string },
     ): Promise<ImportResult> {
-      const source = await sourceOf(file, options.passphrase);
-      const archive = await readAndStoreFiles(source, (a) => a.scope === 'all');
-      let imported = 0;
-      await db.transaction('rw', db.projects, db.projectVersions, db.blobs, db.kv, async () => {
-        const deviceSettings = (await db.kv.get('settings'))?.value;
-        if (options.mode === 'replace') {
-          const stale = (await db.blobs.toCollection().primaryKeys()).filter(
-            (name) => !archive.blobNames.has(name),
+      return withExclusiveStorage(async () => {
+        const source = await sourceOf(file, options.passphrase);
+        const replacements = new Map<string, string>();
+        try {
+          const archive = await readAndStoreFiles(
+            source,
+            (a) => a.scope === 'all',
+            options.mode === 'replace' ? replacements : undefined,
           );
-          await Promise.all([
-            db.projects.clear(),
-            db.projectVersions.clear(),
-            db.blobs.bulkDelete(stale),
-            db.kv.bulkDelete(KV_KEYS.flatMap((k) => [k, `${k}.corrupt`])),
-          ]);
-        }
-        for (const project of archive.projects) {
-          const existing = await db.projects.get(project.id);
-          const existingParsed = existing ? parseProjectRecord(existing) : undefined;
-          const keepLocal =
-            options.mode === 'merge' &&
-            existingParsed?.ok === true &&
-            existingParsed.project.updatedAt >= project.updatedAt;
-          if (keepLocal) continue;
-          await db.projects.put(project);
-          imported += 1;
-        }
-        for (const entry of archive.kv) {
-          if (options.mode === 'merge' && (await db.kv.get(entry.key))) continue;
-          await db.kv.put({
-            key: entry.key,
-            value:
-              entry.key === 'settings' ? withLockFrom(entry.value, deviceSettings) : entry.value,
+          let imported = 0;
+          const taken: PrintProject[] = [];
+          let kept = 0;
+          let missing = 0;
+          await db.transaction('rw', db.projects, db.projectVersions, db.blobs, db.kv, async () => {
+            const deviceSettings = (await db.kv.get('settings'))?.value;
+            // A record this app cannot read (corrupt, or from a newer version) is never deleted or
+            // overwritten by a restore: it is not in any backup, so this would be its only copy.
+            const unreadable = (await db.projects.toArray()).filter(
+              (row) => !parseProjectRecord(row).ok,
+            );
+            const unreadableIds = new Set(unreadable.map((row) => row.id));
+            if (options.mode === 'replace') {
+              const keptVersions = (await db.projectVersions.toArray()).filter((v) =>
+                unreadableIds.has(v.projectId),
+              );
+              const keptFiles = new Set(
+                [...unreadable, ...keptVersions].flatMap((row) => [...mentionedBlobNames(row)]),
+              );
+              for (const [name, temp] of replacements) {
+                if (keptFiles.has(name)) continue;
+                const staged = await db.blobs.get(temp);
+                if (!staged) throw invalidBackup();
+                await db.blobs.put({ ...staged, fileName: name });
+              }
+              // A partial archive must not discard the only remaining local image it references.
+              for (const name of archive.projects.flatMap(projectFileNames)) keptFiles.add(name);
+              const stale = (await db.blobs.toCollection().primaryKeys()).filter(
+                (name) => !archive.blobNames.has(name) && !keptFiles.has(name),
+              );
+              const readableIds = (await db.projects.toCollection().primaryKeys()).filter(
+                (id) => !unreadableIds.has(id),
+              );
+              await Promise.all([
+                db.projects.bulkDelete(readableIds),
+                db.projectVersions
+                  .filter((v) => !unreadableIds.has(v.projectId))
+                  .delete()
+                  .then(() => undefined),
+                db.blobs.bulkDelete(stale),
+                db.kv.bulkDelete(
+                  KV_KEYS.filter(
+                    (k) => k !== 'settings' || archive.kv.some((entry) => entry.key === 'settings'),
+                  ).flatMap((k) => [k, `${k}.corrupt`]),
+                ),
+              ]);
+            }
+            for (const project of archive.projects) {
+              if (unreadableIds.has(project.id)) {
+                kept += 1;
+                continue;
+              }
+              const existing = await db.projects.get(project.id);
+              const existingParsed = existing ? parseProjectRecord(existing) : undefined;
+              const keepLocal =
+                options.mode === 'merge' &&
+                existingParsed?.ok === true &&
+                existingParsed.project.updatedAt >= project.updatedAt;
+              if (keepLocal) continue;
+              await db.projects.put(project);
+              imported += 1;
+              taken.push(project);
+            }
+            // A file the backup lacks may already be on this device (merge); it is never refused.
+            const outside = [
+              ...new Set(taken.flatMap(projectFileNames).filter((n) => !archive.blobNames.has(n))),
+            ];
+            const local = new Set(await db.blobs.where('fileName').anyOf(outside).primaryKeys());
+            missing = withMissingFiles(taken, (n) => archive.blobNames.has(n) || local.has(n));
+            for (const entry of archive.kv) {
+              if (options.mode === 'merge' && (await db.kv.get(entry.key))) continue;
+              await db.kv.put({
+                key: entry.key,
+                value:
+                  entry.key === 'settings'
+                    ? withLockFrom(entry.value, deviceSettings)
+                    : entry.value,
+              });
+            }
           });
+          return {
+            projects: imported,
+            blobs: archive.blobNames.size,
+            ...(kept > 0 ? { keptUnreadable: kept } : {}),
+            ...(missing > 0 ? { missingFiles: missing } : {}),
+          };
+        } catch (error) {
+          if (replacements.size)
+            await db.blobs.bulkDelete([...replacements.values()]).catch(() => undefined);
+          throw error;
         }
       });
-      return { projects: imported, blobs: archive.blobNames.size };
     },
 
     /** One project with its files, as a file that can move to another device. */
     async exportProject(id: string): Promise<Blob> {
-      const rows = await readableRows(db, [id]);
-      const row = rows[0];
-      if (!row) throw new DomainError({ code: 'readFailed', fileName: id });
-      const parsed = parseProjectRecord(row);
-      if (!parsed.ok) throw new DomainError({ code: 'corruptProject', fileName: id });
-      const names = new Set(projectFileNames(parsed.project));
-      return buildArchive(deps, 'project', rows, [], names);
+      return withEditorLock(async () => {
+        const rows = await readableRows(db, [id]);
+        const row = rows[0];
+        if (!row) throw new DomainError({ code: 'readFailed', fileName: id });
+        const parsed = parseProjectRecord(row);
+        if (!parsed.ok) throw new DomainError({ code: 'corruptProject', fileName: id });
+        const names = new Set(projectFileNames(parsed.project));
+        return buildArchive(deps, 'project', rows, [], names);
+      });
     },
 
     /** Adds the project to the library. An id that already exists locally gets a fresh id (a copy). */
     async importProject(file: Blob): Promise<string> {
-      const source = await sourceOf(file, undefined);
-      const archive = await readAndStoreFiles(
-        source,
-        (a) => a.scope === 'project' && a.projects.length === 1,
-      );
-      const project = archive.projects[0];
-      if (!project) throw invalidBackup();
-      let finalId = project.id;
-      await db.transaction('rw', db.projects, async () => {
-        if (await db.projects.get(project.id)) finalId = newId();
-        await db.projects.put({ ...project, id: finalId });
+      return withEditorLock(async () => {
+        const source = await sourceOf(file, undefined);
+        const archive = await readAndStoreFiles(
+          source,
+          (a) => a.scope === 'project' && a.projects.length === 1,
+        );
+        const project = archive.projects[0];
+        if (!project) throw invalidBackup();
+        let finalId = project.id;
+        await db.transaction('rw', db.projects, async () => {
+          if (await db.projects.get(project.id)) finalId = newId();
+          await db.projects.put({ ...project, id: finalId });
+        });
+        return finalId;
       });
-      return finalId;
     },
   };
 }

@@ -127,6 +127,8 @@ export const ar = {
   'appError.invalidProject': 'المشروع غير صالح: {reason}',
   'appError.noPrintableCards': 'لا توجد بطاقات تحتوي صوراً قابلة للطباعة.',
   'appError.storageUnavailable': 'تعذر الوصول إلى مساحة تخزين التطبيق.',
+  'appError.storageBusy':
+    'أغلق المحرر في التبويبات الأخرى وانتظر انتهاء عمليات الحفظ، ثم أعد المحاولة.',
   'appError.storageFull':
     'مساحة التخزين على هذا الجهاز ممتلئة. احذف مشاريع لا تحتاجها من المشاريع، وراجع الإعدادات ← التخزين.',
   'appError.readFailed': 'تعذر قراءة الملف {fileName}.',
@@ -184,6 +186,9 @@ export const ar = {
   'preflight.printableArea.title': 'بطاقات خارج مساحة الطباعة',
   'preflight.printableArea.detail':
     'يوجد {count} وجه/ظهر يدخل في الهامش الذي لا تطبعه طابعتك؛ كبّر هوامش المشروع أو صحّح قياس الهوامش.',
+  'preflight.offSheet.title': 'بطاقات تخرج عن حافة الورقة',
+  'preflight.offSheet.detail':
+    'يوجد {count} وجه/ظهر يتجاوز حافة الورقة، غالباً بسبب إزاحة أو تكبير الظهر في المعايرة؛ راجع المعايرة أو كبّر الهوامش.',
   'preflight.aspectMismatch.title': 'شكل الصورة لا يطابق البطاقة',
   'preflight.aspectMismatch.detail':
     'يوجد {count} وجه/ظهر تختلف نسبة أبعاده عن البطاقة بأكثر من 3٪؛ سيُقص جزء من الصورة.',
@@ -206,6 +211,10 @@ export const ar = {
   'project.untitled': 'مشروع بدون اسم',
   'appError.fileTooLarge': 'الملف أكبر من الحد المسموح.',
   'appError.unsupportedFileType': 'نوع الملف غير مدعوم أو الملف فارغ.',
+  'appError.scanPdfImageUnsupported':
+    'صورة المسح داخل هذا الـPDF أكبر من أن تُقرأ بأمان بهذا الشكل. احفظ المسح من برنامج السكانر كصورة PNG أو JPEG وجرّبه.',
+  'appError.exportTooLarge':
+    'صار الملف كبيراً على هذا الجهاز بدقة 1200 DPI. اختر 600 DPI من خيارات التصدير وصدّر مرة أخرى، أو صدّر بطاقات أقل.',
   'appError.invalidBackup': 'ملف النسخة الاحتياطية غير صالح أو تالف. لم يتم تغيير أي بيانات.',
   'appError.passphraseRequired': 'هذه النسخة مشفّرة. أدخل كلمة المرور.',
   'appError.wrongPassphrase': 'كلمة المرور خاطئة أو الملف تالف. لم يتم تغيير أي بيانات.',
@@ -281,7 +290,16 @@ export const ar = {
   'settings.backup.body':
     'ملف واحد يحوي كل مشاريعك وصورها وإعدادات الطابعات. احتفظ به خارج هذا الجهاز.',
   'settings.backup.export': 'تصدير كل البيانات',
+  'settings.backup.working': 'جارٍ معالجة النسخة الاحتياطية…',
   'settings.backup.exported': 'تم تجهيز النسخة الاحتياطية.',
+  'settings.backup.missingFiles':
+    'تنبيه: {count} من المشاريع تنقصها صورة غير موجودة في النسخة ولا على هذا الجهاز.',
+  'settings.backup.keptUnreadable':
+    'لم يُستبدل {count} من المشاريع المحفوظة هنا لأن التطبيق لا يستطيع قراءتها؛ بقيت كما هي.',
+  'settings.backup.tapToSave': 'النسخة جاهزة. اضغط «احفظ النسخة الآن» لحفظها.',
+  'settings.backup.saveNow': 'احفظ النسخة الآن',
+  'settings.backup.opened': 'احفظ الملف من النافذة الجديدة. لا يمكن للتطبيق تأكيد الحفظ.',
+  'settings.backup.notSaved': 'لم تُحفظ النسخة الاحتياطية.',
   'settings.backup.import': 'استيراد نسخة احتياطية',
   'settings.backup.mode': 'عند الاستيراد',
   'settings.backup.mode.merge': 'دمج مع البيانات الحالية (الأحدث يفوز)',

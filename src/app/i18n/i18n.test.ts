@@ -24,6 +24,7 @@ const APP_ERROR_CODES: Record<AppErrorCode, true> = {
   invalidProject: true,
   noPrintableCards: true,
   storageUnavailable: true,
+  storageBusy: true,
   storageFull: true,
   newerVersion: true,
   readFailed: true,
@@ -41,6 +42,8 @@ const APP_ERROR_CODES: Record<AppErrorCode, true> = {
   invalidBackup: true,
   passphraseRequired: true,
   wrongPassphrase: true,
+  scanPdfImageUnsupported: true,
+  exportTooLarge: true,
 };
 const PREFLIGHT_RULES: Record<PreflightRuleKey, true> = {
   missingFiles: true,
@@ -57,6 +60,7 @@ const PREFLIGHT_RULES: Record<PreflightRuleKey, true> = {
   calibrationNeeded: true,
   imageQuality: true,
   printableArea: true,
+  offSheet: true,
   aspectMismatch: true,
   sameImageBothSides: true,
   nearCut: true,

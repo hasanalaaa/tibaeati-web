@@ -6,7 +6,7 @@ const PREVIEW_MAX_PIXELS = 4_000_000;
 /** SEC-2: no single pdf.js step on a user file may run longer than this. */
 export const PDF_STEP_TIMEOUT_MS = 30_000;
 /** SEC-2: an embedded image larger than this (total pixels) is skipped, not decoded. */
-const MAX_PDF_IMAGE_PIXELS = 50_000_000;
+export const MAX_PDF_IMAGE_PIXELS = 50_000_000;
 
 const pdfRefused = () =>
   new DomainError({ code: 'invalidProject', reason: { key: 'docs.error.invalidPdf' } });

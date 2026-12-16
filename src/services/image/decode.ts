@@ -171,7 +171,47 @@ export function probeImageBytes(bytes: Uint8Array): ProbedImage | undefined {
 
 export async function probeImage(blob: Blob): Promise<ProbedImage | undefined> {
   const head = new Uint8Array(await blob.slice(0, PROBE_BYTES).arrayBuffer());
-  return probeImageBytes(head);
+  const probed = probeImageBytes(head);
+  if (probed || blob.size <= PROBE_BYTES || head[0] !== 0xff || head[1] !== 0xd8) return probed;
+  // QA-S4: APP segments padded past the probe window hid a 20000 × 20000 frame, so the image was
+  // decoded at full size (~1.6 GB). Walk the markers through the file to find the frame.
+  return probeJpegFar(blob);
+}
+
+/** Marker headers read at most while walking a JPEG; real files have a few dozen. */
+const MAX_JPEG_MARKERS = 4_096;
+
+async function probeJpegFar(blob: Blob): Promise<ProbedImage | undefined> {
+  const read = async (at: number, length: number) =>
+    new Uint8Array(await blob.slice(at, at + length).arrayBuffer());
+  let app1: Uint8Array | undefined;
+  let offset = 2;
+  for (let i = 0; i < MAX_JPEG_MARKERS && offset + 4 <= blob.size; i += 1) {
+    const header = await read(offset, 4);
+    if (header[0] !== 0xff) return undefined;
+    const marker = header[1] ?? 0;
+    if (marker === 0xff) {
+      offset += 1; // fill byte
+      continue;
+    }
+    const length = ((header[2] ?? 0) << 8) | (header[3] ?? 0);
+    if (length < 2) return undefined;
+    const segment = () => read(offset, 2 + length);
+    if (marker === 0xe1 && app1 === undefined && length <= PROBE_BYTES) app1 = await segment();
+    const isSOF =
+      marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    if (isSOF) {
+      // SOI, the first APP1 (EXIF orientation) and the frame header: enough for the probe.
+      const sof = await segment();
+      const parts = [Uint8Array.of(0xff, 0xd8), ...(app1 ? [app1] : []), sof];
+      const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      parts.reduce((at, p) => (bytes.set(p, at), at + p.length), 0);
+      return probeImageBytes(bytes);
+    }
+    if (marker === 0xda || marker === 0xd9) return undefined; // image data before any frame
+    offset += 2 + length;
+  }
+  return undefined;
 }
 
 /**

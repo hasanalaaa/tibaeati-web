@@ -46,3 +46,14 @@ test.describe('@r1 shell', () => {
     }
   });
 });
+
+test('startup runs without blocked script evaluation', async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) => {
+      if (event.blockedURI === 'eval') document.documentElement.dataset.blockedEval = 'yes';
+    });
+  });
+  await openApp(page, '/settings');
+  await expect(page.getByRole('heading', { name: 'الإعدادات', level: 1 })).toBeVisible();
+  expect(await page.locator('html').getAttribute('data-blocked-eval')).toBeNull();
+});

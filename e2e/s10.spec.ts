@@ -115,6 +115,8 @@ test.describe('@s10 shell', () => {
     await leaveAndReturn(page);
     const pin = page.getByLabel('أدخل رمز القفل');
     await expect(pin).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(pin).toBeVisible();
     await shot(page, 's10', 'locked');
     await pin.fill('000000');
     await page.getByRole('button', { name: 'فتح', exact: true }).click();

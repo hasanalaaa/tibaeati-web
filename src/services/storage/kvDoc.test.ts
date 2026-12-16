@@ -68,6 +68,25 @@ describe('kv documents', () => {
     expect(await s.newerKv()).toEqual(['printers']);
   });
 
+  it.each([{ schemaVersion: 2 }, { schemaVersion: 1, pageMarginTop: -1 }])(
+    'preserves a local lock when settings cannot be parsed %j',
+    async (fields) => {
+      const s = setup();
+      const lock = {
+        privacyLockEnabled: true,
+        lockPinHash: 'hash',
+        lockPinSalt: 'salt',
+        privacyIdleLockMinutes: 2,
+      };
+      const value = { ...fields, ...lock };
+      await s.db.kv.put({ key: 'settings', value });
+      expect(await s.settings.current()).toMatchObject(lock);
+      expect((await s.db.kv.get('settings'))?.value).toEqual(value);
+      if (fields.schemaVersion === 1) expect(await s.settings.update((x) => x)).toMatchObject(lock);
+      else expect(await codeOf(s.settings.update((x) => x))).toBe('newerVersion');
+    },
+  );
+
   it('still copy a damaged record aside before using defaults', async () => {
     const s = setup();
     await s.db.kv.put({ key: 'settings', value: { schemaVersion: 1, onboardingCompleted: 'yes' } });

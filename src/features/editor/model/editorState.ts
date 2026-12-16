@@ -38,6 +38,7 @@ export interface EditorState {
 }
 
 export type EditorAction =
+  | { readonly type: 'fork'; readonly id: string; readonly from: string; readonly name: string }
   | { readonly type: 'load'; readonly project: PrintProject }
   /** `silent` replaces the name without a history step or a new revision (default-name fill-in). */
   | { readonly type: 'rename'; readonly name: string; readonly silent?: boolean }
@@ -50,6 +51,7 @@ export type EditorAction =
       readonly cardId: string;
       readonly side: Side;
       readonly image: ImportedImage;
+      readonly expectedFile?: string;
     }
   | { readonly type: 'removeImage'; readonly cardId: string; readonly side: Side }
   /** Swaps a side's file (e.g. the enhanced copy) and keeps its placement. */
@@ -58,6 +60,7 @@ export type EditorAction =
       readonly cardId: string;
       readonly side: Side;
       readonly fileName: string;
+      readonly expectedFile?: string;
     }
   | { readonly type: 'swapSides'; readonly cardId: string }
   /** EDIT-TURNS: one clockwise quarter turn of a side's image. */
@@ -124,8 +127,10 @@ export function initialEditorState(project: PrintProject): EditorState {
 
 /** Records `next` as a new revision, with one history step unless it coalesces with the last edit. */
 function commit(state: EditorState, next: PrintProject, coalesce?: string): EditorState {
+  if (next === state.project) return state;
   const project = normalized(next);
-  if (project === state.project) return state;
+  // Normalization always allocates, even when every stored value stayed the same.
+  if (JSON.stringify(project) === JSON.stringify(state.project)) return state;
   const merges = coalesce !== undefined && coalesce === state.coalesceKey;
   const past = merges ? state.past : [...state.past, state.project].slice(-HISTORY_LIMIT);
   const selected = project.cards.some((c) => c.id === state.selectedCardId)
@@ -237,8 +242,16 @@ function reduceProject(project: PrintProject, action: EditorAction): PrintProjec
     case 'moveCard':
       return { ...project, cards: [...moved(project.cards, action.cardId, action.delta)] };
     case 'setImage':
+      if (action.expectedFile !== undefined) {
+        const card = project.cards.find((c) => c.id === action.cardId);
+        if (!card || imageOf(card, action.side) !== action.expectedFile) return project;
+      }
       return mapCard(project, action.cardId, (c) => withImage(c, action.side, action.image));
     case 'replaceImage':
+      if (action.expectedFile !== undefined) {
+        const card = project.cards.find((c) => c.id === action.cardId);
+        if (!card || imageOf(card, action.side) !== action.expectedFile) return project;
+      }
       return mapCard(project, action.cardId, (c) =>
         action.side === 'front'
           ? { ...c, frontImageFileName: action.fileName }
@@ -279,13 +292,22 @@ function reduceProject(project: PrintProject, action: EditorAction): PrintProjec
     }
     case 'sameBack':
       return { ...project, cards: withSameBack(project.cards, action.kind, action.image) };
-    case 'adoptBatch':
-      return {
-        ...project,
-        mode: action.project.mode,
-        cards: action.project.cards,
-        name: project.name === '' ? action.project.name : project.name,
-      };
+    case 'adoptBatch': {
+      // QA-E2: in a mixed project the batch replaces only its own kind's cards.
+      const kinds = new Set(action.project.cards.map((c) => c.kind));
+      return project.mode === 'mixed'
+        ? {
+            ...project,
+            cards: [...project.cards.filter((c) => !kinds.has(c.kind)), ...action.project.cards],
+            name: project.name === '' ? action.project.name : project.name,
+          }
+        : {
+            ...project,
+            mode: action.project.mode,
+            cards: action.project.cards,
+            name: project.name === '' ? action.project.name : project.name,
+          };
+    }
     case 'setPersonalPhoto':
       return { ...project, personalPhoto: action.photo };
     case 'setDocumentJob':
@@ -365,6 +387,19 @@ function reduceSettings(project: PrintProject, action: EditorAction): PrintProje
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
+    case 'fork': {
+      const rekey = (p: PrintProject) => ({
+        ...p,
+        id: action.id,
+        name: p.name === action.from ? action.name : p.name,
+      });
+      return {
+        ...state,
+        project: rekey(state.project),
+        past: state.past.map(rekey),
+        future: state.future.map(rekey),
+      };
+    }
     case 'load':
       return initialEditorState(action.project);
     case 'select':
@@ -398,6 +433,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'rename': {
       if (state.project.name === action.name) return state;
       if (action.silent === true) {
+        // QA-E8: the default name fills an empty name only; never one typed meanwhile.
+        if (state.project.name.trim() !== '') return state;
         return { ...state, project: { ...state.project, name: action.name } };
       }
       return commit(state, { ...state.project, name: action.name }, 'rename');

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 import { CardImagePlacementSchema, DEFAULT_PLACEMENT } from './cardImagePlacement';
 
 export const PersonalPhotoSchema = z.object({
