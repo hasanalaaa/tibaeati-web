@@ -205,6 +205,15 @@ test.describe('@p2 ENH-2', () => {
 });
 
 test.describe('@p2 DOCSCAN', () => {
+  test('a cancelled camera picker clears the pending target', async ({ page }) => {
+    await openApp(page, '/mode/unifiedOnly');
+    const chooser = page.waitForEvent('filechooser');
+    await page.locator('article').first().getByRole('button', { name: 'مسح بالكاميرا' }).click();
+    const input = (await chooser).element();
+    await input.dispatchEvent('cancel');
+    expect(await page.evaluate(() => sessionStorage.getItem('tibaeati.pendingScan'))).toBeNull();
+  });
+
   test('a camera photo survives a reload, is outlined by taps alone and flattened; undo restores it', async ({
     page,
   }) => {
@@ -219,9 +228,20 @@ test.describe('@p2 DOCSCAN', () => {
 
     // The camera "reloads the page": the target side is remembered and offered again.
     const first = page.locator('article').first();
+    // Simulate an interrupted picker, not a cancellation. Playwright Firefox otherwise
+    // delivers cancel immediately on interception, before the test can reload the page.
+    await first.locator('input[capture]').evaluate((input) => {
+      input.addEventListener('cancel', (event) => event.stopImmediatePropagation(), {
+        capture: true,
+        once: true,
+      });
+    });
     const dropped = page.waitForEvent('filechooser');
     await first.getByRole('button', { name: 'مسح بالكاميرا' }).click();
     await dropped;
+    expect(await page.evaluate(() => sessionStorage.getItem('tibaeati.pendingScan'))).toContain(
+      projectId,
+    );
     await page.reload();
     const banner = page.getByRole('region', { name: 'متابعة المسح بالكاميرا' });
     await expect(banner).toBeVisible();
