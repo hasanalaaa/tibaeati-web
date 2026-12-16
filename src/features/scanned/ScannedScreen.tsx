@@ -13,6 +13,7 @@ import {
   type RotatedRect,
 } from '@/domain/scan/cards';
 import type { CardKind } from '@/domain/templates';
+import { markBusy } from '@/services/busy';
 import { saveFiles, type ExportFile } from '@/services/print';
 import {
   DEFAULT_ASSUMED_SHORT_SIDE_MM,
@@ -279,6 +280,12 @@ export function ScannedScreen() {
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState<{ files: ExportFile[]; name: string } | undefined>();
   const [editing, setEditing] = useState<number>();
+  const holdUpdate =
+    phase.kind === 'working' ||
+    phase.kind === 'done' ||
+    busy !== undefined ||
+    pending !== undefined;
+  useEffect(() => (holdUpdate ? markBusy() : undefined), [holdUpdate]);
   const urls = useRef<string[]>([]);
   const files = useRef<readonly File[]>([]);
   const run = useRef(0);

@@ -131,6 +131,8 @@ export const en: Record<keyof typeof ar, string> = {
   'appError.invalidProject': 'The project is invalid: {reason}',
   'appError.noPrintableCards': 'There are no cards with printable images.',
   'appError.storageUnavailable': 'The app storage location is unavailable.',
+  'appError.storageBusy':
+    'Close open editors in other tabs and wait for storage operations to finish, then retry.',
   'appError.storageFull':
     'This device’s storage for the app is full. Delete projects you no longer need, and see Settings → Storage.',
   'appError.readFailed': 'Could not read {fileName}.',
@@ -298,6 +300,7 @@ export const en: Record<keyof typeof ar, string> = {
   'settings.backup.body':
     'One file with all your projects, their images and printer settings. Keep it off this device.',
   'settings.backup.export': 'Export all data',
+  'settings.backup.working': 'Processing backup…',
   'settings.backup.exported': 'Backup file is ready.',
   'settings.backup.missingFiles':
     'Note: {count} projects lack an image that is neither in the backup nor on this device.',

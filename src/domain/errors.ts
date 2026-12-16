@@ -4,6 +4,7 @@ export type AppError =
   | { readonly code: 'invalidProject'; readonly reason: Message }
   | { readonly code: 'noPrintableCards' }
   | { readonly code: 'storageUnavailable' }
+  | { readonly code: 'storageBusy' }
   | { readonly code: 'storageFull' }
   | { readonly code: 'readFailed'; readonly fileName: string }
   | { readonly code: 'writeFailed'; readonly fileName: string }

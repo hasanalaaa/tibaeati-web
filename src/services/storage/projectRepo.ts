@@ -11,6 +11,7 @@ import {
 import type { PrintProject } from '@/domain/models/printProject';
 import { normalizeProject } from '@/domain/validation/normalize';
 import type { ProjectRow, TibaeatiDb } from './db';
+import { withExclusiveStorage } from './blobGc';
 import type { JournalStore } from './journalStore';
 import { migrateProjectRecord } from './migrations';
 
@@ -46,6 +47,8 @@ export interface SaveOptions {
   readonly untitledName?: string;
   /** Keep the overwritten record in `projectVersions` (default true). Autosave may pass false. */
   readonly snapshot?: boolean;
+  /** Compare with the exact version loaded, even for two saves in one millisecond. */
+  readonly session?: { base: PrintProject | null; copySuffix: string };
 }
 
 export interface ProjectRepoDeps {
@@ -131,10 +134,30 @@ export function createProjectRepo(db: TibaeatiDb, deps: ProjectRepoDeps = {}) {
     project: PrintProject,
     options: SaveOptions = {},
   ): Promise<PrintProject> {
-    const check = prepare(project, options);
-    await db.transaction('rw', db.projects, db.projectVersions, () =>
-      putWithHistory(check, options),
-    );
+    const check = await db.transaction('rw', db.projects, db.projectVersions, async () => {
+      let next = prepare(project, options);
+      if (options.session) {
+        const row = await db.projects.get(project.id);
+        const parsed = row && parseProjectRecord(row);
+        const current = parsed?.ok ? parsed.project : row ? undefined : null;
+        if (JSON.stringify(current) !== JSON.stringify(options.session.base)) {
+          // Fork in the same transaction. Never overwrite a new version or resurrect a deleted id.
+          next = prepare(
+            {
+              ...next,
+              id: newId(),
+              name: next.name + ' ' + options.session.copySuffix,
+              createdAt: next.updatedAt,
+            },
+            options,
+          );
+          await db.projects.add(toRow(next));
+          return next;
+        }
+      }
+      await putWithHistory(next, options);
+      return next;
+    });
     await recordJournal(check);
     return check;
   }
@@ -203,9 +226,15 @@ export function createProjectRepo(db: TibaeatiDb, deps: ProjectRepoDeps = {}) {
     save: writeProject,
 
     async rename(id: string, name: string, options: SaveOptions = {}): Promise<PrintProject> {
-      const project = await get(id);
-      if (!project) throw new DomainError({ code: 'readFailed', fileName: id });
-      return writeProject({ ...project, name }, options);
+      const saved = await db.transaction('rw', db.projects, db.projectVersions, async () => {
+        const project = await get(id);
+        if (!project) throw new DomainError({ code: 'readFailed', fileName: id });
+        const next = prepare({ ...project, name }, options);
+        await putWithHistory(next, options);
+        return next;
+      });
+      await recordJournal(saved);
+      return saved;
     },
 
     async duplicate(
@@ -248,39 +277,41 @@ export function createProjectRepo(db: TibaeatiDb, deps: ProjectRepoDeps = {}) {
     },
 
     async delete(id: string): Promise<void> {
-      await db.transaction('rw', db.projects, db.projectVersions, db.blobs, async () => {
-        const doomed = new Set<string>();
-        const rows = [
-          ...(await db.projects.where('id').equals(id).toArray()),
-          ...(await db.projectVersions.where('projectId').equals(id).toArray()).map(
-            (v) => v.record,
-          ),
-        ];
-        for (const row of rows) {
-          const parsed = parseProjectRecord(row);
-          if (parsed.ok) for (const name of projectFileNames(parsed.project)) doomed.add(name);
-        }
-        await db.projects.delete(id);
-        await db.projectVersions.where('projectId').equals(id).delete();
-        if (doomed.size === 0) return;
-
-        const stillUsed = new Set<string>();
-        const keepIfMentioned = (raw: unknown): void => {
-          const parsed = parseProjectRecord(raw);
-          if (parsed.ok) {
-            for (const name of projectFileNames(parsed.project)) stillUsed.add(name);
-            return;
+      await withExclusiveStorage(() =>
+        db.transaction('rw', db.projects, db.projectVersions, db.blobs, async () => {
+          const doomed = new Set<string>();
+          const rows = [
+            ...(await db.projects.where('id').equals(id).toArray()),
+            ...(await db.projectVersions.where('projectId').equals(id).toArray()).map(
+              (v) => v.record,
+            ),
+          ];
+          for (const row of rows) {
+            const parsed = parseProjectRecord(row);
+            if (parsed.ok) for (const name of projectFileNames(parsed.project)) doomed.add(name);
           }
-          // Unreadable record: keep any blob whose name appears in it, so recovery stays possible.
-          const text = JSON.stringify(raw);
-          for (const name of doomed) if (text.includes(name)) stillUsed.add(name);
-        };
-        await db.projects.each(keepIfMentioned);
-        await db.projectVersions.each((v) => {
-          keepIfMentioned(v.record);
-        });
-        await db.blobs.bulkDelete([...doomed].filter((name) => !stillUsed.has(name)));
-      });
+          await db.projects.delete(id);
+          await db.projectVersions.where('projectId').equals(id).delete();
+          if (doomed.size === 0) return;
+
+          const stillUsed = new Set<string>();
+          const keepIfMentioned = (raw: unknown): void => {
+            const parsed = parseProjectRecord(raw);
+            if (parsed.ok) {
+              for (const name of projectFileNames(parsed.project)) stillUsed.add(name);
+              return;
+            }
+            // Unreadable record: keep any blob whose name appears in it, so recovery stays possible.
+            const text = JSON.stringify(raw);
+            for (const name of doomed) if (text.includes(name)) stillUsed.add(name);
+          };
+          await db.projects.each(keepIfMentioned);
+          await db.projectVersions.each((v) => {
+            keepIfMentioned(v.record);
+          });
+          await db.blobs.bulkDelete([...doomed].filter((name) => !stillUsed.has(name)));
+        }),
+      );
     },
   };
 }

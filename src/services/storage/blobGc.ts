@@ -1,3 +1,5 @@
+import { DomainError } from '@/domain/errors';
+import { markBusy } from '@/services/busy';
 import type { TibaeatiDb } from './db';
 
 /** kv row with `{ [fileName]: ISO time first seen unreferenced }`. Device-local, never backed up. */
@@ -88,4 +90,25 @@ export async function withEditorLock<T>(work: () => Promise<T>): Promise<T> {
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
   if (!locks) return work();
   return locks.request(EDITOR_LOCK, { mode: 'shared' }, work);
+}
+
+// Destructive storage changes must not remove images held by an editor, backup or GC.
+// Fail immediately rather than holding a queued request behind a long-lived tab.
+let exclusive = false;
+export async function withExclusiveStorage<T>(work: () => Promise<T>): Promise<T> {
+  const busy = () => new DomainError({ code: 'storageBusy' });
+  if (exclusive) throw busy();
+  exclusive = true;
+  const release = markBusy();
+  try {
+    const locks = (globalThis.navigator as Partial<Navigator> | undefined)?.locks;
+    if (!locks) return await work();
+    return await locks.request(EDITOR_LOCK, { mode: 'exclusive', ifAvailable: true }, (lock) => {
+      if (!lock) throw busy();
+      return work();
+    });
+  } finally {
+    exclusive = false;
+    release();
+  }
 }

@@ -127,6 +127,8 @@ export const ar = {
   'appError.invalidProject': 'المشروع غير صالح: {reason}',
   'appError.noPrintableCards': 'لا توجد بطاقات تحتوي صوراً قابلة للطباعة.',
   'appError.storageUnavailable': 'تعذر الوصول إلى مساحة تخزين التطبيق.',
+  'appError.storageBusy':
+    'أغلق المحرر في التبويبات الأخرى وانتظر انتهاء عمليات الحفظ، ثم أعد المحاولة.',
   'appError.storageFull':
     'مساحة التخزين على هذا الجهاز ممتلئة. احذف مشاريع لا تحتاجها من المشاريع، وراجع الإعدادات ← التخزين.',
   'appError.readFailed': 'تعذر قراءة الملف {fileName}.',
@@ -288,6 +290,7 @@ export const ar = {
   'settings.backup.body':
     'ملف واحد يحوي كل مشاريعك وصورها وإعدادات الطابعات. احتفظ به خارج هذا الجهاز.',
   'settings.backup.export': 'تصدير كل البيانات',
+  'settings.backup.working': 'جارٍ معالجة النسخة الاحتياطية…',
   'settings.backup.exported': 'تم تجهيز النسخة الاحتياطية.',
   'settings.backup.missingFiles':
     'تنبيه: {count} من المشاريع تنقصها صورة غير موجودة في النسخة ولا على هذا الجهاز.',

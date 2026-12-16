@@ -51,7 +51,7 @@ export async function anyTabBusy(): Promise<boolean> {
   try {
     return await new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
-        resolve(false);
+        resolve(isBusyHere());
       }, ANSWER_MS);
       asker.addEventListener('message', (event: MessageEvent<unknown>) => {
         const data = event.data as { type?: string; id?: string } | null;

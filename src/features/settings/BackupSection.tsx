@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/app/i18n';
 import { appErrorOf, appErrorMessage } from '@/domain/errors';
+import { markBusy } from '@/services/busy';
 import { saveFile } from '@/services/print';
 import { storage } from '@/services/storage';
 import { Button, ConfirmDialog, TextField, Toggle, useToast } from '@/ui';
@@ -28,15 +29,28 @@ export function BackupSection() {
   const mismatch = repeat !== passphrase;
   const fileInput = useRef<HTMLInputElement>(null);
 
+  const working = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const selection = useRef(0);
   async function guarded(action: () => Promise<string>): Promise<void> {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    const release = markBusy();
     try {
       toast.show(await action());
     } catch (error) {
       toast.show(t(appErrorMessage(appErrorOf(error) ?? { code: 'storageUnavailable' })));
+    } finally {
+      working.current = false;
+      setBusy(false);
+      release();
     }
   }
 
   const [ready, setReady] = useState<{ blob: Blob; name: string } | null>(null);
+
+  useEffect(() => (ready ? markBusy() : undefined), [ready]);
 
   /** Saves the backup; only a file that actually left the device counts as a backup. */
   const saveBackup = async (blob: Blob, name: string): Promise<string> => {
@@ -54,6 +68,7 @@ export function BackupSection() {
 
   const exportAll = () =>
     guarded(async () => {
+      setReady(null);
       let missing = 0;
       const onMissing = (count: number) => {
         missing = count;
@@ -71,6 +86,7 @@ export function BackupSection() {
 
   const importFile = (file: File, unlockWith?: string) =>
     guarded(async () => {
+      setReady(null);
       const result = await storage().backup.importAll(
         file,
         unlockWith === undefined ? { mode } : { mode, passphrase: unlockWith },
@@ -95,8 +111,14 @@ export function BackupSection() {
       <p className="mb-3 text-fg-muted">{t('settings.backup.body')}</p>
       <Toggle
         label={t('settings.backup.encrypt')}
+        disabled={busy}
         checked={encrypt}
-        onChange={setEncrypt}
+        onChange={(enabled) => {
+          setReady(null);
+          setEncrypt(enabled);
+          setPassphrase('');
+          setRepeat('');
+        }}
         className="mb-2"
       />
       {encrypt ? (
@@ -106,9 +128,11 @@ export function BackupSection() {
             label={t('settings.backup.passphrase')}
             type="password"
             autoComplete="new-password"
+            disabled={busy}
             value={passphrase}
             {...(passphrase && tooShort ? { error: t('settings.backup.passphrase.short') } : {})}
             onChange={(e) => {
+              setReady(null);
               setPassphrase(e.target.value);
             }}
           />
@@ -116,16 +140,18 @@ export function BackupSection() {
             label={t('settings.backup.passphrase.repeat')}
             type="password"
             autoComplete="new-password"
+            disabled={busy}
             value={repeat}
             {...(repeat && mismatch ? { error: t('settings.backup.passphrase.mismatch') } : {})}
             onChange={(e) => {
+              setReady(null);
               setRepeat(e.target.value);
             }}
           />
         </div>
       ) : null}
       <Button
-        disabled={encrypt && (tooShort || mismatch)}
+        disabled={busy || (encrypt && (tooShort || mismatch))}
         onClick={() => {
           void exportAll();
         }}
@@ -134,6 +160,7 @@ export function BackupSection() {
       </Button>
       {ready ? (
         <Button
+          disabled={busy}
           className="ms-2"
           onClick={() => {
             void guarded(() => saveBackup(ready.blob, ready.name));
@@ -142,7 +169,10 @@ export function BackupSection() {
           {t('settings.backup.saveNow')}
         </Button>
       ) : null}
-      <fieldset className="mt-4 border-0 p-0">
+      <p role="status" aria-live="polite">
+        {busy ? t('settings.backup.working') : null}
+      </p>
+      <fieldset disabled={busy || pending !== null} className="mt-4 border-0 p-0">
         <legend className="mb-2 text-sm font-semibold">{t('settings.backup.mode')}</legend>
         <div className="flex flex-wrap gap-2">
           {MODES.map((value) => (
@@ -151,6 +181,7 @@ export function BackupSection() {
               variant={mode === value ? 'primary' : 'secondary'}
               aria-pressed={mode === value}
               onClick={() => {
+                selection.current += 1;
                 setMode(value);
               }}
             >
@@ -161,6 +192,7 @@ export function BackupSection() {
       </fieldset>
       <Button
         variant="secondary"
+        disabled={busy}
         className="mt-3"
         onClick={() => {
           fileInput.current?.click();
@@ -177,12 +209,17 @@ export function BackupSection() {
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
-          if (!file) return;
+          if (!file || working.current) return;
+          const version = ++selection.current;
           void storage()
             .backup.isEncrypted(file)
             .then((encrypted) => {
+              if (version !== selection.current || working.current) return;
               if (encrypted || mode === 'replace') setPending({ file, encrypted });
               else void importFile(file);
+            })
+            .catch(() => {
+              if (version === selection.current) toast.show(t('appError.invalidBackup'));
             });
         }}
       />

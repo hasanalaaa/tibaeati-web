@@ -110,3 +110,23 @@ describe('QA review: restore holds the editor lock', () => {
     }
   });
 });
+
+it('refuses destructive operations while another tab holds an editor lock', async () => {
+  const s = createStorage(new TibaeatiDb('lock-busy'));
+  const saved = await s.projects.save(
+    createPrintProject({ name: 'Keep', mode: 'unifiedOnly' }, new Date()),
+  );
+  const archive = await s.backup.exportAll();
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: (_name: string, _options: unknown, run: (lock: null) => Promise<void>) => run(null),
+    },
+  });
+  try {
+    await expect(s.projects.delete(saved.id)).rejects.toThrow('storageBusy');
+    await expect(s.backup.importAll(archive, { mode: 'replace' })).rejects.toThrow('storageBusy');
+    expect(await s.projects.get(saved.id)).toEqual(saved);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
