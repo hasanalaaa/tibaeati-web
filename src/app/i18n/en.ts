@@ -305,6 +305,8 @@ export const en: Record<keyof typeof ar, string> = {
     '{count} projects stored here were not replaced because this app cannot read them; they were kept as they are.',
   'settings.backup.tapToSave': 'The backup is ready. Tap “Save backup now” to keep it.',
   'settings.backup.saveNow': 'Save backup now',
+  'settings.backup.opened':
+    'Save the file from the new window. The app cannot confirm that it was saved.',
   'settings.backup.notSaved': 'The backup was not saved.',
   'settings.backup.import': 'Import a backup',
   'settings.backup.mode': 'When importing',

@@ -295,6 +295,7 @@ export const ar = {
     'لم يُستبدل {count} من المشاريع المحفوظة هنا لأن التطبيق لا يستطيع قراءتها؛ بقيت كما هي.',
   'settings.backup.tapToSave': 'النسخة جاهزة. اضغط «احفظ النسخة الآن» لحفظها.',
   'settings.backup.saveNow': 'احفظ النسخة الآن',
+  'settings.backup.opened': 'احفظ الملف من النافذة الجديدة. لا يمكن للتطبيق تأكيد الحفظ.',
   'settings.backup.notSaved': 'لم تُحفظ النسخة الاحتياطية.',
   'settings.backup.import': 'استيراد نسخة احتياطية',
   'settings.backup.mode': 'عند الاستيراد',

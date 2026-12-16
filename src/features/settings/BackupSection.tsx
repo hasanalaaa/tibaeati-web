@@ -47,6 +47,7 @@ export function BackupSection() {
     }
     setReady(null);
     if (outcome === 'cancelled') return t('settings.backup.notSaved');
+    if (outcome === 'opened') return t('settings.backup.opened');
     await storage().backup.markBackedUp();
     return t('settings.backup.exported');
   };
