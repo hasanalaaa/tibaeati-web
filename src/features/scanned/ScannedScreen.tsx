@@ -26,7 +26,7 @@ import {
   type ScanPage,
   type ScanSource,
 } from '@/services/scan';
-import { storage } from '@/services/storage';
+import { storage, withEditorLock } from '@/services/storage';
 import {
   Button,
   Card,
@@ -528,52 +528,56 @@ export function ScannedScreen() {
       await save(files, 'scanned-cards');
     });
 
+  // The new PNGs exist before the project that uses them: hold the editor lock so a restore or
+  // clean-up in another tab cannot remove them in between.
   const createProject = () =>
-    task(async () => {
-      const store = storage();
-      const cards = [];
-      const kinds: CardKind[] = [];
-      let skipped = 0;
-      for (const group of included) {
-        const sides = sideList(group);
-        const kind = sides[0] ? kindOf(sides[0].card) : undefined;
-        if (!kind) {
-          skipped += 1;
-          continue;
+    task(() =>
+      withEditorLock(async () => {
+        const store = storage();
+        const cards = [];
+        const kinds: CardKind[] = [];
+        let skipped = 0;
+        for (const group of included) {
+          const sides = sideList(group);
+          const kind = sides[0] ? kindOf(sides[0].card) : undefined;
+          if (!kind) {
+            skipped += 1;
+            continue;
+          }
+          const names: string[] = [];
+          for (const side of sides) {
+            // The editor lays cards out landscape; a side still standing up gets one more turn.
+            const upright = quarter(side.turns) % 2 === 1;
+            const portrait = upright
+              ? side.card.widthMM > side.card.heightMM
+              : side.card.heightMM > side.card.widthMM;
+            const png = await cardPng(portrait ? { ...side, turns: side.turns + 1 } : side);
+            names.push(await store.blobs.put(png, { mimeType: 'image/png' }));
+          }
+          const [front, back] = names;
+          kinds.push(kind);
+          cards.push(
+            createCardEntry({
+              kind,
+              order: cards.length,
+              ...(front === undefined ? {} : { frontImageFileName: front }),
+              ...(back === undefined ? {} : { backImageFileName: back }),
+            }),
+          );
         }
-        const names: string[] = [];
-        for (const side of sides) {
-          // The editor lays cards out landscape; a side still standing up gets one more turn.
-          const upright = quarter(side.turns) % 2 === 1;
-          const portrait = upright
-            ? side.card.widthMM > side.card.heightMM
-            : side.card.heightMM > side.card.widthMM;
-          const png = await cardPng(portrait ? { ...side, turns: side.turns + 1 } : side);
-          names.push(await store.blobs.put(png, { mimeType: 'image/png' }));
+        if (cards.length === 0) {
+          setMessage(t('scanned.createProject.none'));
+          return;
         }
-        const [front, back] = names;
-        kinds.push(kind);
-        cards.push(
-          createCardEntry({
-            kind,
-            order: cards.length,
-            ...(front === undefined ? {} : { frontImageFileName: front }),
-            ...(back === undefined ? {} : { backImageFileName: back }),
-          }),
+        const project = createPrintProject(
+          { name: t('scanned.projectName'), mode: modeForKinds(kinds), cards },
+          new Date(),
         );
-      }
-      if (cards.length === 0) {
-        setMessage(t('scanned.createProject.none'));
-        return;
-      }
-      const project = createPrintProject(
-        { name: t('scanned.projectName'), mode: modeForKinds(kinds), cards },
-        new Date(),
-      );
-      await store.projects.save(project);
-      if (skipped > 0) setMessage(t('scanned.createProject.skipped', { count: skipped }));
-      navigate(`/project/${project.id}`);
-    });
+        await store.projects.save(project);
+        if (skipped > 0) setMessage(t('scanned.createProject.skipped', { count: skipped }));
+        navigate(`/project/${project.id}`);
+      }),
+    );
 
   const turn = (key: string, delta: number) => {
     setTurns((prev) => new Map(prev).set(key, (prev.get(key) ?? 0) + delta));
