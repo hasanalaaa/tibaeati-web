@@ -66,6 +66,25 @@ export function parseKvValue<K extends KvKey>(key: K, raw: unknown): ParsedKv<K>
     : { ok: false, reason: 'corrupt' };
 }
 
+// Local reads only. Unrelated damage and future schema versions must not disable a usable lock.
+// Recover fields independently so a malformed optional field cannot hide a valid PIN.
+function localDefaults(key: KvKey, raw: unknown, defaults: object) {
+  if (key !== 'settings' || typeof raw !== 'object' || raw === null) return defaults;
+  const fields = AppSettingsSchema.shape;
+  const value = raw as Record<string, unknown>;
+  if (value.privacyLockEnabled !== true) return defaults;
+  return {
+    ...defaults,
+    privacyLockEnabled: true,
+    privacyIdleLockMinutes: fields.privacyIdleLockMinutes
+      .catch(5)
+      .parse(value.privacyIdleLockMinutes),
+    lockCredentialId: fields.lockCredentialId.safeParse(value.lockCredentialId).data,
+    lockPinHash: fields.lockPinHash.safeParse(value.lockPinHash).data,
+    lockPinSalt: fields.lockPinSalt.safeParse(value.lockPinSalt).data,
+  };
+}
+
 /**
  * One schema-validated document in the `kv` table. A stored value that fails to parse is copied to
  * `<key>.corrupt` before the default is used, so a bad write can never destroy the only copy.
@@ -79,9 +98,10 @@ export function createKvDoc<K extends KvKey>(db: TibaeatiDb, key: K) {
     if (row === undefined) return { value: defaults(), newer: false };
     const parsed = parseKvValue(key, row.value);
     if (parsed.ok) return { value: parsed.value, newer: false };
-    if (parsed.reason === 'newerVersion') return { value: defaults(), newer: true };
+    const value = localDefaults(key, row.value, defaults()) as KvValue<K>;
+    if (parsed.reason === 'newerVersion') return { value, newer: true };
     await db.kv.put({ key: `${key}.corrupt`, value: row.value });
-    return { value: defaults(), newer: false };
+    return { value, newer: false };
   }
 
   async function current(): Promise<KvValue<K>> {
