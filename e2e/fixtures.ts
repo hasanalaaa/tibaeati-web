@@ -20,6 +20,13 @@ export const test = base.extend<{ foreignRequests: string[] }>({
       const foreign: string[] = [];
       page.on('request', (request) => {
         const url = request.url();
+        // Installed Chrome loads its built-in PDF viewer for the print frame.
+        // These browser-local resources never go over the network.
+        if (
+          url.startsWith('chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/') ||
+          url.startsWith('chrome://resources/')
+        )
+          return;
         if (!url.startsWith(origin) && !url.startsWith('blob:') && !url.startsWith('data:')) {
           foreign.push(url);
         }
