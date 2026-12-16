@@ -147,6 +147,7 @@ const ar = {
   'editor.save.error': 'لم يُحفظ. اضغط «حفظ المشروع الآن» لإعادة المحاولة.',
   'editor.save.conflictCopy': 'تغيّر المشروع في مكان آخر. حفظنا تعديلاتك في نسخة منفصلة.',
   'editor.save.lostOnLeave': 'تعذر حفظ آخر تعديلات المشروع.',
+  'editor.save.backFailed': 'تعذر حفظ آخر التعديلات. اضغط رجوع مرة ثانية للخروج بدونها.',
   'editor.adjust.close': 'إغلاق',
   'editor.notFound': 'المشروع غير موجود',
   'editor.loading': 'جارٍ فتح المشروع',
@@ -303,6 +304,8 @@ const en: Record<keyof typeof ar, string> = {
   'editor.save.conflictCopy':
     'The project changed elsewhere. Your edits were saved in a separate copy.',
   'editor.save.lostOnLeave': 'The project’s latest changes could not be saved.',
+  'editor.save.backFailed':
+    'The latest changes could not be saved. Press Back again to leave without them.',
   'editor.adjust.close': 'Close',
   'editor.notFound': 'Project not found',
   'editor.loading': 'Opening the project',

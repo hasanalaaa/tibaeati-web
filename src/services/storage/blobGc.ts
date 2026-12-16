@@ -93,7 +93,9 @@ export async function withEditorLock<T>(work: () => Promise<T>): Promise<T> {
 }
 
 // Destructive storage changes must not remove images held by an editor, backup or GC.
-// Fail immediately rather than holding a queued request behind a long-lived tab.
+// Wait a moment for short holders (this tab's own closing editor flushing its last save, a
+// start-up sweep), then fail rather than queue behind a tab that stays open.
+export const EXCLUSIVE_WAIT_MS = 2000;
 let exclusive = false;
 export async function withExclusiveStorage<T>(work: () => Promise<T>): Promise<T> {
   const busy = () => new DomainError({ code: 'storageBusy' });
@@ -103,10 +105,25 @@ export async function withExclusiveStorage<T>(work: () => Promise<T>): Promise<T
   try {
     const locks = (globalThis.navigator as Partial<Navigator> | undefined)?.locks;
     if (!locks) return await work();
-    return await locks.request(EDITOR_LOCK, { mode: 'exclusive', ifAvailable: true }, (lock) => {
-      if (!lock) throw busy();
-      return work();
-    });
+    const timeout = (AbortSignal as Partial<typeof AbortSignal>).timeout;
+    const wait =
+      typeof timeout === 'function'
+        ? { signal: timeout.call(AbortSignal, EXCLUSIVE_WAIT_MS) }
+        : { ifAvailable: true };
+    try {
+      return await locks.request(EDITOR_LOCK, { mode: 'exclusive', ...wait }, (lock) => {
+        if (!lock) throw busy();
+        return work();
+      });
+    } catch (error) {
+      // The wait ran out (TimeoutError) or was cut (AbortError) before the lock was granted.
+      if (
+        error instanceof DOMException &&
+        (error.name === 'TimeoutError' || error.name === 'AbortError')
+      )
+        throw busy();
+      throw error;
+    }
   } finally {
     exclusive = false;
     release();

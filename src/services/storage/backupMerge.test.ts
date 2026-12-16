@@ -6,6 +6,7 @@ import { createPrintProject } from '@/domain/models/printProject';
 import { TibaeatiDb } from './db';
 import { createBackup } from './backup';
 import { createStorage } from './index';
+import { appErrorOf } from '@/domain/errors';
 
 let ids = 0;
 const newId = () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}`;
@@ -109,4 +110,34 @@ it('a failed replace rolls back changed image bytes together with records', asyn
   await s.backup.importAll(changed, { mode: 'replace' });
   expect(await bytes()).toEqual(new Uint8Array([9]));
   expect(await s.db.blobs.count()).toBe(1);
+});
+
+it('a full backup survives an unused file vanishing mid-export, not a used one', async () => {
+  const s = createStorage(new TibaeatiDb('vanish-export'), { now: clock, newId });
+  const used = await s.blobs.put(new Blob([new Uint8Array([1])]), { mimeType: 'image/jpeg' });
+  const orphan = await s.blobs.put(new Blob([new Uint8Array([2])]), { mimeType: 'image/jpeg' });
+  await s.projects.save(
+    createPrintProject(
+      {
+        name: 'Keep',
+        mode: 'unifiedOnly',
+        cards: [createCardEntry({ kind: 'unified', order: 0, frontImageFileName: used }, newId)],
+      },
+      clock(),
+      newId,
+    ),
+  );
+  const real = s.db.blobs.get.bind(s.db.blobs);
+  const gone = (name: string) =>
+    vi
+      .spyOn(s.db.blobs, 'get')
+      .mockImplementation(((key: string) =>
+        key === name ? Promise.resolve(undefined) : real(key)) as typeof s.db.blobs.get);
+  const spy = gone(orphan);
+  const archive = unzipSync(new Uint8Array(await (await s.backup.exportAll()).arrayBuffer()));
+  expect(Object.keys(archive)).toContain(`blobs/${used}`);
+  spy.mockRestore();
+  gone(used);
+  const failure: unknown = await s.backup.exportAll().catch((e: unknown) => e);
+  expect(appErrorOf(failure)?.code).toBe('readFailed');
 });

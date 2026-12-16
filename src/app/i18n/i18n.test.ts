@@ -135,3 +135,10 @@ describe('interpolation', () => {
     ).toBe('Front ID-1 card 2');
   });
 });
+
+it('the unlock help names the lock the way the lock screen does', () => {
+  // The lock screen says «رمز القفل» and «رمز الجهاز أو البصمة»; help must use the same words.
+  expect(ar['privacy.recovery.help']).toContain('رمز القفل');
+  expect(ar['privacy.recovery.help']).toContain('البصمة');
+  expect(ar['privacy.recovery.help']).not.toMatch(/رمز التطبيق|مفتاح الجهاز/);
+});

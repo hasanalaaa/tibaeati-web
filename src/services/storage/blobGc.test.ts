@@ -130,3 +130,45 @@ it('refuses destructive operations while another tab holds an editor lock', asyn
     vi.unstubAllGlobals();
   }
 });
+
+it('a destructive change waits briefly for a short holder, then reports busy', async () => {
+  const s = createStorage(new TibaeatiDb('lock-wait'));
+  const saved = await s.projects.save(
+    createPrintProject({ name: 'Gone', mode: 'unifiedOnly' }, new Date()),
+  );
+  const seen: { ifAvailable?: boolean; signal?: AbortSignal }[] = [];
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: (
+        _name: string,
+        options: { ifAvailable?: boolean; signal?: AbortSignal },
+        run: (lock: object) => Promise<void>,
+      ) => {
+        seen.push(options);
+        // The holder (this tab's closing editor) lets go after 50 ms.
+        return new Promise((r) => setTimeout(r, 50)).then(() => run({}));
+      },
+    },
+  });
+  try {
+    await s.projects.delete(saved.id);
+    expect(await s.projects.get(saved.id)).toBeUndefined();
+    expect(seen[0]?.ifAvailable).toBeUndefined();
+    expect(seen[0]?.signal).toBeInstanceOf(AbortSignal);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: () => Promise.reject(new DOMException('waited', 'TimeoutError')),
+    },
+  });
+  try {
+    const kept = await s.projects.save(
+      createPrintProject({ name: 'Kept', mode: 'unifiedOnly' }, new Date()),
+    );
+    await expect(s.projects.delete(kept.id)).rejects.toThrow('storageBusy');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

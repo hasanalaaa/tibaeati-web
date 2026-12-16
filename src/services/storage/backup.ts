@@ -102,6 +102,8 @@ async function buildArchive(
   rows: readonly ProjectRow[],
   kv: readonly { key: string; value: unknown }[],
   blobNames: ReadonlySet<string>,
+  /** Files a backed-up record mentions: only these make a vanished file a failure. */
+  required: ReadonlySet<string> = new Set(),
 ): Promise<Blob> {
   const chunks: Uint8Array[] = [];
   let failure: Error | undefined;
@@ -123,7 +125,9 @@ async function buildArchive(
   for (const name of blobNames) {
     const row = await deps.db.blobs.get(name);
     if (!row) {
-      if (scope === 'all') throw new DomainError({ code: 'readFailed', fileName: name });
+      // A file nothing uses can vanish mid-export (an editor drops an unsaved import); only a
+      // file a record needs makes the backup incomplete.
+      if (required.has(name)) throw new DomainError({ code: 'readFailed', fileName: name });
       continue;
     }
     // Images and PDFs are already compressed: level 0 stores them without wasting CPU.
@@ -405,7 +409,8 @@ export function createBackup(deps: BackupDeps) {
           const missing = withMissingFiles(projects, (name) => stored.has(name));
           if (missing > 0) options.onMissing(missing);
         }
-        const zip = await buildArchive(deps, 'all', rows, kv, stored);
+        const required = mentionedBlobNames([rows, kv]);
+        const zip = await buildArchive(deps, 'all', rows, kv, stored, required);
         return options.passphrase === undefined
           ? zip
           : await encryptBackup(zip, options.passphrase);

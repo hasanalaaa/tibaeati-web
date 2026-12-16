@@ -42,7 +42,7 @@ let shared: Storage | undefined;
 export const storage = (): Storage => (shared ??= createStorage());
 
 export { createAutosaver, flushOnPageHide, AUTOSAVE_DELAY_MS } from './autosave';
-export { EDITOR_LOCK, sweepWhenIdle } from './blobGc';
+export { EDITOR_LOCK, sweepWhenIdle, withEditorLock } from './blobGc';
 export type { Autosaver } from './autosave';
 export { isInstalledApp, requestPersistence, storageStatus } from './persistence';
 export type { StorageStatus } from './persistence';

@@ -65,3 +65,21 @@ it('discards a stale camera result and avoids empty undo steps', () => {
   expect(editorReducer(state, { type: 'removeImage', cardId: card.id, side: 'back' })).toBe(state);
   expect(editorReducer(state, { type: 'updateSettings', patch: {} })).toBe(state);
 });
+
+it('a stale pick for an empty side does not overwrite the newer pick', () => {
+  const card = createCardEntry({ kind: 'unified', order: 0 });
+  const empty = initialEditorState(
+    createPrintProject({ name: 'test', mode: 'unifiedOnly', cards: [card] }, new Date()),
+  );
+  const pick = (state: typeof empty, fileName: string) =>
+    editorReducer(state, {
+      type: 'setImage',
+      cardId: card.id,
+      side: 'front',
+      expectedFile: null,
+      image: { fileName, width: 40, height: 20 },
+    });
+  const newer = pick(empty, 'b.jpg');
+  expect(newer.project.cards[0]?.frontImageFileName).toBe('b.jpg');
+  expect(pick(newer, 'a.jpg')).toBe(newer);
+});

@@ -183,10 +183,19 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
     }
     setBusy('import');
     try {
-      const result = await editor.importFiles(files);
+      // A PDF expands into pages: never render more than the job has room for.
+      const limit = Math.min(room, MAX_PICKED_IMAGES);
+      const result = await editor.importFiles(files, limit);
+      let limited = false;
       if (result.storageFull) toast.show(t('appError.storageFull'));
-      else if (result.truncated) toast.show(t('editor.import.limit', { count: MAX_PICKED_IMAGES }));
-      else if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));
+      else if (result.truncated) {
+        limited = true;
+        toast.show(
+          limit < MAX_PICKED_IMAGES
+            ? t('docs.limit.sourcePages')
+            : t('editor.import.limit', { count: MAX_PICKED_IMAGES }),
+        );
+      } else if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));
       // QA-D2: the import took a while; build on the job as it is now, not as it was at the tap,
       // so edits made meanwhile (copies, turns, a finished crop) are kept.
       const latest = latestJob.current;
@@ -196,7 +205,7 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
         .slice(0, space)
         .map((img) => newPage({ kind: 'image', fileName: img.fileName }));
       // QA-D4: say so when pages were left out, instead of dropping them silently.
-      if (added.length < result.images.length) toast.show(t('docs.limit.sourcePages'));
+      if (added.length < result.images.length && !limited) toast.show(t('docs.limit.sourcePages'));
       if (added.length > 0) {
         dispatch({
           type: 'setDocumentJob',
@@ -338,8 +347,7 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
       title={t(`mode.${mode}.title`)}
       backLabel={t('nav.back')}
       onBack={() => {
-        void editor.flushForNavigation().then((id) => {
-          if (!id) return;
+        void editor.leave(() => {
           navigate('/');
         });
       }}
