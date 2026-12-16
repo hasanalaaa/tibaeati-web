@@ -145,6 +145,7 @@ export function PrivacySection() {
         disabled={busy || pinMode !== undefined}
         onChange={toggleLock}
       />
+      <p className="mb-2 text-sm text-fg-muted">{t('privacy.recovery.notice')}</p>
       {!settings.privacyLockEnabled && device && pinMode === undefined ? (
         <Button
           variant="ghost"

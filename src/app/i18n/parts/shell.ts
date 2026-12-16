@@ -70,6 +70,11 @@ const ar = {
   'privacy.pin.save': 'حفظ الرمز وتفعيل القفل',
   'privacy.pin.enterTitle': 'أدخل رمز القفل',
   'privacy.pin.wrong': 'رمز غير صحيح.',
+  'privacy.recovery.title': 'تعذّر فتح التطبيق؟',
+  'privacy.recovery.help':
+    'جرّب رمز التطبيق أو مفتاح الجهاز الذي فعّلت به القفل. إذا تعذّر الوصول، يمكنك استعادة نسخة احتياطية محفوظة من الإعدادات في متصفح آخر. لا تمسح بيانات هذا المتصفح، فقد تفقد مشاريعك المحلية.',
+  'privacy.recovery.notice':
+    'احتفظ بنسخة احتياطية خارج المتصفح. لا يمكن استرجاع رمز القفل إذا نسيته.',
   'privacy.pin.wait': 'محاولات كثيرة. انتظر ثم جرّب مرة أخرى (الثواني المتبقية: {seconds}).',
   'privacy.pin.unlock': 'فتح',
   'privacy.pin.confirmOff': 'تأكيد',
@@ -148,6 +153,11 @@ const en: Record<keyof typeof ar, string> = {
   'privacy.pin.save': 'Save PIN and lock',
   'privacy.pin.enterTitle': 'Enter the lock PIN',
   'privacy.pin.wrong': 'Wrong PIN.',
+  'privacy.recovery.title': 'Need help unlocking?',
+  'privacy.recovery.help':
+    'Use the PIN or device credential you set up. If unavailable, open the app in another browser and restore your saved backup in Settings. Clearing this browser’s data could permanently remove local projects.',
+  'privacy.recovery.notice':
+    'Keep a backup outside the browser. A forgotten PIN cannot be recovered.',
   'privacy.pin.wait': 'Too many tries. Wait {seconds} seconds, then try again.',
   'privacy.pin.unlock': 'Unlock',
   'privacy.pin.confirmOff': 'Confirm',

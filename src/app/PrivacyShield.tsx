@@ -209,7 +209,7 @@ export function PrivacyShield({
         onClose={() => {
           if (coveredNow.current) cover.current?.showModal();
         }}
-        className="m-0 flex h-dvh max-h-none w-screen max-w-none flex-col items-center justify-center gap-4 border-0 bg-bg p-6 text-fg not-open:hidden"
+        className="m-0 flex h-dvh max-h-none w-screen max-w-none flex-col items-center justify-center-safe overflow-y-auto gap-4 border-0 bg-bg p-6 text-fg not-open:hidden"
       >
         <svg viewBox="0 0 24 24" className="size-14 text-accent" aria-hidden>
           <path
@@ -263,6 +263,14 @@ export function PrivacyShield({
           <p role="alert" className="text-center text-sm text-warning">
             {error}
           </p>
+        ) : null}
+        {locked && !hidden ? (
+          <details className="max-w-sm text-center text-sm text-fg-muted">
+            <summary className="focus-ring cursor-pointer min-h-11 py-3 font-semibold text-accent">
+              {t('privacy.recovery.title')}
+            </summary>
+            <p>{t('privacy.recovery.help')}</p>
+          </details>
         ) : null}
       </dialog>
     </>
