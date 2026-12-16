@@ -117,9 +117,14 @@ function smooth(src: Float32Array, width: number, height: number): Float32Array 
 }
 
 const sobelAt = (luma: Float32Array, width: number, p: number) => {
-  const a = (dx: number, dy: number) => luma[p + dy * width + dx] ?? 0;
-  const gx = a(1, -1) + 2 * a(1, 0) + a(1, 1) - a(-1, -1) - 2 * a(-1, 0) - a(-1, 1);
-  const gy = a(-1, 1) + 2 * a(0, 1) + a(1, 1) - a(-1, -1) - 2 * a(0, -1) - a(1, -1);
+  const top = p - width;
+  const bottom = p + width;
+  const tl = luma[top - 1] ?? 0;
+  const tr = luma[top + 1] ?? 0;
+  const bl = luma[bottom - 1] ?? 0;
+  const br = luma[bottom + 1] ?? 0;
+  const gx = tr + 2 * (luma[p + 1] ?? 0) + br - tl - 2 * (luma[p - 1] ?? 0) - bl;
+  const gy = bl + 2 * (luma[bottom] ?? 0) + br - tl - 2 * (luma[top] ?? 0) - tr;
   return Math.abs(gx) + Math.abs(gy);
 };
 
@@ -201,14 +206,17 @@ function morph(src: Uint8Array, width: number, height: number, r: number, any: b
     lines: number,
     horizontal: boolean,
   ) => {
+    // Dilation needs a 1 in the window, erosion a 0 to clear it. Remember the
+    // last such pixel instead of looking up the outgoing and incoming pixel each time.
+    const target = 1 - outside;
+    const stride = horizontal ? 1 : width;
     for (let line = 0; line < lines; line += 1) {
-      const index = (i: number) => (horizontal ? line * width + i : i * width + line);
-      const at = (i: number) => (i < 0 || i >= len ? outside : (from[index(i)] ?? 0));
-      let sum = 0;
-      for (let i = -r; i <= r; i += 1) sum += at(i);
-      for (let i = 0; i < len; i += 1) {
-        to[index(i)] = any ? (sum > 0 ? 1 : 0) : sum === 2 * r + 1 ? 1 : 0;
-        sum += at(i + r + 1) - at(i - r);
+      const start = horizontal ? line * width : line;
+      let latest = -r - 1;
+      for (let i = 0; i < r && i < len; i += 1) if (from[start + i * stride] === target) latest = i;
+      for (let i = 0, p = start; i < len; i += 1, p += stride) {
+        if (i + r < len && from[p + r * stride] === target) latest = i + r;
+        to[p] = latest >= i - r ? target : outside;
       }
     }
   };
