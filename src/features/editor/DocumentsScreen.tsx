@@ -42,7 +42,7 @@ import { FileButton } from './CardViews';
 import { NamePanel } from './EditorPanels';
 import { outlineUnits } from './scanOutline';
 import { errorText } from './useProjectEditor';
-import type { ProjectEditor } from './useProjectEditor';
+import { MAX_PICKED_IMAGES, type ProjectEditor } from './useProjectEditor';
 
 // Sizes defined by ISO/IEC 7810 (ID-1 and ID-3); the app ships no document artwork or templates.
 const ISO_7810: ReadonlySet<DocumentTemplate> = new Set([
@@ -195,6 +195,7 @@ export function DocumentsScreen({ editor }: { readonly editor: ProjectEditor }) 
     try {
       const result = await editor.importFiles(files);
       if (result.storageFull) toast.show(t('appError.storageFull'));
+      else if (result.truncated) toast.show(t('editor.import.limit', { count: MAX_PICKED_IMAGES }));
       else if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));
       // QA-D2: the import took a while; build on the job as it is now, not as it was at the tap,
       // so edits made meanwhile (copies, turns, a finished crop) are kept.

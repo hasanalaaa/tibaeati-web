@@ -100,6 +100,8 @@ const ar = {
   'editor.scan.resumeTitle': 'متابعة المسح بالكاميرا',
   'editor.scan.resume': 'أُعيد تحميل الصفحة أثناء فتح الكاميرا، فلم تصل الصورة. التقطها مرة أخرى.',
   'editor.scan.retake': 'التقاط مرة أخرى',
+  'editor.import.limit':
+    'حد الاستيراد {count} صورة أو صفحة في الدفعة الواحدة. أضف الباقي بدفعة أخرى.',
   'editor.import.duplicates': 'تم رفض {count} صورة مكررة أثناء الاستيراد.',
   'editor.cards.max': 'وصل المشروع إلى الحد الأقصى للبطاقات.',
   'editor.preview.failed': 'تعذّر تجهيز المعاينة بسبب فحص ما قبل الطباعة.',
@@ -261,6 +263,8 @@ const en: Record<keyof typeof ar, string> = {
   'editor.scan.resume':
     'The page reloaded while the camera was open, so the photo did not arrive. Take it again.',
   'editor.scan.retake': 'Take again',
+  'editor.import.limit':
+    'Only the first {count} images or pages were processed. Import the rest in another batch.',
   'editor.import.duplicates': '{count} duplicate image(s) were rejected during import.',
   'editor.cards.max': 'This project has reached the maximum card count.',
   'editor.preview.failed': 'The preview could not be prepared because preflight failed.',

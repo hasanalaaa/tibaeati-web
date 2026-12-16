@@ -877,7 +877,10 @@ function sampleRgba(canvas: AnyCanvas): Uint8ClampedArray {
  * pickers that take card photos, with that dpi written in: lossless PNG for flat art, JPEG q 0.95
  * for scanned or photographic pages (IMP-2). At most `maxPages` pages.
  */
-export async function pdfPagesAsImages(file: File, maxPages: number): Promise<File[]> {
+export async function pdfPagesAsImages(
+  file: File,
+  maxPages: number,
+): Promise<{ files: File[]; truncated: boolean }> {
   const slot: DecodeSlot = {};
   const { pages, close } = await pdfPages(file, slot);
   const stem = file.name.replace(/\.pdf$/i, '') || 'page';
@@ -905,5 +908,5 @@ export async function pdfPagesAsImages(file: File, maxPages: number): Promise<Fi
     releaseSlot(slot);
     await close();
   }
-  return out;
+  return { files: out, truncated: pages.length > maxPages };
 }

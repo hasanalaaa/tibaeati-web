@@ -31,7 +31,7 @@ import type { BulkTarget, Side } from './model/bulk';
 import { canRedo, canUndo } from './model/editorState';
 import { cardAspect } from './model/placementMath';
 import { editorWarnings } from './model/warnings';
-import type { ImportResult, ProjectEditor } from './useProjectEditor';
+import { MAX_PICKED_IMAGES, type ImportResult, type ProjectEditor } from './useProjectEditor';
 
 const cardMM = (kind: CardKind) => {
   const t = LOCKED_TEMPLATES[kind];
@@ -127,6 +127,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
     (result: ImportResult) => {
       // Swift shows one alert: a duplicate message replaces the failure message.
       if (result.storageFull) toast.show(t('appError.storageFull'));
+      else if (result.truncated) toast.show(t('editor.import.limit', { count: MAX_PICKED_IMAGES }));
       else if (result.duplicates > 0)
         toast.show(t('editor.import.duplicates', { count: result.duplicates }));
       else if (result.failed > 0) toast.show(t('editor.import.failed', { count: result.failed }));

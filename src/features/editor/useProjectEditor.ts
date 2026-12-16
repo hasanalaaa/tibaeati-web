@@ -57,6 +57,7 @@ export const MAX_PICKED_IMAGES = 60;
 
 export interface ImportResult {
   readonly images: readonly ImportedImage[];
+  readonly truncated: boolean;
   readonly failed: number;
   readonly duplicates: number;
   /** The disk filled up mid-batch; nothing from the batch was kept. */
@@ -285,19 +286,25 @@ export function useProjectEditor(source: EditorSource) {
     const store = storage();
     const seen = new Set<string>();
     const images: ImportedImage[] = [];
+    let truncated = false;
     let failed = 0;
     let duplicates = 0;
     const added = new Map<string, ImageDims>();
     // A scanned PDF stands in for its pages: each becomes a lossless PNG at the scan's dpi.
     const expanded: File[] = [];
     for (const file of files) {
-      if (expanded.length >= MAX_PICKED_IMAGES) break;
+      if (expanded.length >= MAX_PICKED_IMAGES) {
+        truncated = true;
+        break;
+      }
       if (!isPdfFile(file)) {
         expanded.push(file);
         continue;
       }
       try {
-        expanded.push(...(await pdfPagesAsImages(file, MAX_PICKED_IMAGES - expanded.length)));
+        const pdf = await pdfPagesAsImages(file, MAX_PICKED_IMAGES - expanded.length);
+        expanded.push(...pdf.files);
+        truncated ||= pdf.truncated;
       } catch {
         failed += 1;
       }
@@ -326,13 +333,19 @@ export function useProjectEditor(source: EditorSource) {
         if (appErrorOf(error)?.code === 'storageFull') {
           // Half a batch would leave the user guessing which files made it; keep none.
           await Promise.allSettled([...added.keys()].map((name) => store.blobs.delete(name)));
-          return { images: [], failed: expanded.length, duplicates: 0, storageFull: true };
+          return {
+            images: [],
+            truncated,
+            failed: expanded.length,
+            duplicates: 0,
+            storageFull: true,
+          };
         }
         failed += 1;
       }
     }
     if (added.size > 0) setDims((prev) => new Map([...prev, ...added]));
-    return { images, failed, duplicates, storageFull: false };
+    return { images, truncated, failed, duplicates, storageFull: false };
   }, []);
 
   // Grade each image once, off the main thread; the warning appears when the grade arrives.
