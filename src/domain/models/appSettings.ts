@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 
 export const APP_SETTINGS_SCHEMA_VERSION = 1;
 

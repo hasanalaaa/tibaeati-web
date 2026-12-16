@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 import type { Size } from '../geometry';
 import { CardImagePlacementSchema, DEFAULT_PLACEMENT } from './cardImagePlacement';
 

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 import type { Color, DrawOp } from '../calibration/sheetPrimitives';
 import type { Rect, Size } from '../geometry';
 

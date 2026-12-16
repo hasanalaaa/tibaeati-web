@@ -1,5 +1,5 @@
 import { Unzip, UnzipInflate, Zip, ZipDeflate, strFromU8, strToU8 } from 'fflate';
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 import { DomainError } from '@/domain/errors';
 import { randomId } from '@/domain/ids';
 import type { NewId } from '@/domain/ids';

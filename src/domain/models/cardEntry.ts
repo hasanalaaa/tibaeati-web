@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 import { randomId, type NewId } from '../ids';
 import type { Message } from '../messages';
 import { CARD_KINDS, type CardKind } from '../templates';

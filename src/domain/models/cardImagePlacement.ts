@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/validation';
 
 export interface CardImagePlacement {
   readonly scale: number;
