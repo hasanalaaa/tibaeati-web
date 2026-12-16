@@ -272,7 +272,8 @@ export function PhotosScreen({ editor }: { readonly editor: ProjectEditor }) {
       title={t('photos.title')}
       backLabel={t('nav.back')}
       onBack={() => {
-        void editor.saveNow().then(() => {
+        void editor.flushForNavigation().then((id) => {
+          if (!id) return;
           navigate('/');
         });
       }}

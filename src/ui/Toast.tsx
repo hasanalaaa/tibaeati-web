@@ -16,9 +16,9 @@ export function ToastProvider({
   children: ReactNode;
   dismissLabel: string;
 }) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string } | null>(null);
   const show = useCallback((text: string) => {
-    setMessage(text);
+    setMessage({ text });
   }, []);
   const api = useMemo(() => ({ show }), [show]);
 
@@ -38,11 +38,12 @@ export function ToastProvider({
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4"
+        aria-atomic="true"
+        className="pointer-events-none fixed inset-x-0 top-[calc(3.75rem+env(safe-area-inset-top))] z-40 flex justify-center px-4"
       >
         {message === null ? null : (
           <div className="rise pointer-events-auto flex max-w-md items-center gap-3 rounded-lg bg-fg py-2 ps-4 pe-2 text-bg shadow-lg">
-            <span>{message}</span>
+            <span className="max-h-[30dvh] overflow-y-auto wrap-anywhere">{message.text}</span>
             <button
               type="button"
               onClick={() => {

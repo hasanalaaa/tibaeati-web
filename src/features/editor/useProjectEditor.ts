@@ -119,6 +119,7 @@ export function useProjectEditor(source: EditorSource) {
   const graded = useRef(new Set<string>());
   const everSaved = useRef(false);
   const [everSavedState, setEverSavedState] = useState(false);
+  const baseline = useRef<PrintProject | null>(null);
   const savedRevision = useRef(0);
   const editorRef = useRef(editor);
   useLayoutEffect(() => {
@@ -134,7 +135,26 @@ export function useProjectEditor(source: EditorSource) {
   useEffect(() => {
     const run = new AbortController();
     const stale = () => run.signal.aborted;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const ready = new Promise<void>((resolve, reject) => {
+      const locks = (navigator as Partial<Navigator>).locks;
+      if (!locks) {
+        resolve();
+        return;
+      }
+      void locks
+        .request(EDITOR_LOCK, { mode: 'shared' }, () => {
+          resolve();
+          return held;
+        })
+        .catch(reject);
+    });
     void (async () => {
+      await ready;
+      if (stale()) return;
       const store = storage();
       const printers = await store.printers.current();
       setProfileId(selectedProfileId(printers));
@@ -150,8 +170,10 @@ export function useProjectEditor(source: EditorSource) {
         everSaved.current = true;
         setEverSavedState(true);
         setLastSavedAt(new Date(stored.updatedAt));
+        baseline.current = stored;
         project = applyStoredPrinter(stored, printers);
       } else {
+        baseline.current = null;
         everSaved.current = false;
         project = createDraft(source.mode, printers, new Date(), randomId);
       }
@@ -167,9 +189,14 @@ export function useProjectEditor(source: EditorSource) {
       }
       // QA-E3: merge, so sizes of images imported while this loop ran are kept.
       if (!stale()) setDims((prev) => new Map([...sizes, ...prev]));
-    })();
+    })().catch(() => {
+      if (!stale()) setStatus('notFound');
+    });
     return () => {
       run.abort();
+      const saver = saverRef.current;
+      if (saver) void saver.flush().then(release, release);
+      else release();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the source changes
   }, [sourceKey]);
@@ -190,16 +217,38 @@ export function useProjectEditor(source: EditorSource) {
     // The first save of a session keeps the record as it was before it, so "restore previous
     // version" can always undo this session; later autosaves do not fill the 5-version history.
     let sessionSnapshotTaken = false;
+    let active = true;
+    const originalHash = window.location.hash;
+    let sessionBase: PrintProject | null | undefined;
+    let fork: { from: string; name: string } | undefined;
     const saver = createAutosaver<{ project: PrintProject; revision: number }>(
       async ({ project, revision }) => {
         setSaveStatus('saving');
         const named =
           project.name.trim() === '' ? { ...project, name: defaultName(project) } : project;
         try {
-          const saved = await storage().projects.save(named, {
+          const base = sessionBase === undefined ? baseline.current : sessionBase;
+          const target = base?.id ?? named.id;
+          const next = {
+            ...named,
+            id: target,
+            name: named.id !== target && named.name === fork?.from ? fork.name : named.name,
+          };
+          const saved = await storage().projects.save(next, {
+            session: { base, copySuffix: t('library.copySuffix') },
             untitledName: t('project.untitled'),
             snapshot: !sessionSnapshotTaken,
           });
+          sessionBase = saved;
+          const copied = saved.id !== target;
+          if (copied) {
+            fork = { from: named.name, name: saved.name };
+            toast.show(t('editor.save.conflictCopy'));
+          }
+          if (!active) return;
+          baseline.current = saved;
+          if (copied)
+            dispatch({ type: 'fork', id: saved.id, from: project.name, name: saved.name });
           sessionSnapshotTaken = true;
           const firstSave = !everSaved.current;
           everSaved.current = true;
@@ -210,7 +259,11 @@ export function useProjectEditor(source: EditorSource) {
           setSaveStatus(editorRef.current?.revision === revision ? 'saved' : 'pending');
           // replaceState fires no hashchange, so the router does not remount the editor;
           // a reload then opens the saved project instead of a fresh draft.
-          if (firstSave) window.history.replaceState(null, '', `#/project/${saved.id}`);
+          if (
+            (firstSave && window.location.hash === originalHash) ||
+            (copied && window.location.hash === '#/project/' + target)
+          )
+            window.history.replaceState(window.history.state, '', `#/project/${saved.id}`);
         } catch (error) {
           recordError(`save:${appErrorOf(error)?.code ?? 'unknown'}`);
           setSaveStatus('error');
@@ -223,6 +276,7 @@ export function useProjectEditor(source: EditorSource) {
     saverRef.current = saver;
     const detach = flushOnPageHide(saver);
     return () => {
+      active = false;
       detach();
       // The editor is gone, so its status line is too: say it where the user now is.
       void saver.flush().catch(() => {
@@ -234,20 +288,6 @@ export function useProjectEditor(source: EditorSource) {
   }, [sourceKey]);
 
   const hasAnyImage = editor ? projectHasContent(editor.project) : false;
-
-  // Every open editor holds the editor lock (shared): orphaned-file cleanup waits until none is open.
-  useEffect(() => {
-    const locks = (navigator as Partial<Navigator>).locks;
-    if (!locks) return;
-    let release = (): void => undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    void locks.request(EDITOR_LOCK, { mode: 'shared' }, () => held);
-    return () => {
-      release();
-    };
-  }, []);
 
   // Closing the tab mid-save or after a failed save would lose the edits: ask first.
   const unsaved = saveStatus === 'pending' || saveStatus === 'saving' || saveStatus === 'error';
@@ -271,18 +311,28 @@ export function useProjectEditor(source: EditorSource) {
     saverRef.current?.schedule({ project: editor.project, revision: editor.revision });
   }, [editor, hasAnyImage]);
 
-  const saveNow = useCallback(async () => {
+  const flushForNavigation = useCallback(async () => {
     const current = editorRef.current;
     if (!current) return;
     const saver = saverRef.current;
     if (!saver) return;
+    if (!everSaved.current && !projectHasContent(current.project)) return current.project.id;
     if (current.revision !== savedRevision.current || !everSaved.current) {
       saver.schedule({ project: current.project, revision: current.revision });
     }
-    await saver.flush().catch(() => undefined);
+    try {
+      await saver.flush();
+      if (editorRef.current?.revision !== savedRevision.current) return;
+      return baseline.current?.id;
+    } catch {
+      return;
+    }
   }, []);
+  const saveNow = useCallback(async () => {
+    await flushForNavigation();
+  }, [flushForNavigation]);
 
-  const importFiles = useCallback(async (files: readonly File[]): Promise<ImportResult> => {
+  const importBatch = useCallback(async (files: readonly File[]): Promise<ImportResult> => {
     const store = storage();
     const seen = new Set<string>();
     const images: ImportedImage[] = [];
@@ -348,6 +398,14 @@ export function useProjectEditor(source: EditorSource) {
     return { images, truncated, failed, duplicates, storageFull: false };
   }, []);
 
+  const importFiles = useCallback(
+    (files: readonly File[]) => {
+      const done = markBusy();
+      return importBatch(files).finally(done);
+    },
+    [importBatch],
+  );
+
   // Grade each image once, off the main thread; the warning appears when the grade arrives.
   useEffect(() => {
     for (const fileName of dims.keys()) {
@@ -403,7 +461,12 @@ export function useProjectEditor(source: EditorSource) {
     calibrationUpdate:
       editor && printers ? pendingCalibration(editor.project, printers) : undefined,
     importFiles,
+    currentImage: (id: string, side: 'front' | 'back') => {
+      const card = editorRef.current?.project.cards.find((c) => c.id === id);
+      return side === 'front' ? card?.frontImageFileName : card?.backImageFileName;
+    },
     saveNow,
+    flushForNavigation,
     rememberDims: (fileName: string, size: ImageDims) => {
       setDims((prev) => new Map(prev).set(fileName, size));
     },

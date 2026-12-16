@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from 'react';
+import { useModal } from './useModal';
+import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { IconButton } from './IconButton';
 
@@ -36,15 +37,8 @@ export function Sheet({
   onKeyDown,
   children,
 }: SheetProps) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useModal(open);
   const titleId = useId();
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
 
   return (
     // The dialog element itself is the keyboard scope; its children hold the focusable controls.
@@ -52,7 +46,9 @@ export function Sheet({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      onClose={(event) => {
+        if (!event.currentTarget.open && open) onClose();
+      }}
       onKeyDown={onKeyDown}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();

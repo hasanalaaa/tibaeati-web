@@ -47,3 +47,21 @@ describe('QA editor reducer', () => {
     expect(empty.project.name).toBe('بطاقة موحدة 15/12');
   });
 });
+
+it('discards a stale camera result and avoids empty undo steps', () => {
+  const card = createCardEntry({ kind: 'unified', order: 0, frontImageFileName: 'new.jpg' });
+  const state = initialEditorState(
+    createPrintProject({ name: 'test', mode: 'unifiedOnly', cards: [card] }, new Date()),
+  );
+  expect(
+    editorReducer(state, {
+      type: 'setImage',
+      cardId: card.id,
+      side: 'front',
+      expectedFile: 'old.jpg',
+      image: { fileName: 'flat.png', width: 40, height: 20 },
+    }),
+  ).toBe(state);
+  expect(editorReducer(state, { type: 'removeImage', cardId: card.id, side: 'back' })).toBe(state);
+  expect(editorReducer(state, { type: 'updateSettings', patch: {} })).toBe(state);
+});

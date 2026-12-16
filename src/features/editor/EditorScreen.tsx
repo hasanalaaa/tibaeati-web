@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePreviewUrl } from './usePreviewUrl';
 import { useLocation } from 'wouter';
 import { useT } from '@/app/i18n';
 import { randomId } from '@/domain/ids';
@@ -92,7 +93,6 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
         readonly side: Side;
         readonly fileName: string;
         readonly card: ExtractedCard;
-        readonly url: string;
       }
     | undefined
   >(undefined);
@@ -103,25 +103,16 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
         readonly side: Side;
         readonly fileName: string;
         readonly photo: File;
-        readonly url: string;
         readonly outline: DocOutline;
         readonly card: ReturnType<typeof cardMM>;
       }
     | undefined
   >(undefined);
   const [resumeScan, setResumeScan] = useState<PendingScan | undefined>(readPendingScan);
-  const closeDocScan = useCallback(() => {
-    setDocScan((scan) => {
-      if (scan) URL.revokeObjectURL(scan.url);
-      return undefined;
-    });
-  }, []);
-  const closeCrop = useCallback(() => {
-    setCropOffer((offer) => {
-      if (offer) URL.revokeObjectURL(offer.url);
-      return undefined;
-    });
-  }, []);
+  const scanUrl = usePreviewUrl(docScan?.photo);
+  const cropUrl = usePreviewUrl(cropOffer?.card.png);
+  const closeDocScan = useCallback(() => setDocScan(undefined), []);
+  const closeCrop = useCallback(() => setCropOffer(undefined), []);
 
   const report = useCallback(
     (result: ImportResult) => {
@@ -157,11 +148,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
       // Detection only offers; a failure just means no offer.
       const card = await cropToLoneCard(picked).catch(() => undefined);
       if (card) {
-        const url = URL.createObjectURL(card.png);
-        setCropOffer((prev) => {
-          if (prev) URL.revokeObjectURL(prev.url);
-          return { cardId, side, fileName: image.fileName, card, url };
-        });
+        setCropOffer({ cardId, side, fileName: image.fileName, card });
       }
     },
     [dispatch, importFiles, report],
@@ -181,11 +168,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
       const card = cardMM(kind);
       const outline = await findDocument(photo, card.longMM / card.shortMM).catch(() => undefined);
       if (!outline) return;
-      const url = URL.createObjectURL(photo);
-      setDocScan((prev) => {
-        if (prev) URL.revokeObjectURL(prev.url);
-        return { cardId, side, fileName: image.fileName, photo, url, outline, card };
-      });
+      setDocScan({ cardId, side, fileName: image.fileName, photo, outline, card });
     },
     [dispatch, importFiles, report],
   );
@@ -207,8 +190,8 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
       toast.show(first ? t(first.detail) : t('editor.preview.failed'));
       return;
     }
-    await editor.saveNow();
-    navigate(`/project/${state.project.id}/preview`);
+    const id = await editor.flushForNavigation();
+    if (id) navigate(`/project/${id}/preview`);
   }, [editor, navigate, preflight, state, t, toast]);
 
   // Desktop shortcuts: undo, redo, save now.
@@ -273,6 +256,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
     // Page-level drop target; every action also has a button.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
+      className="flex h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))] flex-col lg:block lg:h-auto"
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
@@ -289,10 +273,12 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
       }}
     >
       <Screen
+        contained
         title={t(`mode.${project.mode}.title`)}
         backLabel={t('nav.back')}
         onBack={() => {
-          void editor.saveNow().then(() => {
+          void editor.flushForNavigation().then((id) => {
+            if (!id) return;
             navigate('/');
           });
         }}
@@ -563,11 +549,10 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
           </aside>
         </div>
 
-        {/* Keeps the floating button from covering the last card. */}
-        <div className="h-28" />
+        <div className="hidden h-28 lg:block" />
       </Screen>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4">
+      <div className="pointer-events-none flex shrink-0 justify-center px-4 py-2 lg:fixed lg:inset-x-0 lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:z-30">
         <button
           type="button"
           disabled={!editor.hasAnyImage}
@@ -652,6 +637,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
                     cardId: target.cardId,
                     side: target.side,
                     fileName: image.fileName,
+                    expectedFile: adjustFile,
                   });
                 }
               },
@@ -659,12 +645,12 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
           }}
         />
       ) : null}
-      {docScan && docUnits ? (
+      {docScan && scanUrl && docUnits ? (
         <QuadEditor
           open
           single
           title={t('editor.scan.title')}
-          imageUrl={docScan.url}
+          imageUrl={scanUrl}
           widthMM={docUnits.width}
           heightMM={docUnits.height}
           boxes={[{ corners: docUnits.corners, edited: !docScan.outline.detected }]}
@@ -689,10 +675,15 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
               .then((result) => {
                 report(result);
                 const image = result.images[0];
-                const card = editor.editor?.project.cards.find((c) => c.id === scan.cardId);
                 // The side changed while flattening: keep what the user put there.
-                if (!image || !card || imageOf(card, scan.side) !== scan.fileName) return;
-                dispatch({ type: 'setImage', cardId: scan.cardId, side: scan.side, image });
+                if (!image || editor.currentImage(scan.cardId, scan.side) !== scan.fileName) return;
+                dispatch({
+                  type: 'setImage',
+                  cardId: scan.cardId,
+                  side: scan.side,
+                  expectedFile: scan.fileName,
+                  image,
+                });
                 toast.show(t('editor.scan.fitted'));
               })
               .catch(() => {
@@ -719,7 +710,13 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
               report(result);
               const image = result.images[0];
               if (image) {
-                dispatch({ type: 'setImage', cardId: offer.cardId, side: offer.side, image });
+                dispatch({
+                  type: 'setImage',
+                  cardId: offer.cardId,
+                  side: offer.side,
+                  expectedFile: offer.fileName,
+                  image,
+                });
               }
             },
           );
@@ -728,7 +725,7 @@ export function CardEditorScreen({ editor }: { readonly editor: ProjectEditor })
         <p className="mb-3 text-sm">{t('editor.crop.body')}</p>
         {cropOffer ? (
           <img
-            src={cropOffer.url}
+            src={cropUrl}
             alt={t('editor.crop.preview')}
             className="mx-auto max-h-48 rounded-md border border-border"
           />

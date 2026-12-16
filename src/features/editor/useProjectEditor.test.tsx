@@ -47,3 +47,28 @@ describe('useProjectEditor history', () => {
     expect((await s.projects.restorePreviousVersion(before.id)).name).toBe('C');
   });
 });
+
+it('forks stale edits once and keeps undo and future saves on the copy', async () => {
+  const s = storage();
+  const original = await s.projects.save(
+    createPrintProject({ name: 'Start', mode: 'unifiedOnly' }, new Date()),
+  );
+  const { result, unmount } = renderHook(
+    () => useProjectEditor({ kind: 'project', id: original.id }),
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.status).toBe('ready'));
+  await s.projects.rename(original.id, 'Other tab');
+  act(() => result.current.dispatch({ type: 'rename', name: 'My changes' }));
+  await act(() => result.current.saveNow());
+  const id = result.current.editor?.project.id ?? '';
+  expect(id).not.toBe(original.id);
+  expect((await s.projects.get(id))?.name).toContain('My changes');
+  act(() => result.current.dispatch({ type: 'undo' }));
+  expect(result.current.editor?.project.id).toBe(id);
+  act(() => result.current.dispatch({ type: 'rename', name: 'More changes' }));
+  await act(() => result.current.saveNow());
+  expect((await s.projects.get(id))?.name).toBe('More changes');
+  expect((await s.projects.get(original.id))?.name).toBe('Other tab');
+  unmount();
+});

@@ -3,6 +3,7 @@ import { IconButton } from './IconButton';
 
 export interface ScreenProps {
   title: string;
+  contained?: boolean;
   /** When set, shows a start-side back button with this accessible label. */
   backLabel?: string;
   onBack?: () => void;
@@ -30,9 +31,22 @@ function BackIcon() {
   );
 }
 
-export function Screen({ title, backLabel, onBack, actions, children }: ScreenProps) {
+export function Screen({
+  contained = false,
+  title,
+  backLabel,
+  onBack,
+  actions,
+  children,
+}: ScreenProps) {
   return (
-    <div className="min-h-dvh pb-[env(safe-area-inset-bottom)]">
+    <div
+      className={
+        contained
+          ? 'min-h-0 flex-1 overflow-y-auto scroll-pt-20 lg:min-h-dvh lg:overflow-visible'
+          : 'min-h-dvh pb-[env(safe-area-inset-bottom)]'
+      }
+    >
       <header className="sticky top-0 z-10 border-b border-border bg-chrome pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
         <div className="mx-auto flex min-h-14 max-w-(--content-max) items-center gap-2 ps-[max(0.5rem,env(safe-area-inset-left))] pe-[max(0.5rem,env(safe-area-inset-right))]">
           {backLabel && onBack ? (
