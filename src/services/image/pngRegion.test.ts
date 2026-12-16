@@ -196,3 +196,48 @@ describe('SCAN-RES PNG region decoder', () => {
     }
   }, 120_000);
 });
+
+it.each([0, 2] as const)(
+  'opaque PNG type %i matches the generic reader at every pixel',
+  async (colorType) => {
+    const blob =
+      colorType === 2
+        ? rgbPng(113, 87)
+        : writeTestPng({
+            width: 113,
+            height: 87,
+            colorType,
+            row: (y) => Uint8Array.from({ length: 113 }, (_, x) => (13 * x + 17 * y) & 255),
+          });
+    const info = await readPngInfo(blob);
+    if (!info) throw new Error('no info');
+    // A colour key outside the 8-bit range forces the generic path without changing alpha.
+    const generic = { ...info, transparency: new Uint8Array(6).fill(255) };
+    const rect = { x: 7, y: 3, width: 99, height: 79 };
+    for (const step of [1, 2, 3, 5, 6]) {
+      const expected = await decodePngRegion(blob, generic, rect, { step });
+      const actual = await decodePngRegion(blob, info, rect, { step });
+      expect(actual.rgba).toEqual(expected.rgba);
+      expect(actual.rowsRead).toBe(expected.rowsRead);
+    }
+  },
+);
+
+it('the portable inflater agrees with the native stream and cancellation stops the read', async () => {
+  const blob = rgbPng(501, 333);
+  const rect = { x: 9, y: 33, width: 303, height: 210 };
+  const info = await readPngInfo(blob);
+  if (!info) throw new Error('no info');
+  const expected = await decodePngRegion(blob, info, rect, { step: 5 });
+  const controller = new AbortController();
+  controller.abort();
+  const aborted = () => decodePngRegion(blob, info, rect, { signal: controller.signal });
+  await expect(aborted()).rejects.toMatchObject({ name: 'AbortError' });
+  vi.stubGlobal('DecompressionStream', undefined);
+  try {
+    expect((await decodePngRegion(blob, info, rect, { step: 5 })).rgba).toEqual(expected.rgba);
+    await expect(aborted()).rejects.toMatchObject({ name: 'AbortError' });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

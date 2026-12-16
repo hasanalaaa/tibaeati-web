@@ -44,8 +44,7 @@ export interface DecodedRegion {
 }
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-/** Bytes read from the file at a time. */
-const SLICE = 1 << 20;
+
 /** Compressed bytes inflated per step: at most ~16 MiB out even for a blank page (~1000:1). */
 const INFLATE_STEP = 16 * 1024;
 /** sRGB gamma as gAMA stores it (1 / 2.2 × 100 000), with rounding slack. */
@@ -99,7 +98,7 @@ class FileReader {
     return this.blob.size;
   }
 
-  async read(at: number, length: number): Promise<Uint8Array> {
+  async read(at: number, length: number): Promise<Uint8Array<ArrayBuffer>> {
     const end = at + length;
     if (at < this.start || end > this.start + this.buf.length) {
       this.buf = await bytes(this.blob, at, Math.min(this.blob.size, Math.max(end, at + WINDOW)));
@@ -211,6 +210,64 @@ export function unfilter(filter: number, line: Uint8Array, prev: Uint8Array, bpp
   }
 }
 
+/**
+ * Sum opaque 8-bit scanner rows directly. A 1200 dpi overview visits 139 million samples;
+ * avoid a callback and four accumulator writes per sample, especially on interpreted JS.
+ * Keep integer sums across the whole block and round only once, just like pixelReader.
+ */
+function opaqueRow(
+  line: Uint8Array,
+  x: number,
+  width: number,
+  channels: number,
+  step: number,
+  sums: Uint32Array,
+  rgba: Uint8ClampedArray,
+  base: number,
+  last: boolean,
+): void {
+  let i = x * channels;
+  if (step === 1) {
+    // Native-resolution cut: no accumulation, division or rounding.
+    for (let o = base; o < base + width * 4; o += 4) {
+      const r = line[i++] ?? 0;
+      rgba[o] = r;
+      rgba[o + 1] = channels === 1 ? r : (line[i++] ?? 0);
+      rgba[o + 2] = channels === 1 ? r : (line[i++] ?? 0);
+      rgba[o + 3] = 255;
+    }
+    return;
+  }
+  const area = step * step;
+  for (let o = 0; o < width * 4; o += 4) {
+    let r = sums[o] ?? 0;
+    let g = sums[o + 1] ?? 0;
+    let b = sums[o + 2] ?? 0;
+    const end = i + step * channels;
+    if (channels === 1) {
+      while (i < end) r += line[i++] ?? 0;
+      g = b = r;
+    } else {
+      while (i < end) {
+        r += line[i++] ?? 0;
+        g += line[i++] ?? 0;
+        b += line[i++] ?? 0;
+      }
+    }
+    if (last) {
+      rgba[base + o] = Math.round(r / area);
+      rgba[base + o + 1] = Math.round(g / area);
+      rgba[base + o + 2] = Math.round(b / area);
+      rgba[base + o + 3] = 255;
+    } else {
+      sums[o] = r;
+      sums[o + 1] = g;
+      sums[o + 2] = b;
+    }
+  }
+  if (last) sums.fill(0);
+}
+
 /** Adds one RGBA sample to the accumulator at `o`. */
 function add(out: Uint32Array, o: number, r: number, g: number, b: number, a: number): void {
   out[o] = (out[o] ?? 0) + r;
@@ -285,6 +342,18 @@ function pixelReader(
   };
 }
 
+/** PNG IDAT chunks form one zlib stream. Bound the expansion of each push on blank pages. */
+async function* compressedBlocks(file: FileReader, signal?: AbortSignal) {
+  for await (const chunk of chunks(file)) {
+    if (chunk.type === 'IEND') break;
+    if (chunk.type !== 'IDAT') continue;
+    for (let at = 0; at < chunk.length; at += INFLATE_STEP) {
+      if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+      yield await file.read(chunk.start + at, Math.min(INFLATE_STEP, chunk.length - at));
+    }
+  }
+}
+
 /**
  * The pixels of `rect` (in source pixels), averaged over `step` × `step` blocks (`step` 1 is an
  * exact copy). The result is `floor(rect.width / step)` × `floor(rect.height / step)` RGBA.
@@ -312,6 +381,8 @@ export async function decodePngRegion(
   const bitsPerPixel = channels * info.bitDepth;
   const bpp = Math.max(1, bitsPerPixel >> 3);
   const stride = Math.ceil((info.width * bitsPerPixel) / 8);
+  const opaque =
+    info.bitDepth === 8 && !info.transparency && (info.colorType === 0 || info.colorType === 2);
   const read = pixelReader(info);
   const area = s * s;
 
@@ -328,14 +399,18 @@ export async function decodePngRegion(
   const finishRow = () => {
     unfilter(filter, line, prev, bpp);
     if (y >= y0 && y < lastRow) {
-      for (let ox = 0; ox < outW; ox += 1) {
-        for (let k = 0; k < s; k += 1) read(line, x0 + ox * s + k, acc, ox * 4);
-      }
-      if ((y - y0 + 1) % s === 0) {
-        const row = (y - y0 + 1) / s - 1;
-        const base = row * outW * 4;
-        for (let i = 0; i < acc.length; i += 1) rgba[base + i] = Math.round((acc[i] ?? 0) / area);
-        acc.fill(0);
+      const last = (y - y0 + 1) % s === 0;
+      const base = Math.floor((y - y0) / s) * outW * 4;
+      if (opaque) {
+        opaqueRow(line, x0, outW, channels, s, acc, rgba, base, last);
+      } else {
+        for (let ox = 0; ox < outW; ox += 1) {
+          for (let k = 0; k < s; k += 1) read(line, x0 + ox * s + k, acc, ox * 4);
+        }
+        if (last) {
+          for (let i = 0; i < acc.length; i += 1) rgba[base + i] = Math.round((acc[i] ?? 0) / area);
+          acc.fill(0);
+        }
       }
     }
     [prev, line] = [line, prev];
@@ -345,7 +420,7 @@ export async function decodePngRegion(
     if (y >= lastRow) state.done = true;
   };
 
-  const inflater = new Unzlib((data) => {
+  const consume = (data: Uint8Array) => {
     let i = 0;
     while (i < data.length && !state.done) {
       if (filter < 0) {
@@ -360,20 +435,35 @@ export async function decodePngRegion(
       i += take;
       if (filled === stride) finishRow();
     }
-  });
+  };
 
   const file = new FileReader(blob);
-  for await (const chunk of chunks(file)) {
-    if (finished() || chunk.type === 'IEND') break;
-    if (chunk.type !== 'IDAT') continue;
-    for (let at = 0; at < chunk.length && !finished(); at += SLICE) {
-      if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
-      const end = Math.min(chunk.length, at + SLICE);
-      const slice = await file.read(chunk.start + at, end - at);
-      // fflate inflates a whole push at once; small pushes keep a blank page's burst small.
-      for (let i = 0; i < slice.length && !finished(); i += INFLATE_STEP) {
-        inflater.push(slice.subarray(i, Math.min(slice.length, i + INFLATE_STEP)));
+  const input = compressedBlocks(file, signal);
+  if (typeof DecompressionStream === 'function') {
+    // Pull one bounded block at a time. Cancelling after the crop prevents the browser
+    // from inflating the rest of a large page just to extract a card near the top.
+    const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      async pull(controller) {
+        const next = await input.next();
+        if (next.done) controller.close();
+        else controller.enqueue(next.value);
+      },
+    });
+    const reader = stream.pipeThrough(new DecompressionStream('deflate')).getReader();
+    try {
+      while (!finished()) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        consume(value);
       }
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+  } else {
+    const inflater = new Unzlib(consume);
+    for await (const block of input) {
+      inflater.push(block);
+      if (finished()) break;
     }
   }
   if (!finished()) throw new Error('PNG ended before the requested rows');
